@@ -185,7 +185,11 @@ export function computePortfolioPnlSummary(
 
   for (const holding of portfolio.holdings) {
     const res = computeTokenPnl(holding, costBasisMap);
-    if (res.costBasisUsd !== null && res.unrealizedPnlUsd !== null) {
+    if (
+      res.costBasisUsd !== null &&
+      res.unrealizedPnlUsd !== null &&
+      res.currentValueUsd !== null
+    ) {
       const nextCostBasis = totalCostBasisUsd + res.costBasisUsd;
       const nextTrackedValue = totalTrackedValueUsd + res.currentValueUsd;
       if (!Number.isFinite(nextCostBasis) || !Number.isFinite(nextTrackedValue)) {
