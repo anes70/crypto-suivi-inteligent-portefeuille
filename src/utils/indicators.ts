@@ -289,6 +289,13 @@ function getLatestValue(series: (number | null)[]): number | null {
   return null;
 }
 
+function compareWithTolerance(a: number, b: number): -1 | 0 | 1 {
+  const tolerance = Math.max(1, Math.abs(a), Math.abs(b)) * 1e-10;
+  if (a > b + tolerance) return 1;
+  if (a < b - tolerance) return -1;
+  return 0;
+}
+
 export function analyzeTechnicalIndicators(
   candles: OhlcvCandle[]
 ): TechnicalAnalysisResult {
@@ -344,11 +351,12 @@ export function analyzeTechnicalIndicators(
   const trendReasons: string[] = [];
 
   if (latestEma20 !== null && latestClose > 0) {
-    if (latestClose > latestEma20) {
+    const comparison = compareWithTolerance(latestClose, latestEma20);
+    if (comparison > 0) {
       score += 1;
       directionalTrendSignals += 1;
       trendReasons.push('Prix au-dessus de l’EMA 20');
-    } else if (latestClose < latestEma20) {
+    } else if (comparison < 0) {
       score -= 1;
       directionalTrendSignals += 1;
       trendReasons.push('Prix sous l’EMA 20');
@@ -356,11 +364,12 @@ export function analyzeTechnicalIndicators(
   }
 
   if (latestEma20 !== null && latestEma50 !== null) {
-    if (latestEma20 > latestEma50) {
+    const comparison = compareWithTolerance(latestEma20, latestEma50);
+    if (comparison > 0) {
       score += 1;
       directionalTrendSignals += 1;
       trendReasons.push('EMA 20 > EMA 50 (structure haussière)');
-    } else if (latestEma20 < latestEma50) {
+    } else if (comparison < 0) {
       score -= 1;
       directionalTrendSignals += 1;
       trendReasons.push('EMA 20 < EMA 50 (pression baissière)');
@@ -368,11 +377,12 @@ export function analyzeTechnicalIndicators(
   }
 
   if (latestEma200 !== null && latestClose > 0) {
-    if (latestClose > latestEma200) {
+    const comparison = compareWithTolerance(latestClose, latestEma200);
+    if (comparison > 0) {
       score += 1;
       directionalTrendSignals += 1;
       trendReasons.push('Prix au-dessus de l’EMA 200 long terme');
-    } else if (latestClose < latestEma200) {
+    } else if (comparison < 0) {
       score -= 1;
       directionalTrendSignals += 1;
       trendReasons.push('Prix sous l’EMA 200 long terme');
