@@ -6,9 +6,6 @@ import { DashboardPage } from './app/DashboardPage';
 import { SettingsPage } from './app/SettingsPage';
 import { WalletsPage } from './app/WalletsPage';
 
-const TokenDetailPage = lazy(() =>
-  import('./app/TokenDetailPage').then((module) => ({ default: module.TokenDetailPage }))
-);
 import { AddWalletModal } from './components/AddWalletModal';
 import { Sidebar, type NavSection } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -62,6 +59,10 @@ import {
   savePreferences,
   saveTrackedWallets,
 } from './utils/storage';
+
+const TokenDetailPage = lazy(() =>
+  import('./app/TokenDetailPage').then((module) => ({ default: module.TokenDetailPage }))
+);
 
 const EMPTY_PORTFOLIO: PortfolioSummary = {
   totalValueUsd: 0,
@@ -443,33 +444,33 @@ export default function App() {
               }
             >
               <TokenDetailPage
-              holding={selectedHolding}
-              allHoldings={portfolio.holdings}
-              portfolio={portfolio}
-              snapshots={snapshots}
-              apiConfig={apiConfig}
-              totalPortfolioUsd={portfolio.totalValueUsd}
-              theme={preferences.theme}
-              costBasisMap={costBasisMap}
-              alerts={alerts}
-              metadataMap={metadataMap}
-              onSaveCostBasis={handleSaveCostBasis}
-              onDeleteCostBasis={handleDeleteCostBasis}
-              onCreateAlert={handleCreateAlert}
-              onToggleAlert={handleToggleAlert}
-              onRearmAlert={handleRearmAlert}
-              onDeleteAlert={handleDeleteAlert}
-              onAcknowledgeAlert={handleAcknowledgeAlert}
-              onToggleFavorite={handleToggleFavorite}
-              onSaveTags={handleSaveTags}
-              onSaveNote={handleSaveNote}
-              onEvaluateTokenAlerts={handleEvaluateTokenAlerts}
-              onBack={() => setSelectedTokenId(null)}
-              onGoToConfig={() => {
-                setSelectedTokenId(null);
-                setActiveSection('config');
-              }}
-              />
+                holding={selectedHolding}
+                allHoldings={portfolio.holdings}
+                portfolio={portfolio}
+                snapshots={snapshots}
+                apiConfig={apiConfig}
+                totalPortfolioUsd={portfolio.totalValueUsd}
+                theme={preferences.theme}
+                costBasisMap={costBasisMap}
+                alerts={alerts}
+                metadataMap={metadataMap}
+                onSaveCostBasis={handleSaveCostBasis}
+                onDeleteCostBasis={handleDeleteCostBasis}
+                onCreateAlert={handleCreateAlert}
+                onToggleAlert={handleToggleAlert}
+                onRearmAlert={handleRearmAlert}
+                onDeleteAlert={handleDeleteAlert}
+                onAcknowledgeAlert={handleAcknowledgeAlert}
+                onToggleFavorite={handleToggleFavorite}
+                onSaveTags={handleSaveTags}
+                onSaveNote={handleSaveNote}
+                onEvaluateTokenAlerts={handleEvaluateTokenAlerts}
+                onBack={() => setSelectedTokenId(null)}
+                onGoToConfig={() => {
+                  setSelectedTokenId(null);
+                  setActiveSection('config');
+                }}
+                />
             </Suspense>
           )}
 
