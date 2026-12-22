@@ -47,7 +47,7 @@ test('executes a close-time buy signal at the next candle open, never the prior 
         suggestedBuyPortfolioPct: 50,
         suggestedSellPositionPct: 0,
       }),
-      candle(1_000, 2_000, 200, 200),
+      candle(1_001, 2_000, 200, 200),
       candle(2_000, 3_000, 200, 200),
     ],
     zeroCosts
@@ -118,6 +118,25 @@ test('rejects signals generated after the next candle has already opened', () =>
         candle(0, 1_000, 100, 100, {
           decision: 'RENFORCER',
           generatedAtMs: 1_001,
+          suggestedBuyPortfolioPct: 10,
+          suggestedSellPositionPct: 0,
+        }),
+        candle(1_000, 2_000, 100, 100),
+      ],
+      zeroCosts
+    ),
+    /could not have been known/
+  );
+});
+
+
+test('rejects a signal generated exactly at the next candle open', () => {
+  assert.throws(
+    () => runPortfolioBacktest(
+      [
+        candle(0, 1_000, 100, 100, {
+          decision: 'RENFORCER',
+          generatedAtMs: 1_000,
           suggestedBuyPortfolioPct: 10,
           suggestedSellPositionPct: 0,
         }),
