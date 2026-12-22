@@ -9,6 +9,8 @@ const SNAPSHOT_FALLBACK_KEY = 'meridian.snapshots.v1';
 const DB_NAME = 'meridian_portfolio_db';
 const DB_VERSION = 1;
 const SNAPSHOT_STORE = 'snapshots';
+export const SNAPSHOT_INTERVAL_MS = 60_000;
+export const MAX_SNAPSHOTS_PER_WALLET = 250;
 
 const DEFAULT_PREFERENCES: AppPreferences = {
   theme: 'dark',
@@ -63,6 +65,79 @@ export function savePreferences(prefs: AppPreferences): void {
   }
 }
 
+export function isValidPortfolioSnapshot(value: unknown): value is PortfolioSnapshot {
+  if (!value || typeof value !== 'object') return false;
+  const snapshot = value as Partial<PortfolioSnapshot>;
+  return (
+    Number.isFinite(snapshot.timestamp) &&
+    Number(snapshot.timestamp) >= 0 &&
+    Number.isFinite(snapshot.totalValueUsd) &&
+    Number(snapshot.totalValueUsd) >= 0 &&
+    Number.isFinite(snapshot.baseValueUsd) &&
+    Number(snapshot.baseValueUsd) >= 0 &&
+    Number.isFinite(snapshot.solanaValueUsd) &&
+    Number(snapshot.solanaValueUsd) >= 0 &&
+    (snapshot.robinhoodValueUsd === undefined ||
+      (Number.isFinite(snapshot.robinhoodValueUsd) && snapshot.robinhoodValueUsd >= 0)) &&
+    typeof snapshot.walletSignature === 'string' &&
+    snapshot.walletSignature.trim().length > 0
+  );
+}
+
+/**
+ * Keeps one point per wallet/minute, prefers the newest point in that minute,
+ * and bounds retained history independently for each wallet configuration.
+ */
+export function upsertPortfolioSnapshots(
+  existing: unknown,
+  snapshot: PortfolioSnapshot
+): PortfolioSnapshot[] {
+  if (!isValidPortfolioSnapshot(snapshot)) return [];
+  const items = Array.isArray(existing) ? existing.filter(isValidPortfolioSnapshot) : [];
+  const minute = Math.floor(snapshot.timestamp / SNAPSHOT_INTERVAL_MS);
+  const duplicateIndex = items.findIndex(
+    (item) =>
+      item.walletSignature === snapshot.walletSignature &&
+      Math.floor(item.timestamp / SNAPSHOT_INTERVAL_MS) === minute
+  );
+
+  if (duplicateIndex >= 0) {
+    const current = items[duplicateIndex];
+    if (snapshot.timestamp >= current.timestamp) {
+      items[duplicateIndex] = { ...snapshot, id: current.id };
+    }
+  } else {
+    items.push(snapshot);
+  }
+
+  const matching = items
+    .filter((item) => item.walletSignature === snapshot.walletSignature)
+    .sort((a, b) => a.timestamp - b.timestamp);
+  const retainedIds = new Set(
+    matching.slice(-MAX_SNAPSHOTS_PER_WALLET).map((item) => item.id)
+  );
+  const retainedObjects = new Set(
+    matching.slice(-MAX_SNAPSHOTS_PER_WALLET).filter((item) => item.id === undefined)
+  );
+
+  return items
+    .filter(
+      (item) =>
+        item.walletSignature !== snapshot.walletSignature ||
+        (item.id !== undefined ? retainedIds.has(item.id) : retainedObjects.has(item))
+    )
+    .sort((a, b) => a.timestamp - b.timestamp);
+}
+
+function readFallbackSnapshots(): PortfolioSnapshot[] {
+  try {
+    const existing = JSON.parse(localStorage.getItem(SNAPSHOT_FALLBACK_KEY) || '[]');
+    return Array.isArray(existing) ? existing.filter(isValidPortfolioSnapshot) : [];
+  } catch {
+    return [];
+  }
+}
+
 function openSnapshotDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
@@ -87,64 +162,110 @@ function openSnapshotDb(): Promise<IDBDatabase> {
 }
 
 export async function savePortfolioSnapshot(snapshot: PortfolioSnapshot): Promise<void> {
+  if (!isValidPortfolioSnapshot(snapshot)) return;
+
   try {
     const db = await openSnapshotDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(SNAPSHOT_STORE, 'readwrite');
-      const store = tx.objectStore(SNAPSHOT_STORE);
-      store.add(snapshot);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-    db.close();
-  } catch {
-    // Fallback to localStorage if IndexedDB is blocked
     try {
-      const existing = JSON.parse(localStorage.getItem(SNAPSHOT_FALLBACK_KEY) || '[]');
-      const next = Array.isArray(existing) ? [...existing, snapshot].slice(-250) : [snapshot];
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(SNAPSHOT_STORE, 'readwrite');
+        const store = tx.objectStore(SNAPSHOT_STORE);
+        const index = store.index('walletSignature');
+        const request = index.getAll(IDBKeyRange.only(snapshot.walletSignature));
+
+        request.onsuccess = () => {
+          const existing = (Array.isArray(request.result) ? request.result : [])
+            .filter(isValidPortfolioSnapshot)
+            .sort((a, b) => a.timestamp - b.timestamp);
+          const minute = Math.floor(snapshot.timestamp / SNAPSHOT_INTERVAL_MS);
+          const duplicate = existing.find(
+            (item) => Math.floor(item.timestamp / SNAPSHOT_INTERVAL_MS) === minute
+          );
+
+          if (duplicate && snapshot.timestamp < duplicate.timestamp) return;
+
+          const writeRequest = duplicate?.id !== undefined
+            ? store.put({ ...snapshot, id: duplicate.id })
+            : store.add(snapshot);
+
+          writeRequest.onsuccess = () => {
+            const savedId = duplicate?.id ?? Number(writeRequest.result);
+            const next = existing.filter((item) => item.id !== duplicate?.id);
+            next.push({ ...snapshot, id: savedId });
+            next.sort((a, b) => a.timestamp - b.timestamp);
+
+            for (const obsolete of next.slice(0, Math.max(0, next.length - MAX_SNAPSHOTS_PER_WALLET))) {
+              if (obsolete.id !== undefined) store.delete(obsolete.id);
+            }
+          };
+        };
+
+        request.onerror = () => reject(request.error);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error || new Error('Snapshot transaction aborted'));
+      });
+    } finally {
+      db.close();
+    }
+  } catch {
+    // IndexedDB can be blocked or full; retain a bounded localStorage fallback.
+    try {
+      const next = upsertPortfolioSnapshots(readFallbackSnapshots(), snapshot);
       localStorage.setItem(SNAPSHOT_FALLBACK_KEY, JSON.stringify(next));
     } catch {
-      // ignore
+      // ignore storage quota errors
     }
   }
 }
 
 export async function loadPortfolioSnapshots(walletSignature: string): Promise<PortfolioSnapshot[]> {
+  let items: PortfolioSnapshot[] = [];
+
   try {
     const db = await openSnapshotDb();
-    const items = await new Promise<PortfolioSnapshot[]>((resolve, reject) => {
-      const tx = db.transaction(SNAPSHOT_STORE, 'readonly');
-      const store = tx.objectStore(SNAPSHOT_STORE);
-      const index = store.index('walletSignature');
-      const req = index.getAll(IDBKeyRange.only(walletSignature));
-      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
-      req.onerror = () => reject(req.error);
-    });
-    db.close();
-    return items.sort((a, b) => a.timestamp - b.timestamp);
-  } catch {
     try {
-      const existing = JSON.parse(localStorage.getItem(SNAPSHOT_FALLBACK_KEY) || '[]');
-      if (!Array.isArray(existing)) return [];
-      return existing
-        .filter((s: PortfolioSnapshot) => s.walletSignature === walletSignature)
-        .sort((a: PortfolioSnapshot, b: PortfolioSnapshot) => a.timestamp - b.timestamp);
-    } catch {
-      return [];
+      items = await new Promise<PortfolioSnapshot[]>((resolve, reject) => {
+        const tx = db.transaction(SNAPSHOT_STORE, 'readonly');
+        const store = tx.objectStore(SNAPSHOT_STORE);
+        const index = store.index('walletSignature');
+        const req = index.getAll(IDBKeyRange.only(walletSignature));
+        req.onsuccess = () =>
+          resolve(Array.isArray(req.result) ? req.result.filter(isValidPortfolioSnapshot) : []);
+        req.onerror = () => reject(req.error);
+      });
+    } finally {
+      db.close();
     }
+  } catch {
+    // Continue with the localStorage fallback below.
   }
+
+  const fallback = readFallbackSnapshots().filter(
+    (snapshot) => snapshot.walletSignature === walletSignature
+  );
+  for (const snapshot of fallback) {
+    items = upsertPortfolioSnapshots(items, snapshot);
+  }
+
+  return items
+    .filter((snapshot) => snapshot.walletSignature === walletSignature)
+    .sort((a, b) => a.timestamp - b.timestamp);
 }
 
 export async function clearPortfolioSnapshots(): Promise<void> {
   try {
     const db = await openSnapshotDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(SNAPSHOT_STORE, 'readwrite');
-      tx.objectStore(SNAPSHOT_STORE).clear();
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-    db.close();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(SNAPSHOT_STORE, 'readwrite');
+        tx.objectStore(SNAPSHOT_STORE).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
   } catch {
     // ignore
   }
