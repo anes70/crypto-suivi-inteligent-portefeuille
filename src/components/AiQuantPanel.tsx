@@ -671,6 +671,43 @@ export function AiQuantPanel({
                   </p>
                 </div>
               </div>
+              {portfolioFit.suggestedSellPct > 0 && (
+                <div className="rounded-lg border border-rose-500/25 bg-rose-500/5 p-4 space-y-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                        Sortie conseillée de la position
+                      </p>
+                      <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
+                        Pourcentage de ta position actuelle à vendre, pas du portefeuille total.
+                      </p>
+                    </div>
+                    <p className="font-mono text-2xl font-bold text-rose-700 dark:text-rose-300 tabular-nums">
+                      {portfolioFit.suggestedSellPct} %
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="rounded-lg bg-white/70 dark:bg-slate-950/40 p-3">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Valeur actuelle de la position</p>
+                      <p className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
+                        {formatSuggestedUsd(portfolioFit.currentPositionUsd)}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-white/70 dark:bg-slate-950/40 p-3">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Montant indicatif à sortir</p>
+                      <p className="mt-1 font-mono text-sm font-semibold text-rose-700 dark:text-rose-300 tabular-nums">
+                        {formatSuggestedUsd(portfolioFit.suggestedSellAmountUsd)}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-white/70 dark:bg-slate-950/40 p-3">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Position restante estimée</p>
+                      <p className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
+                        {formatSuggestedUsd(Math.max(0, portfolioFit.currentPositionUsd - portfolioFit.suggestedSellAmountUsd))}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{portfolioFit.reason}</p>
               <p className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
                 Première règle de gestion : plafond de concentration de 50 % par actif et proposition de base limitée à 1 % du portefeuille. Paramètres provisoires à calibrer ; aucun ordre n'est exécuté automatiquement.
