@@ -130,11 +130,13 @@ test('checkpoint selection chooses the closest observation and rejects samples o
   const target = item.generatedAt + 60 * 60_000;
   const checkpoints = collectDecisionCheckpoints(item, [
     { observedAt: target - 20 * 60_000, priceUsd: 90 },
+    { observedAt: target + 8 * 60_000, priceUsd: 100.5, source: 'manual' },
     { observedAt: target + 9 * 60_000, priceUsd: 101, source: 'ohlcv' },
     { observedAt: target + 25 * 60_000, priceUsd: 102 },
   ], target + 30 * 60_000);
-  assert.equal(checkpoints[0].observation?.priceUsd, 101);
-  assert.equal(checkpoints[0].observation?.observedAt, target + 9 * 60_000);
+  assert.equal(checkpoints[0].observation?.priceUsd, 100.5);
+  assert.equal(checkpoints[0].observation?.observedAt, target + 8 * 60_000);
+  assert.equal(checkpoints[0].observation?.source, 'manual');
 });
 
 test('future fixed checkpoints remain pending and missing past checkpoints stay empty', async () => {
