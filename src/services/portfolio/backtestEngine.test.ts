@@ -95,6 +95,22 @@ test('fees and slippage reduce strategy and benchmark returns', () => {
   assert.ok(result.buyHoldFeesPaidUsd > 0);
 });
 
+
+test('fully invested strategy and buy-and-hold use identical initial fee and slippage math', () => {
+  const result = runPortfolioBacktest(
+    [candle(0, 1_000, 100, 100), candle(1_000, 2_000, 100, 100)],
+    {
+      startingCapitalUsd: 1_000,
+      initialAssetWeightPct: 100,
+      feePct: 1,
+      slippagePct: 1,
+    }
+  );
+
+  assert.ok(Math.abs(result.finalEquityUsd - result.buyHoldFinalEquityUsd) < 1e-10);
+  assert.ok(Math.abs(result.strategyFeesPaidUsd - result.buyHoldFeesPaidUsd) < 1e-10);
+});
+
 test('rejects signals generated after the next candle has already opened', () => {
   assert.throws(
     () => runPortfolioBacktest(
