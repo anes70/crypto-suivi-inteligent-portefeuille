@@ -87,7 +87,11 @@ function findSnapshotBefore(
   if (snapshots.length === 0) return null;
   let candidate: PortfolioSnapshot | null = null;
   for (const snap of snapshots) {
-    if (snap.timestamp <= targetTimestampMs) {
+    if (
+      Number.isFinite(snap.timestamp) &&
+      snap.timestamp <= targetTimestampMs &&
+      (!candidate || snap.timestamp > candidate.timestamp)
+    ) {
       candidate = snap;
     }
   }
@@ -156,22 +160,35 @@ export function computePortfolioPnlSummary(
   let totalCostBasisUsd = 0;
   let totalTrackedValueUsd = 0;
   let trackedTokenCount = 0;
+  let aggregationValid = true;
 
   for (const holding of portfolio.holdings) {
     const res = computeTokenPnl(holding, costBasisMap);
     if (res.costBasisUsd !== null && res.unrealizedPnlUsd !== null) {
-      totalCostBasisUsd += res.costBasisUsd;
-      totalTrackedValueUsd += res.currentValueUsd;
+      const nextCostBasis = totalCostBasisUsd + res.costBasisUsd;
+      const nextTrackedValue = totalTrackedValueUsd + res.currentValueUsd;
+      if (!Number.isFinite(nextCostBasis) || !Number.isFinite(nextTrackedValue)) {
+        aggregationValid = false;
+        continue;
+      }
+      totalCostBasisUsd = nextCostBasis;
+      totalTrackedValueUsd = nextTrackedValue;
       trackedTokenCount += 1;
     }
   }
 
+  const calculatedUnrealizedPnl = totalTrackedValueUsd - totalCostBasisUsd;
   const unrealizedPnlUsd =
-    trackedTokenCount > 0 ? totalTrackedValueUsd - totalCostBasisUsd : null;
-  const roiPercent =
+    aggregationValid && trackedTokenCount > 0 && Number.isFinite(calculatedUnrealizedPnl)
+      ? calculatedUnrealizedPnl
+      : null;
+  const calculatedRoi =
     totalCostBasisUsd > 0 && unrealizedPnlUsd !== null
       ? (unrealizedPnlUsd / totalCostBasisUsd) * 100
       : null;
+  const roiPercent = calculatedRoi !== null && Number.isFinite(calculatedRoi)
+    ? calculatedRoi
+    : null;
 
   const DAY_MS = 24 * 60 * 60 * 1000;
   const WEEK_MS = 7 * DAY_MS;
