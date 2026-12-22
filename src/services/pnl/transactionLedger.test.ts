@@ -233,6 +233,19 @@ test('relative quantity tolerance does not allow overselling tiny balances', () 
 });
 
 
+test('malformed IDs and timestamps are rejected before sorting', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 42 as unknown as string, type: 'buy', timestamp: 1, amount: 1, valueUsd: 10 }),
+    event({ id: 'valid-same-time', type: 'buy', timestamp: 1, amount: 2, valueUsd: 20 }),
+    event({ id: 'bad-timestamp', type: 'buy', timestamp: NaN, amount: 5, valueUsd: 50 }),
+  ]);
+
+  assert.equal(result.complete, false);
+  assert.equal(result.positions.length, 1);
+  assert.equal(result.positions[0].balance, 2);
+  assert.ok(result.issues.some((issue) => issue.includes('Événement invalide')));
+});
+
 test('duplicate sequence indexes at the same timestamp mark ordering as incomplete', () => {
   const result = calculateTransactionLedger([
     event({ id: 'buy-a', type: 'buy', amount: 1, valueUsd: 10, sequence: 4 }),
