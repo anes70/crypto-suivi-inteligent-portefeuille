@@ -319,7 +319,12 @@ export default function App() {
         tokenAddress,
         walletAddress,
         wallets
-          .filter((wallet) => wallet.chain === chain && wallet.address !== walletAddress)
+          .filter((wallet) =>
+            wallet.chain === chain &&
+            (chain === 'solana'
+              ? wallet.address !== walletAddress
+              : wallet.address.toLowerCase() !== walletAddress.toLowerCase())
+          )
           .map((wallet) => wallet.address)
       )
     );
