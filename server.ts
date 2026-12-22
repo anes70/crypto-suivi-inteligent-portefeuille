@@ -674,6 +674,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
       alchemyConfigured: alchemyKey.length > 0,
       robinhoodAlchemyConfigured: robinhoodAlchemyKey.length > 0,
       heliusConfigured: heliusKey.length > 0,
+      basescanConfigured: getBasescanKey(req).length > 0,
       groqConfigured: groqKey.length > 0,
       geminiConfigured: geminiKey.length > 0,
       basePublicRpc: BASE_PUBLIC_RPC,
