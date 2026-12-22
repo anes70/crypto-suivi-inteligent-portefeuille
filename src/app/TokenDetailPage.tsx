@@ -30,6 +30,7 @@ import { fetchCoinMarketCapQuote, type CoinMarketCapQuote } from '../services/ma
 import { fetchCoinStatsQuotes, type CoinStatsQuote } from '../services/market/coinstats';
 import { fetchCoinGeckoMarketQuote, type CoinGeckoMarketQuote } from '../services/market/coingecko';
 import { calculateProviderPriceDifferencePercent, detectMarketPriceAnomaly, resolveCoinStatsQuoteForAsset, resolveComparableCoinStatsQuote } from '../services/market/quoteComparison';
+import { clearMarketQuoteHistory, loadMarketQuoteHistory, recordMarketQuoteHistory, type MarketQuoteHistoryEntry } from '../services/market/quoteHistory';
 import {
   computePortfolioPnlSummary,
   computeTokenPnl,
@@ -163,6 +164,13 @@ export function TokenDetailPage({
   const [coinGeckoQuote, setCoinGeckoQuote] = useState<CoinGeckoMarketQuote | null>(null);
   const [coinGeckoLoading, setCoinGeckoLoading] = useState(false);
   const [coinGeckoError, setCoinGeckoError] = useState<string | null>(null);
+  const [marketQuoteHistory, setMarketQuoteHistory] = useState<MarketQuoteHistoryEntry[]>([]);
+  const marketHistoryAssetKey = `${holding.chain}:${holding.isNative ? 'native' : holding.address.trim().toLowerCase()}`;
+
+  useEffect(() => {
+    setMarketQuoteHistory(loadMarketQuoteHistory(marketHistoryAssetKey));
+  }, [marketHistoryAssetKey]);
+
 
   // Fetch DexScreener + GeckoTerminal combined metrics
   useEffect(() => {
@@ -310,6 +318,18 @@ export function TokenDetailPage({
     try {
       const quotes = await fetchCoinStatsQuotes(holding.symbol, holding.isNative ? undefined : holding.address);
       setCoinStatsQuotes(quotes);
+      const matchingQuote = resolveCoinStatsQuoteForAsset(quotes, {
+        symbol: holding.symbol, name: holding.name, address: holding.address, isNative: holding.isNative,
+      });
+      if (matchingQuote) {
+        setMarketQuoteHistory(recordMarketQuoteHistory({
+          assetKey: marketHistoryAssetKey,
+          provider: 'CoinStats',
+          priceUsd: matchingQuote.priceUsd,
+          fetchedAt: Date.now(),
+          marketUpdatedAt: null,
+        }));
+      }
       if (quotes.length === 0) setCoinStatsError(`CoinStats ne retourne aucun actif pour ${holding.symbol}.`);
     } catch (error: any) {
       setCoinStatsError(error?.message || 'Erreur CoinStats.');
@@ -325,6 +345,13 @@ export function TokenDetailPage({
     try {
       const quote = await fetchCoinMarketCapQuote(holding.symbol, holding.name, holding.isNative ? undefined : holding.address);
       setCmcQuote(quote);
+      setMarketQuoteHistory(recordMarketQuoteHistory({
+        assetKey: marketHistoryAssetKey,
+        provider: 'CoinMarketCap',
+        priceUsd: quote.priceUsd,
+        fetchedAt: Date.now(),
+        marketUpdatedAt: quote.lastUpdated,
+      }));
     } catch (error: any) {
       setCmcError(error?.message || 'Erreur CoinMarketCap.');
       setCmcQuote(null);
@@ -345,6 +372,13 @@ export function TokenDetailPage({
         isNative: holding.isNative,
       });
       setCoinGeckoQuote(quote);
+      setMarketQuoteHistory(recordMarketQuoteHistory({
+        assetKey: marketHistoryAssetKey,
+        provider: 'CoinGecko',
+        priceUsd: quote.priceUsd,
+        fetchedAt: Date.now(),
+        marketUpdatedAt: quote.lastUpdated,
+      }));
     } catch (error: any) {
       setCoinGeckoError(error?.message || 'Erreur CoinGecko.');
       setCoinGeckoQuote(null);
@@ -711,6 +745,47 @@ export function TokenDetailPage({
             <p className="text-[10px] text-slate-400">
               Seules les sources avec un horodatage valide et récent participent au contrôle de cohérence. Ce contrôle ne prouve jamais qu'un prix est exact.
             </p>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-semibold text-slate-900 dark:text-white">Historique local des vérifications</div>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  {marketQuoteHistory.length} observation(s) conservée(s) sur cet appareil, maximum 120 par actif.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  clearMarketQuoteHistory(marketHistoryAssetKey);
+                  setMarketQuoteHistory([]);
+                }}
+                disabled={marketQuoteHistory.length === 0}
+                className="text-[10px] text-slate-500 hover:text-rose-600 disabled:opacity-40"
+              >
+                Effacer l'historique
+              </button>
+            </div>
+            {marketQuoteHistory.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400">Aucune observation enregistrée. Lancez une comparaison manuelle pour commencer.</p>
+            ) : (
+              <div className="space-y-2">
+                {marketQuoteHistory.slice(-8).reverse().map((entry) => (
+                  <div key={`${entry.provider}:${entry.fetchedAt}`} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <div className="font-medium text-slate-800 dark:text-slate-200">{entry.provider}</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                        Consulté le {new Date(entry.fetchedAt).toLocaleString()}
+                        {entry.marketUpdatedAt ? ` · marché : ${new Date(entry.marketUpdatedAt).toLocaleString()}` : ' · horodatage fournisseur indisponible'}
+                      </div>
+                    </div>
+                    <div className="font-mono font-semibold text-slate-900 dark:text-white">{formatTokenPrice(entry.priceUsd)}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="text-[10px] text-slate-400">Historique enregistré uniquement dans le stockage local du navigateur. Il ne contient aucune clé API et n'est pas synchronisé entre appareils.</p>
           </div>
 
           {coinGeckoQuote && (cmcQuote || comparableCoinStatsQuote) && (
