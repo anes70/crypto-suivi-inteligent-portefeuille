@@ -310,7 +310,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
         chain: event.chain,
         tokenAddress: normalizeAddress(event.chain, event.tokenAddress),
         sourceWalletAddress: normalizeAddress(event.chain, event.walletAddress),
-        destinationWalletAddress: normalizeAddress(event.chain, event.counterpartyWalletAddress),
+        destinationWalletAddress: normalizeAddress(event.chain, event.counterpartyWalletAddress!),
         amount: event.amount,
         costBasisUsd: movedCost,
       });
