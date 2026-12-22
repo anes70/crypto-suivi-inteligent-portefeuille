@@ -378,6 +378,11 @@ export function AiQuantPanel({
         confidenceScore: activeAnalysis.scores.confidence,
         compositeScore: compositeScore.globalScore,
         compositeCoveragePct: compositeScore.coveragePct,
+        technicalCompositeScore: compositeScore.categories.technical,
+        marketCompositeScore: compositeScore.categories.market,
+        riskQualityCompositeScore: compositeScore.categories.risk,
+        rsi14: technicalAnalysis?.latestRsi14 ?? null,
+        roiPercent: pnl.roiPercent,
         analysisIsFresh: analysisFreshness?.fresh ?? false,
       })
     : null;
