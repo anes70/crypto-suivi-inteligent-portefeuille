@@ -214,11 +214,16 @@ export function CoinStatsChatKeyPrompt() {
 
   const signOut = async () => {
     setBusy(true);
+    setError('');
     try {
-      await fetch('/api/auth', { method: 'DELETE', credentials: 'same-origin' });
-    } finally {
+      const response = await fetch('/api/auth', { method: 'DELETE', credentials: 'same-origin' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Déconnexion impossible.');
       setAuthenticated(false);
       setPassword('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Déconnexion impossible.');
+    } finally {
       setBusy(false);
     }
   };
@@ -261,6 +266,7 @@ export function CoinStatsChatKeyPrompt() {
 
   return (
     <div className="space-y-2">
+      {error && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
       <div className="flex justify-end">
         <button type="button" onClick={signOut} disabled={busy} className="inline-flex items-center gap-1.5 text-[10px] text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-50">
           <LogOut className="w-3 h-3" /> Se déconnecter
