@@ -50,6 +50,10 @@ export interface OnChainCostBasisResponse {
   avgBuyPriceUsd: number | null;
   transactionsAnalyzed?: number;
   transactionsPriced?: number;
+  totalInboundAmount?: number | null;
+  pricedInboundAmount?: number | null;
+  amountCoveragePercent?: number | null;
+  estimatedCostBasisUsd?: number | null;
   historyMayBeIncomplete?: boolean;
   historyLimit?: number;
   transactions?: Array<{
