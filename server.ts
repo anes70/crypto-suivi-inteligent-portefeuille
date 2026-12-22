@@ -1890,6 +1890,7 @@ async function startServer() {
         amount: number;
         estimatedPriceUsd: number | null;
       }> = [];
+      let historyMayBeIncomplete = false;
 
       if (chain === 'base') {
         if (!isValidEvmAddress(walletAddress)) {
@@ -1908,6 +1909,7 @@ async function startServer() {
               const bsJson = await bsRes.json();
               if (Array.isArray(bsJson?.result)) {
                 fetchedViaBasescan = true;
+                historyMayBeIncomplete = bsJson.result.length >= 50;
                 for (const tx of bsJson.result) {
                   if (String(tx.to || '').toLowerCase() !== walletAddress.toLowerCase()) continue;
                   const dec = Number(tx.tokenDecimal ?? 18);
@@ -1938,6 +1940,7 @@ async function startServer() {
             if (blkRes.ok) {
               const blkJson = await blkRes.json();
               const items: any[] = Array.isArray(blkJson?.items) ? blkJson.items : [];
+              historyMayBeIncomplete = items.length >= 50 || Boolean(blkJson?.next_page_params);
               for (const tx of items) {
                 if (String(tx?.to?.hash || '').toLowerCase() !== walletAddress.toLowerCase()) continue;
                 const valWei = Number(tx?.value || 0);
@@ -1959,6 +1962,7 @@ async function startServer() {
             if (blkRes.ok) {
               const blkJson = await blkRes.json();
               const items: any[] = Array.isArray(blkJson?.items) ? blkJson.items : [];
+              historyMayBeIncomplete = items.length >= 50 || Boolean(blkJson?.next_page_params);
               for (const item of items) {
                 if (String(item?.to?.hash || '').toLowerCase() !== walletAddress.toLowerCase()) continue;
                 const dec = Number(item?.total?.decimals ?? item?.token?.decimals ?? 18);
@@ -2023,6 +2027,7 @@ async function startServer() {
           const transfers: any[] = Array.isArray(trRes?.result?.transfers)
             ? trRes.result.transfers
             : [];
+          historyMayBeIncomplete = transfers.length >= 50 || Boolean(trRes?.result?.pageKey);
           for (const tr of transfers) {
             const amount = Number(tr?.value || 0);
             const tsMs = tr?.metadata?.blockTimestamp
@@ -2062,6 +2067,7 @@ async function startServer() {
         if (hRes.ok) {
           const txList: any[] = await hRes.json();
           if (Array.isArray(txList)) {
+            historyMayBeIncomplete = txList.length >= 40;
             for (const tx of txList) {
               const ts = Number(tx?.timestamp || 0);
               if (isNative) {
@@ -2131,6 +2137,8 @@ async function startServer() {
         avgBuyPriceUsd,
         transactionsAnalyzed: inboundEvents.length,
         transactionsPriced,
+        historyMayBeIncomplete,
+        historyLimit: chain === 'solana' ? 40 : 50,
         transactions: inboundEvents.slice(0, 15),
       });
     } catch (error: any) {
