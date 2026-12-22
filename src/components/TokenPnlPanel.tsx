@@ -40,7 +40,7 @@ export function TokenPnlPanel({
     setImportFeedback(null);
     setMissingApiKey(null);
     setError(null);
-  }, [holding.chain, holding.address, holding.walletAddress, pnl.avgBuyPriceUsd]);
+  }, [holding.chain, holding.address, holding.walletAddress]);
 
   const handleSaveManual = (e: FormEvent) => {
     e.preventDefault();
