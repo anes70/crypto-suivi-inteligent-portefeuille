@@ -17,7 +17,7 @@ const ACTIVE_CHAIN_ORDER: ActiveChainId[] = ['base', 'solana', 'robinhood'];
 export function buildWalletSignature(wallets: TrackedWallet[]): string {
   return wallets
     .filter((w) => w.enabled)
-    .map((w) => `${w.chain}:${w.address.toLowerCase()}`)
+    .map((w) => `${w.chain}:${w.chain === 'solana' ? w.address : w.address.toLowerCase()}`)
     .sort()
     .join('|');
 }
