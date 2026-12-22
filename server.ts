@@ -677,7 +677,10 @@ async function startServer() {
         params: [address, 'latest'],
       });
 
-      const nativeRaw = decodeUint256Hex(ethBalanceRes?.result);
+      if (ethBalanceRes?.error || typeof ethBalanceRes?.result !== 'string') {
+        throw new Error(ethBalanceRes?.error?.message || 'Réponse RPC Base invalide pour le solde ETH.');
+      }
+      const nativeRaw = decodeUint256Hex(ethBalanceRes.result);
       const nativeBalance = formatUnits(nativeRaw, 18);
 
       const tokens: Array<{
@@ -712,8 +715,13 @@ async function startServer() {
           params: [address, 'erc20'],
         });
 
+        if (tokenBalancesRes?.error || !Array.isArray(tokenBalancesRes?.result?.tokenBalances)) {
+          throw new Error(
+            tokenBalancesRes?.error?.message || 'Réponse Alchemy invalide pour la découverte des tokens ERC-20.'
+          );
+        }
         const rawList: Array<{ contractAddress: string; tokenBalance: string }> =
-          tokenBalancesRes?.result?.tokenBalances || [];
+          tokenBalancesRes.result.tokenBalances;
 
         const nonZeroContracts = rawList.filter(
           (item) => decodeUint256Hex(item.tokenBalance) > 0n
