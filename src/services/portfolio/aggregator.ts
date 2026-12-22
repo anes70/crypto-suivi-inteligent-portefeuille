@@ -60,10 +60,24 @@ export async function aggregatePortfolio(
   // 1. Fetch on-chain balances in parallel across all active wallets
   const fetchJobs = activeWallets.map(async (wallet) => {
     const adapter = ACTIVE_ADAPTERS[wallet.chain];
-    const result = await adapter.fetchBalances(wallet.address, {
-      customTokens: isEvmChain(wallet.chain) ? options?.customBaseTokens : undefined,
-    });
-    return { wallet, result };
+    try {
+      const result = await adapter.fetchBalances(wallet.address, {
+        customTokens: isEvmChain(wallet.chain) ? options?.customBaseTokens : undefined,
+      });
+      return { wallet, result };
+    } catch (error) {
+      // A single provider/network failure must not discard the other wallets.
+      const result: ChainFetchResult = {
+        chain: wallet.chain,
+        address: wallet.address,
+        source: 'unavailable',
+        apiKeyMissing: false,
+        apiKeyName: null,
+        error: error instanceof Error ? error.message : 'Erreur réseau inconnue.',
+        tokens: [],
+      };
+      return { wallet, result };
+    }
   });
 
   const chainResults = await Promise.all(fetchJobs);
