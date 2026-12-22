@@ -62,7 +62,10 @@ function isAiTokenAnalysis(value: any): value is AiTokenAnalysis {
     typeof value.model === 'string' &&
     isFiniteNumber(value.generatedAt) &&
     isFiniteNumber(value.priceAtAnalysisUsd) &&
-    value.priceAtAnalysisUsd > 0
+    value.priceAtAnalysisUsd > 0 &&
+    (value.dataQualityWarnings === undefined ||
+      (Array.isArray(value.dataQualityWarnings) &&
+        value.dataQualityWarnings.every((item: unknown) => typeof item === 'string')))
   );
 }
 
