@@ -486,7 +486,7 @@ export function AiQuantPanel({
               Score quantitatif Meridian
             </h3>
             <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              Calcul déterministe à partir des données disponibles ; indépendant de la réponse IA.
+              Calcul déterministe à partir des données disponibles ; indépendant de la réponse IA. Plus le score est élevé, plus les signaux mesurés sont favorables : ce n’est pas un score de danger.
             </p>
           </div>
           <div className="text-right">
@@ -502,7 +502,7 @@ export function AiQuantPanel({
           {([
             ['Technique', compositeScore.categories.technical],
             ['Marché / activité', compositeScore.categories.market],
-            ['Liquidité / risque mesuré', compositeScore.categories.risk],
+            ['Qualité liquidité / volatilité', compositeScore.categories.risk],
             ['Sentiment', compositeScore.categories.sentiment],
           ] as const).map(([label, value]) => (
             <div key={label} className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3 flex items-center justify-between gap-3">
