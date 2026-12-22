@@ -65,7 +65,15 @@ function isAiTokenAnalysis(value: any): value is AiTokenAnalysis {
     value.priceAtAnalysisUsd > 0 &&
     (value.dataQualityWarnings === undefined ||
       (Array.isArray(value.dataQualityWarnings) &&
-        value.dataQualityWarnings.every((item: unknown) => typeof item === 'string')))
+        value.dataQualityWarnings.every((item: unknown) => typeof item === 'string'))) &&
+    (value.decisionAudit === undefined ||
+      (value.decisionAudit !== null &&
+        typeof value.decisionAudit === 'object' &&
+        ['corroborated', 'mixed', 'contradicted', 'insufficient'].includes(value.decisionAudit.status) &&
+        typeof value.decisionAudit.title === 'string' &&
+        typeof value.decisionAudit.explanation === 'string' &&
+        Array.isArray(value.decisionAudit.evidence) &&
+        value.decisionAudit.evidence.every((item: unknown) => typeof item === 'string')))
   );
 }
 
