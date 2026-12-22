@@ -1,8 +1,13 @@
 export interface DexPairCandidate {
   chainId?: unknown;
-  baseToken?: { address?: unknown };
+  baseToken?: { address?: unknown; symbol?: unknown; name?: unknown };
   priceUsd?: unknown;
   liquidity?: { usd?: unknown } | null;
+  priceChange?: { h24?: unknown } | null;
+  fdv?: unknown;
+  info?: { imageUrl?: unknown } | null;
+  url?: unknown;
+  dexId?: unknown;
 }
 
 function parseLiquidity(value: unknown): number | null {
