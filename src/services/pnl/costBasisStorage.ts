@@ -107,12 +107,34 @@ export function saveCostBasisEntry(
 export function deleteCostBasisEntry(
   chain: ActiveChainId,
   tokenAddress: string,
-  walletAddress?: string
+  walletAddress?: string,
+  preserveWalletAddresses: string[] = []
 ): Record<string, CostBasisEntry> {
   const map = loadCostBasisMap();
-  delete map[makeCostBasisKey(chain, tokenAddress, walletAddress)];
-  // Remove the legacy token-wide entry too so it cannot reappear as a fallback.
-  if (walletAddress) delete map[makeCostBasisKey(chain, tokenAddress)];
+  const scopedKey = makeCostBasisKey(chain, tokenAddress, walletAddress);
+  delete map[scopedKey];
+
+  // Migrate a legacy shared entry to the other known wallets before removing it.
+  // This prevents deleting one wallet's PMA from silently erasing it for every wallet.
+  if (walletAddress) {
+    const legacyKey = makeCostBasisKey(chain, tokenAddress);
+    const legacyEntry = map[legacyKey];
+    if (legacyEntry) {
+      for (const otherWallet of preserveWalletAddresses) {
+        if (!otherWallet || makeCostBasisKey(chain, tokenAddress, otherWallet) === scopedKey) continue;
+        const otherKey = makeCostBasisKey(chain, tokenAddress, otherWallet);
+        if (!map[otherKey]) {
+          map[otherKey] = {
+            ...legacyEntry,
+            key: otherKey,
+            walletAddress: otherWallet,
+          };
+        }
+      }
+      if (preserveWalletAddresses.length > 0) delete map[legacyKey];
+    }
+  }
+
   try {
     localStorage.setItem(COST_BASIS_KEY, JSON.stringify(map));
   } catch {
