@@ -43,7 +43,8 @@ export function calculateEMA(values: number[], period: number): (number | null)[
 
 export function calculateRSI(values: number[], period = 14): (number | null)[] {
   const result: (number | null)[] = new Array(values.length).fill(null);
-  if (values.length <= period) return result;
+  if (!Number.isInteger(period) || period <= 0 || values.length <= period) return result;
+  if (values.some((value) => !Number.isFinite(value))) return result;
 
   let gainSum = 0;
   let lossSum = 0;
@@ -56,7 +57,9 @@ export function calculateRSI(values: number[], period = 14): (number | null)[] {
   let avgGain = gainSum / period;
   let avgLoss = lossSum / period;
 
-  result[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+  result[period] = avgLoss === 0
+    ? (avgGain === 0 ? 50 : 100)
+    : 100 - 100 / (1 + avgGain / avgLoss);
 
   for (let i = period + 1; i < values.length; i++) {
     const diff = values[i] - values[i - 1];
@@ -64,7 +67,9 @@ export function calculateRSI(values: number[], period = 14): (number | null)[] {
     const loss = diff < 0 ? Math.abs(diff) : 0;
     avgGain = (avgGain * (period - 1) + gain) / period;
     avgLoss = (avgLoss * (period - 1) + loss) / period;
-    result[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    result[i] = avgLoss === 0
+      ? (avgGain === 0 ? 50 : 100)
+      : 100 - 100 / (1 + avgGain / avgLoss);
   }
 
   return result;
