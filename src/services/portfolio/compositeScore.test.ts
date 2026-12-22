@@ -80,3 +80,16 @@ test('RSI extremes are not scored as simple bullish momentum', () => {
   });
   assert.ok((oversold.categories.technical ?? 0) > (overbought.categories.technical ?? 0));
 });
+
+test('does not treat high volume-to-liquidity turnover as a bullish signal by itself', () => {
+  const result = calculateCompositeScore({
+    ...complete,
+    market: {
+      priceChange24hPct: null,
+      buyPressurePct: 60,
+      volume24hUsd: 9_000_000,
+      liquidityUsd: 100_000,
+    },
+  });
+  assert.equal(result.categories.market, null);
+});
