@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
 import { isValidEvmAddress, isValidSolanaAddress } from './src/utils/validators';
+import { normalizeOhlcvRows } from './src/utils/ohlcv';
 import {
   getGeminiApiKey,
   getGroqApiKey,
@@ -1755,27 +1756,8 @@ async function startServer() {
       }
 
       const payload = await gtRes.json();
-      const rawList: any[] = payload?.data?.attributes?.ohlcv_list || [];
-
-      // GeckoTerminal returns newest-first [timestampSec, open, high, low, close, volume]
-      const candles = rawList
-        .map((row) => ({
-          time: Number(row[0]),
-          open: Number(row[1]),
-          high: Number(row[2]),
-          low: Number(row[3]),
-          close: Number(row[4]),
-          volume: Number(row[5]),
-        }))
-        .filter(
-          (c) =>
-            Number.isFinite(c.time) &&
-            Number.isFinite(c.open) &&
-            Number.isFinite(c.high) &&
-            Number.isFinite(c.low) &&
-            Number.isFinite(c.close)
-        )
-        .sort((a, b) => a.time - b.time);
+      const rawList: unknown = payload?.data?.attributes?.ohlcv_list;
+      const candles = normalizeOhlcvRows(rawList);
 
       res.json({
         chain,
