@@ -318,7 +318,7 @@ export function TokenDetailPage({
     setCmcLoading(true);
     setCmcError(null);
     try {
-      const quote = await fetchCoinMarketCapQuote(holding.symbol);
+      const quote = await fetchCoinMarketCapQuote(holding.symbol, holding.name, holding.isNative ? undefined : holding.address);
       setCmcQuote(quote);
     } catch (error: any) {
       setCmcError(error?.message || 'Erreur CoinMarketCap.');
