@@ -27,6 +27,7 @@ import {
 } from '../services/onchain/marketMetrics';
 import { makeCostBasisKey } from '../services/pnl/costBasisStorage';
 import { fetchCoinMarketCapQuote, type CoinMarketCapQuote } from '../services/market/coinmarketcap';
+import { fetchCoinStatsQuotes, type CoinStatsQuote } from '../services/market/coinstats';
 import {
   computePortfolioPnlSummary,
   computeTokenPnl,
@@ -154,6 +155,9 @@ export function TokenDetailPage({
   const [cmcQuote, setCmcQuote] = useState<CoinMarketCapQuote | null>(null);
   const [cmcLoading, setCmcLoading] = useState(false);
   const [cmcError, setCmcError] = useState<string | null>(null);
+  const [coinStatsQuotes, setCoinStatsQuotes] = useState<CoinStatsQuote[]>([]);
+  const [coinStatsLoading, setCoinStatsLoading] = useState(false);
+  const [coinStatsError, setCoinStatsError] = useState<string | null>(null);
 
   // Fetch DexScreener + GeckoTerminal combined metrics
   useEffect(() => {
@@ -294,6 +298,21 @@ export function TokenDetailPage({
   const livePrice = metrics?.priceUsd ?? holding.priceUsd;
   const change24h = metrics?.priceChange24h ?? holding.priceChange24h;
   const isUp24h = (change24h ?? 0) >= 0;
+
+  const handleLoadCoinStatsQuote = async () => {
+    setCoinStatsLoading(true);
+    setCoinStatsError(null);
+    try {
+      const quotes = await fetchCoinStatsQuotes(holding.symbol);
+      setCoinStatsQuotes(quotes);
+      if (quotes.length === 0) setCoinStatsError(`CoinStats ne retourne aucun actif pour ${holding.symbol}.`);
+    } catch (error: any) {
+      setCoinStatsError(error?.message || 'Erreur CoinStats.');
+      setCoinStatsQuotes([]);
+    } finally {
+      setCoinStatsLoading(false);
+    }
+  };
 
   const handleLoadCoinMarketCapQuote = async () => {
     setCmcLoading(true);
@@ -505,6 +524,51 @@ export function TokenDetailPage({
               </div>
             </div>
           )}
+        </section>
+      )}
+
+      {apiConfig?.coinstatsConfigured && (
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Cours de marché · CoinStats</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Recherche ponctuelle par symbole. Plusieurs actifs peuvent partager le même ticker.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleLoadCoinStatsQuote}
+              disabled={coinStatsLoading}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-wait"
+            >
+              {coinStatsLoading ? 'Chargement…' : coinStatsQuotes.length ? 'Actualiser CoinStats' : 'Comparer avec CoinStats'}
+            </button>
+          </div>
+          {coinStatsError && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{coinStatsError}</p>}
+          {coinStatsQuotes.length > 0 && (
+            <div className="space-y-2">
+              {coinStatsQuotes.map((quote) => (
+                <div key={quote.id || quote.name || quote.symbol} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 px-3 py-2">
+                  <div>
+                    <div className="text-xs font-medium text-slate-900 dark:text-white">{quote.name || quote.symbol}</div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                      {quote.symbol}{quote.rank !== null ? ` · Rang #${quote.rank}` : ''}{quote.id ? ` · ${quote.id}` : ''}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-mono text-sm font-semibold text-slate-900 dark:text-white">{formatTokenPrice(quote.priceUsd)}</div>
+                    {quote.percentChange24h !== null && (
+                      <div className={`font-mono text-[11px] ${quote.percentChange24h >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                        {formatPercent(quote.percentChange24h)}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-[10px] text-slate-400">Chaque recherche déclenche un appel API CoinStats (2 crédits selon sa documentation).</p>
         </section>
       )}
 
