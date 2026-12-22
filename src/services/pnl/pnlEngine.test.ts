@@ -72,6 +72,7 @@ test('token PnL rejects invalid balance and current value inputs', () => {
     costBasis(5)
   );
   assert.equal(invalidValue.costBasisUsd, null);
+  assert.equal(invalidValue.currentValueUsd, null);
   assert.equal(invalidValue.unrealizedPnlUsd, null);
 });
 
