@@ -6,6 +6,7 @@ import {
   calculateRSI,
   calculateSMA,
   findSupportResistance,
+  analyzeTechnicalIndicators,
 } from './indicators';
 import type { OhlcvCandle } from '../types/onchain';
 
@@ -50,4 +51,22 @@ test('invalid indicator periods return empty values instead of throwing', () => 
   assert.deepEqual(calculateSMA([1, 2, 3], 1.5), [null, null, null]);
   assert.deepEqual(calculateEMA([1, 2, 3], 0), [null, null, null]);
   assert.deepEqual(calculateRSI([1, 2, 3], -1), [null, null, null]);
+});
+
+test('a perfectly flat market is neutral, not falsely bearish', () => {
+  const candles: OhlcvCandle[] = Array.from({ length: 220 }, (_, index) => ({
+    time: index + 1,
+    open: 100,
+    high: 100,
+    low: 100,
+    close: 100,
+    volume: 0,
+  }));
+
+  const result = analyzeTechnicalIndicators(candles);
+
+  assert.equal(result.latestRsi14, 50);
+  assert.equal(result.macd.bias, 'Neutre');
+  assert.equal(result.globalTrend, 'Neutre');
+  assert.deepEqual(result.trendReasons, []);
 });
