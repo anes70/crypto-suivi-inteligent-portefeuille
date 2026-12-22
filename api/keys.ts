@@ -36,7 +36,7 @@ function hasAccessSession(req: ApiRequest): boolean {
   const token = parseCookies(req)['meridian_access'];
   if (!token) return false;
   const [expires, supplied] = token.split('.');
-  if (!expires || !supplied || !/^\\d+$/.test(expires) || Number(expires) <= Math.floor(Date.now() / 1000)) return false;
+  if (!expires || !supplied || !/^\d+$/.test(expires) || Number(expires) <= Math.floor(Date.now() / 1000)) return false;
   const signingKey = createHash('sha256').update('meridian-auth-session-v1:').update(secret).digest();
   const expected = createHmac('sha256', signingKey).update(expires).digest('base64url');
   const expectedBuffer = Buffer.from(expected);
