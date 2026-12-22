@@ -46,6 +46,11 @@ export interface AiDecisionAudit {
   evidence: string[];
 }
 
+export interface AiDecisionPriceObservation {
+  observedAt: number;
+  priceUsd: number;
+}
+
 export interface AiTokenAnalysis {
   id: string;
   decision: AiDecision;
@@ -60,6 +65,7 @@ export interface AiTokenAnalysis {
   dataQualityWarnings?: string[];
   dataSourceFreshness?: AiDataSourceFreshness[];
   decisionAudit?: AiDecisionAudit;
+  outcomeObservations?: AiDecisionPriceObservation[];
 }
 
 export interface AnalyzeDataFreshness {
