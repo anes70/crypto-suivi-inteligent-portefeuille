@@ -549,37 +549,63 @@ async function fetchDexScreenerPrices(
       }
     }
 
-    // Group pairs by baseToken address matching requested chain
+    // Keep only pairs whose base token is one of the requested assets.
+    // DexScreener's priceUsd is the base-token price, not the quote-token price.
     const bestPairByAddress = new Map<string, any>();
+    const liquidityByAddress = new Map<string, number>();
     for (const pair of pairs) {
       if (!pair || pair.chainId !== chain || !pair.baseToken?.address) continue;
       const addrKey = isEvm ? pair.baseToken.address.toLowerCase() : pair.baseToken.address;
-      const liq = Number(pair.liquidity?.usd ?? 0);
+      if (!chunk.includes(addrKey)) continue;
+
+      const rawLiquidity = Number(pair.liquidity?.usd);
+      const liquidity = Number.isFinite(rawLiquidity) && rawLiquidity >= 0 ? rawLiquidity : -1;
+      const rawPrice = Number(pair.priceUsd);
+      const hasValidPrice = Number.isFinite(rawPrice) && rawPrice > 0;
       const existing = bestPairByAddress.get(addrKey);
-      const existingLiq = existing ? Number(existing.liquidity?.usd ?? 0) : -1;
-      if (!existing || liq > existingLiq) {
+      const existingLiquidity = liquidityByAddress.get(addrKey) ?? -1;
+      const existingHasValidPrice =
+        existing !== undefined &&
+        Number.isFinite(Number(existing.priceUsd)) &&
+        Number(existing.priceUsd) > 0;
+
+      // Prefer a pair with a usable price, then the deepest available liquidity.
+      if (
+        !existing ||
+        (hasValidPrice && !existingHasValidPrice) ||
+        (hasValidPrice === existingHasValidPrice && liquidity > existingLiquidity)
+      ) {
         bestPairByAddress.set(addrKey, pair);
+        liquidityByAddress.set(addrKey, liquidity);
       }
     }
 
     for (const addr of chunk) {
       const pair = bestPairByAddress.get(addr);
       if (pair) {
-        const parsedPrice = pair.priceUsd !== undefined ? Number(pair.priceUsd) : null;
+        const parsedPrice = Number(pair.priceUsd);
+        const parsedChange = Number(pair.priceChange?.h24);
+        const parsedLiquidity = Number(pair.liquidity?.usd);
+        const parsedFdv = Number(pair.fdv);
         results[addr] = {
           address: addr,
-          priceUsd: parsedPrice !== null && Number.isFinite(parsedPrice) ? parsedPrice : null,
+          priceUsd:
+            Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : null,
           priceChange24h:
-            pair.priceChange?.h24 !== undefined && Number.isFinite(Number(pair.priceChange.h24))
-              ? Number(pair.priceChange.h24)
+            pair.priceChange?.h24 !== undefined &&
+            Number.isFinite(parsedChange) &&
+            parsedChange > -100
+              ? parsedChange
               : null,
           liquidityUsd:
-            pair.liquidity?.usd !== undefined && Number.isFinite(Number(pair.liquidity.usd))
-              ? Number(pair.liquidity.usd)
+            pair.liquidity?.usd !== undefined &&
+            Number.isFinite(parsedLiquidity) &&
+            parsedLiquidity >= 0
+              ? parsedLiquidity
               : null,
           fdv:
-            pair.fdv !== undefined && Number.isFinite(Number(pair.fdv))
-              ? Number(pair.fdv)
+            pair.fdv !== undefined && Number.isFinite(parsedFdv) && parsedFdv >= 0
+              ? parsedFdv
               : null,
           symbol: pair.baseToken?.symbol || undefined,
           name: pair.baseToken?.name || undefined,
