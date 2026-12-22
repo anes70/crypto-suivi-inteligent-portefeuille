@@ -183,11 +183,25 @@ export function findSupportResistance(
   candles: OhlcvCandle[],
   lookback = 4
 ): { supports: TechnicalLevel[]; resistances: TechnicalLevel[] } {
-  if (candles.length < lookback * 2 + 1) {
+  if (
+    !Number.isInteger(lookback) ||
+    lookback <= 0 ||
+    candles.length < lookback * 2 + 1 ||
+    candles.some(
+      (candle) =>
+        !Number.isFinite(candle.high) ||
+        !Number.isFinite(candle.low) ||
+        !Number.isFinite(candle.close) ||
+        candle.high < candle.low
+    )
+  ) {
     return { supports: [], resistances: [] };
   }
 
   const latestClose = candles[candles.length - 1].close;
+  if (latestClose <= 0) {
+    return { supports: [], resistances: [] };
+  }
   const rawSwings: Array<{ price: number; type: 'support' | 'resistance' }> = [];
 
   for (let i = lookback; i < candles.length - lookback; i++) {
