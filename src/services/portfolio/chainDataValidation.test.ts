@@ -76,7 +76,7 @@ test('supports zero-decimal tokens and preserves Solana address case', () => {
 });
 
 
-test('rejects duplicate token entries instead of double-counting wallet balances', () => {
+test('rejects duplicate EVM token entries instead of double-counting wallet balances', () => {
   const token = {
     address: '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
     symbol: 'TOK',
@@ -90,9 +90,8 @@ test('rejects duplicate token entries instead of double-counting wallet balances
     tokens: [token, { ...token, balance: 99 }],
   }));
 
-  assert.equal(result.tokens.length, 1);
-  assert.equal(result.tokens[0].balance, 1);
-  assert.match(result.error || '', /doublons/);
+  assert.equal(result.tokens.length, 0);
+  assert.match(result.error || '', /doublons EVM/);
 });
 
 test('applies EVM decimal bounds while retaining Solana decimal support', () => {
