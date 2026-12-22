@@ -155,6 +155,33 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
           }],
         }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
+      if (
+        requestUrl.startsWith('https://base-mainnet.g.alchemy.com/v2/') ||
+        requestUrl.startsWith('https://robinhood-mainnet.g.alchemy.com/v2/') ||
+        requestUrl.startsWith('https://mainnet.helius-rpc.com/')
+      ) {
+        const rpcBody = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+        const rpcCalls = Array.isArray(rpcBody) ? rpcBody : [rpcBody];
+        const rpcResults = rpcCalls.map((call: { id?: number; method?: string }) => ({
+          jsonrpc: '2.0',
+          id: call.id,
+          result: call.method === 'getAssetsByOwner'
+            ? { items: [], nativeBalance: { lamports: 0 } }
+            : call.method === 'alchemy_getTokenBalances'
+              ? { tokenBalances: [] }
+              : '0x0',
+        }));
+        return new Response(JSON.stringify(Array.isArray(rpcBody) ? rpcResults : rpcResults[0]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (requestUrl.startsWith('https://api.etherscan.io/v2/api?')) {
+        return new Response(JSON.stringify({ status: '1', message: 'OK', result: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       return originalFetch(input, init);
     }) as typeof fetch;
 
@@ -269,6 +296,47 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
         body: JSON.stringify({ symbol: 'BTC/USD' }),
       });
       assert.equal(invalidCoinStatsResponse.status, 400, 'invalid CoinStats symbols must be rejected before contacting the provider');
+      const baseBalancesResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/chains/base/balances`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: JSON.stringify({ address: '0x0000000000000000000000000000000000000001' }),
+      });
+      assert.equal(baseBalancesResponse.status, 200);
+      const baseBalancesPayload = await baseBalancesResponse.json() as { source: string; tokens: unknown[] };
+      assert.equal(baseBalancesPayload.source, 'alchemy', 'Base balances must use the saved Alchemy key');
+      assert.equal(baseBalancesPayload.tokens.length, 0);
+
+      const robinhoodBalancesResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/chains/robinhood/balances`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: JSON.stringify({ address: '0x0000000000000000000000000000000000000001' }),
+      });
+      assert.equal(robinhoodBalancesResponse.status, 200);
+      const robinhoodBalancesPayload = await robinhoodBalancesResponse.json() as { source: string; tokens: unknown[] };
+      assert.equal(robinhoodBalancesPayload.source, 'alchemy', 'Robinhood balances must use the saved Robinhood Alchemy key');
+
+      const solanaBalancesResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/chains/solana/balances`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: JSON.stringify({ address: '11111111111111111111111111111111' }),
+      });
+      assert.equal(solanaBalancesResponse.status, 200);
+      const solanaBalancesPayload = await solanaBalancesResponse.json() as { source: string; tokens: unknown[] };
+      assert.equal(solanaBalancesPayload.source, 'helius', 'Solana balances must use the saved Helius key');
+
+      const basescanCostBasisResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/pnl/cost-basis`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: JSON.stringify({
+          chain: 'base',
+          walletAddress: '0x0000000000000000000000000000000000000001',
+          tokenAddress: '0x0000000000000000000000000000000000000002',
+          isNative: false,
+        }),
+      });
+      assert.equal(basescanCostBasisResponse.status, 200);
+      const basescanPayload = await basescanCostBasisResponse.json() as Record<string, unknown>;
+      assert.equal(JSON.stringify(basescanPayload).includes('test-secret-'), false, 'chain-provider API keys must never be returned to the browser');
     } finally {
       globalThis.fetch = originalFetch;
     }
