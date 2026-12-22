@@ -110,3 +110,24 @@ test('does not use a candle close that has not happened yet or invalid timestamp
   ], '1H', 200_000);
   assert.equal(result.length, 0);
 });
+
+
+test('selects fixed 1h, 24h and 7d checkpoints only within their tolerance windows', async () => {
+  const { collectDecisionCheckpoints } = await import('./decisionOutcome');
+  const item = analysis();
+  const checkpoints = collectDecisionCheckpoints(item, [
+    { observedAt: item.generatedAt + 60 * 60_000 + 5 * 60_000, priceUsd: 101 },
+    { observedAt: item.generatedAt + 24 * 60 * 60_000 + 60 * 60_000, priceUsd: 102 },
+    { observedAt: item.generatedAt + 7 * 24 * 60 * 60_000 + 13 * 60 * 60_000, priceUsd: 103 },
+  ], item.generatedAt + 8 * 24 * 60 * 60_000);
+  assert.deepEqual(checkpoints.map((item) => item.observation?.priceUsd ?? null), [101, 102, null]);
+});
+
+test('future fixed checkpoints remain pending and missing past checkpoints stay empty', async () => {
+  const { collectDecisionCheckpoints } = await import('./decisionOutcome');
+  const item = analysis();
+  const checkpoints = collectDecisionCheckpoints(item, [], item.generatedAt + 2 * 60 * 60_000);
+  assert.deepEqual(checkpoints.map((item) => item.observation), [null, null, null]);
+  assert.equal(checkpoints[0].targetAt, item.generatedAt + 60 * 60_000);
+  assert.equal(checkpoints[2].horizon, '7d');
+});
