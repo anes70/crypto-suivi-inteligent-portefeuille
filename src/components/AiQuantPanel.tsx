@@ -37,11 +37,14 @@ import type { PortfolioPnlSummary, TokenPnlResult } from '../types/pnl';
 import type { TokenHolding } from '../types/portfolio';
 import type { SocialPulseAnalysis, SocialPulsePayload } from '../types/social';
 import { formatRelativeTime, formatTokenPrice } from '../utils/format';
+import { calculatePortfolioFit } from '../services/portfolio/portfolioFit';
 import { ApiKeyRequiredCard } from './ApiKeyRequiredCard';
 
 interface AiQuantPanelProps {
   holding: TokenHolding;
   totalPortfolioUsd: number;
+  allHoldings: TokenHolding[];
+  portfolioDataComplete: boolean;
   livePriceUsd: number;
   metrics: OnChainTokenMetrics | null;
   classification: TokenClassification;
@@ -148,6 +151,8 @@ function ScoreGauge({
 export function AiQuantPanel({
   holding,
   totalPortfolioUsd,
+  allHoldings,
+  portfolioDataComplete,
   livePriceUsd,
   metrics,
   classification,
@@ -328,6 +333,26 @@ export function AiQuantPanel({
   const decisionStyle = activeAnalysis
     ? getDecisionStyle(activeAnalysis.decision)
     : null;
+
+  const portfolioFit = activeAnalysis
+    ? calculatePortfolioFit({
+        holding,
+        allHoldings,
+        totalPortfolioUsd,
+        portfolioDataComplete,
+        decision: activeAnalysis.decision,
+        potentialScore: activeAnalysis.scores.potential,
+        riskScore: activeAnalysis.scores.risk,
+        confidenceScore: activeAnalysis.scores.confidence,
+      })
+    : null;
+
+  const formatSuggestedUsd = (value: number) =>
+    new Intl.NumberFormat('fr-FR', {
+      style: 'currency',
+      currency: 'USD',
+      maximumFractionDigits: 2,
+    }).format(value);
 
   return (
     <div className="space-y-5">
@@ -533,6 +558,53 @@ export function AiQuantPanel({
               </div>
             </section>
           </div>
+
+          {/* Portfolio-aware position sizing */}
+          {portfolioFit && (
+            <section className="glass-panel rounded-xl p-5 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                    Compatibilité avec ton portefeuille
+                  </h3>
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    La recommandation tient compte de toutes tes positions sur cet actif.
+                  </p>
+                </div>
+                <span className={`text-xs font-semibold ${portfolioFit.status === 'eligible' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                  {portfolioFit.status === 'eligible'
+                    ? 'RENFORCEMENT POSSIBLE'
+                    : portfolioFit.status === 'blocked'
+                      ? 'PAS DE RENFORCEMENT'
+                      : 'DONNÉES INSUFFISANTES'}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Poids actuel</p>
+                  <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {portfolioFit.currentWeightPct === null ? '—' : `${portfolioFit.currentWeightPct.toFixed(1)} %`}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Achat suggéré</p>
+                  <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {portfolioFit.suggestedBuyPct.toFixed(2)} % du portefeuille
+                  </p>
+                </div>
+                <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Équivalent indicatif</p>
+                  <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
+                    {formatSuggestedUsd(portfolioFit.suggestedAmountUsd)}
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{portfolioFit.reason}</p>
+              <p className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
+                Première règle de gestion : plafond de concentration de 50 % par actif et proposition de base limitée à 1 % du portefeuille. Paramètres provisoires à calibrer ; aucun ordre n'est exécuté automatiquement.
+              </p>
+            </section>
+          )}
 
           {/* Strategic Price Levels + Factual Reasoning */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
