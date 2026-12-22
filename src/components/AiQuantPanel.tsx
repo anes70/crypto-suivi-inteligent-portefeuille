@@ -315,13 +315,28 @@ export function AiQuantPanel({
     setApiKeyMissing(false);
     try {
       const result = await runQuantitativeAiAnalysis(buildPayload());
+      // Freeze the independent audit beside the AI result. Historical decisions
+      // must never be re-audited against today's live indicators.
+      const auditedResult: AiTokenAnalysis = {
+        ...result,
+        decisionAudit: auditAiDecision({
+          decision: result.decision,
+          globalScore: compositeScore.globalScore,
+          coveragePct: compositeScore.coveragePct,
+          technicalScore: compositeScore.categories.technical,
+          marketScore: compositeScore.categories.market,
+          riskQualityScore: compositeScore.categories.risk,
+          rsi14: technicalAnalysis?.latestRsi14 ?? null,
+          roiPercent: pnl.roiPercent,
+        }),
+      };
       const nextHistory = saveTokenAiAnalysis(
         holding.chain,
         holding.address,
-        result
+        auditedResult
       );
       setHistory(nextHistory);
-      setActiveAnalysis(result);
+      setActiveAnalysis(auditedResult);
     } catch (err: any) {
       if (err instanceof MissingAiKeyError) {
         setApiKeyMissing(true);
@@ -375,18 +390,8 @@ export function AiQuantPanel({
     ? assessAiAnalysisFreshness(activeAnalysis, livePriceUsd)
     : null;
 
-  const decisionAudit = activeAnalysis
-    ? auditAiDecision({
-        decision: activeAnalysis.decision,
-        globalScore: compositeScore.globalScore,
-        coveragePct: compositeScore.coveragePct,
-        technicalScore: compositeScore.categories.technical,
-        marketScore: compositeScore.categories.market,
-        riskQualityScore: compositeScore.categories.risk,
-        rsi14: technicalAnalysis?.latestRsi14 ?? null,
-        roiPercent: pnl.roiPercent,
-      })
-    : null;
+  // Stored with the analysis at generation time; never recompute from live data.
+  const decisionAudit = activeAnalysis?.decisionAudit ?? null;
 
   const portfolioFit = activeAnalysis
     ? calculatePortfolioFit({
