@@ -80,9 +80,11 @@ export function TokenPnlPanel({
       }
 
       if (res.avgBuyPriceUsd !== null && res.avgBuyPriceUsd > 0) {
-        setInputPrice(String(Number(res.avgBuyPriceUsd.toFixed(6))));
+        // Preserve the full round-trippable number: fixed 6-decimal rounding
+        // turns legitimate low-priced tokens (for example 0.0000004 USD) into zero.
+        setInputPrice(String(res.avgBuyPriceUsd));
         setImportFeedback(
-          `Estimation : ${res.avgBuyPriceUsd.toFixed(6)} $ par token. ${res.transactionsPriced ?? 0} transfert(s) valorisé(s) sur ${res.transactionsAnalyzed || 0} détecté(s), via ${
+          `Estimation : ${formatTokenPrice(res.avgBuyPriceUsd)} par token. ${res.transactionsPriced ?? 0} transfert(s) valorisé(s) sur ${res.transactionsAnalyzed || 0} détecté(s), via ${
             res.source === 'helius'
               ? 'Helius'
               : holding.chain === 'robinhood'
