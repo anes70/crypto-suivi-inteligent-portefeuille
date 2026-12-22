@@ -137,7 +137,7 @@ function ApiKeyManager() {
                       autoComplete="off"
                       autoCapitalize="none"
                       spellCheck={false}
-                      maxLength={512}
+                      maxLength={256}
                       placeholder={'Clé API ' + provider.name}
                       aria-label={'Clé API ' + provider.name}
                       className="min-w-0 flex-1 bg-transparent py-2.5 text-xs text-slate-900 dark:text-white outline-none placeholder:text-slate-400"
