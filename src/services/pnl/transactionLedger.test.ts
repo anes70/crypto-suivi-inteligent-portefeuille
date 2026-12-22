@@ -79,7 +79,7 @@ test('proportional cost basis remains correct when average cost division would o
   assert.equal(result.positions.find((position) => position.walletAddress === walletB)?.costBasisUsd, 5e199);
 });
 
-test('airdrop increases units without being misclassified as a purchase', () => {
+test('airdrop increases units but marks cost basis and PnL as unverified', () => {
   const result = calculateTransactionLedger([
     event({ id: 'buy', type: 'buy', amount: 2, valueUsd: 20 }),
     event({ id: 'airdrop', type: 'airdrop', timestamp: 2, amount: 3 }),
@@ -88,6 +88,8 @@ test('airdrop increases units without being misclassified as a purchase', () => 
   assert.equal(result.positions[0].balance, 5);
   assert.equal(result.positions[0].costBasisUsd, 20);
   assert.equal(result.positions[0].averageCostUsd, 4);
+  assert.equal(result.complete, false);
+  assert.ok(result.issues.some((issue) => issue.includes('Airdrop sans coût d’acquisition vérifié')));
 });
 
 test('unclassified events make the ledger incomplete instead of changing cost basis', () => {
