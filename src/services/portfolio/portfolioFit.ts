@@ -82,6 +82,10 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     return unavailable('Les scores nécessaires à la décision ne sont pas valides.');
   }
 
+  if (!Number.isFinite(input.compositeCoveragePct) || input.compositeCoveragePct < 0 || input.compositeCoveragePct > 100) {
+    return unavailable('Le pourcentage de couverture des données quantitatives est invalide.');
+  }
+
   const targetAddress = normalizeAddress(input.holding.chain, input.holding.address);
   const assetValueUsd = input.allHoldings.reduce((total, item) => {
     if (
