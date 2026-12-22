@@ -7,6 +7,7 @@ import { isValidEvmAddress, isValidSolanaAddress } from './src/utils/validators'
 import { normalizeOhlcvRows } from './src/utils/ohlcv';
 import { formatUnits, parseRawTokenAmount } from './src/utils/units';
 import { findPreviousCompletedDailyClose } from './src/services/pnl/historicalPrice';
+import { calculateInboundCostBasisEstimate } from './src/services/pnl/inboundCostBasis';
 import { isExternalInboundTransfer } from './src/services/pnl/transferClassification';
 import { getUsableDexPairPrice, selectBestDexPairs } from './src/services/portfolio/dexscreenerPairSelection';
 import {
@@ -2147,20 +2148,9 @@ async function startServer() {
         }
       }
 
-      // Compute weighted average entry price across transactions that have historical price coverage
-      let totalAmtWithPrice = 0;
-      let totalCostUsd = 0;
-      let transactionsPriced = 0;
-      for (const ev of inboundEvents) {
-        if (ev.estimatedPriceUsd !== null && Number.isFinite(ev.estimatedPriceUsd) && ev.estimatedPriceUsd > 0) {
-          totalAmtWithPrice += ev.amount;
-          totalCostUsd += ev.amount * ev.estimatedPriceUsd;
-          transactionsPriced += 1;
-        }
-      }
-
-      const avgBuyPriceUsd =
-        totalAmtWithPrice > 0 ? totalCostUsd / totalAmtWithPrice : null;
+      // Keep the weighted estimate and report historical-price coverage by token quantity.
+      const estimate = calculateInboundCostBasisEstimate(inboundEvents);
+      const avgBuyPriceUsd = estimate.avgBuyPriceUsd;
 
       res.json({
         chain,
@@ -2173,8 +2163,12 @@ async function startServer() {
         apiKeyMissing: false,
         apiKeyName: null,
         avgBuyPriceUsd,
-        transactionsAnalyzed: inboundEvents.length,
-        transactionsPriced,
+        transactionsAnalyzed: estimate.transactionsAnalyzed,
+        transactionsPriced: estimate.transactionsPriced,
+        totalInboundAmount: estimate.totalInboundAmount,
+        pricedInboundAmount: estimate.pricedInboundAmount,
+        amountCoveragePercent: estimate.amountCoveragePercent,
+        estimatedCostBasisUsd: estimate.estimatedCostBasisUsd,
         historyMayBeIncomplete,
         historyLimit: chain === 'solana' ? 40 : 50,
         transactions: inboundEvents.slice(0, 15),
