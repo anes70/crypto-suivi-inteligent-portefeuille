@@ -175,6 +175,7 @@ export function TokenDetailPage({
     const poolAddr = metrics?.poolAddress;
     if (!poolAddr) {
       setCandles([]);
+      setCandlesLoading(false);
       return;
     }
     let active = true;
