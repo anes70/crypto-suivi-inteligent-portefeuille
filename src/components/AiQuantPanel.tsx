@@ -380,7 +380,9 @@ export function AiQuantPanel({
 
     const checkpoints = mergeDecisionCheckpoints(
       activeAnalysis.outcomeCheckpoints,
-      collectDecisionCheckpoints(updated, recovered)
+      // Include recovered candles and user-triggered observations. The selector
+      // enforces each horizon tolerance and never interpolates prices.
+      collectDecisionCheckpoints(updated, updated.outcomeObservations ?? [])
     );
     const checkpointsChanged = JSON.stringify(checkpoints) !== JSON.stringify(activeAnalysis.outcomeCheckpoints ?? []);
     if (missing.length === 0 && !checkpointsChanged) return;
@@ -752,6 +754,14 @@ export function AiQuantPanel({
                   : null;
                 const label = checkpoint.horizon === '1h' ? 'Après 1 heure'
                   : checkpoint.horizon === '24h' ? 'Après 24 heures' : 'Après 7 jours';
+                const offsetMs = checkpoint.observation
+                  ? checkpoint.observation.observedAt - checkpoint.targetAt
+                  : null;
+                const offsetMinutes = offsetMs === null ? null : Math.round(Math.abs(offsetMs) / 60_000);
+                const offsetLabel = offsetMs === null ? null
+                  : offsetMinutes === 0 ? 'à l’échéance'
+                  : offsetMs < 0 ? offsetMinutes + ' min avant l’échéance'
+                  : offsetMinutes + ' min après l’échéance';
                 return (
                   <div key={checkpoint.horizon} className="rounded-lg border border-slate-200/70 dark:border-slate-700/70 px-3 py-2">
                     <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{label}</p>
@@ -761,7 +771,7 @@ export function AiQuantPanel({
                           {formatTokenPrice(checkpoint.observation.priceUsd)} · {outcome.returnPct >= 0 ? '+' : ''}{outcome.returnPct.toFixed(2)}%
                         </p>
                         <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                          {checkpoint.observation.source === 'ohlcv' ? 'Clôture OHLCV' : 'Relevé manuel'} · {outcome.status === 'aligned' ? 'Direction cohérente'
+                          {checkpoint.observation.source === 'ohlcv' ? 'Clôture OHLCV' : 'Relevé manuel'} · {offsetLabel} · {outcome.status === 'aligned' ? 'Direction cohérente'
                             : outcome.status === 'opposed' ? 'Direction opposée'
                             : outcome.status === 'neutral' ? 'Variation neutre'
                             : outcome.status === 'not_directional' ? 'Non directionnel' : 'Non évaluable'}
