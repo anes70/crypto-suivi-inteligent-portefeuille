@@ -107,32 +107,57 @@ export function assessAnalysisDataQuality(payload: AnalyzeTokenPayload): Analysi
   const technical = payload.technical;
   const social = payload.social;
 
-  const hasOnchain =
-    [onchain.liquidityUsd, onchain.volume24hUsd, onchain.priceChange24hPct,
-      onchain.buys24h, onchain.sells24h].filter(
-      (value) => typeof value === 'number' && Number.isFinite(value)
-    ).length >= 2;
+  const isFiniteNumber = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isFinite(value);
+  const isNonNegative = (value: unknown): value is number =>
+    isFiniteNumber(value) && value >= 0;
+  const isPercentage = (value: unknown): value is number =>
+    isFiniteNumber(value) && value >= 0 && value <= 100;
+
+  // Buy/sell counts alone are not enough to establish that useful market data
+  // was collected: require at least one core pool/price metric as well.
+  const coreOnchainMetrics = [
+    onchain.liquidityUsd,
+    onchain.volume24hUsd,
+    onchain.priceChange24hPct,
+  ];
+  const hasCoreOnchainMetric = coreOnchainMetrics.some((value, index) =>
+    index === 2 ? isFiniteNumber(value) : isNonNegative(value)
+  );
+  const validOnchainMetrics = [
+    isNonNegative(onchain.liquidityUsd),
+    isNonNegative(onchain.volume24hUsd),
+    isFiniteNumber(onchain.priceChange24hPct),
+    isNonNegative(onchain.buys24h),
+    isNonNegative(onchain.sells24h),
+  ].filter(Boolean).length;
+  const hasOnchain = hasCoreOnchainMetric && validOnchainMetrics >= 2;
 
   const technicalIndicators = [
-    technical.rsi14,
-    technical.macdHistogram,
-    technical.ema20,
-    technical.ema50,
-    technical.ema200,
-    technical.bollingerUpper,
-    technical.bollingerLower,
-  ].filter((value) => typeof value === 'number' && Number.isFinite(value)).length;
+    isPercentage(technical.rsi14),
+    isFiniteNumber(technical.macdHistogram),
+    isFiniteNumber(technical.ema20) && technical.ema20 > 0,
+    isFiniteNumber(technical.ema50) && technical.ema50 > 0,
+    isFiniteNumber(technical.ema200) && technical.ema200 > 0,
+    isFiniteNumber(technical.bollingerUpper) && technical.bollingerUpper > 0,
+    isFiniteNumber(technical.bollingerLower) && technical.bollingerLower > 0,
+  ].filter(Boolean).length;
   const hasTechnical =
     Number.isInteger(technical.candleCount) &&
     technical.candleCount >= 30 &&
     technicalIndicators >= 3;
 
+  const socialMetrics = [
+    isPercentage(social.positivePct),
+    isPercentage(social.cgVotesUpPct),
+    isNonNegative(social.watchlistUsers),
+    isNonNegative(social.newsCount),
+    isNonNegative(social.redditCount),
+    isNonNegative(social.buzzIndex),
+  ];
   const hasSocial =
-    Boolean(social.sentimentLabel) ||
-    [social.positivePct, social.buzzIndex, social.cgVotesUpPct,
-      social.watchlistUsers, social.newsCount, social.redditCount].some(
-      (value) => typeof value === 'number' && Number.isFinite(value)
-    );
+    (typeof social.sentimentLabel === 'string' && social.sentimentLabel.trim().length > 0) ||
+    socialMetrics.some(Boolean);
 
   const sections = [
     { label: 'métriques on-chain', available: hasOnchain },
