@@ -44,7 +44,7 @@ export function parseRawTokenAmount(rawValue: unknown, rawDecimals: unknown): nu
   if (!/^[0-9]+$/.test(raw) || !/^[0-9]+$/.test(decimalsText)) return null;
 
   const decimals = Number(decimalsText);
-  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) return null;
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) return null;
 
   try {
     return formatUnits(BigInt(raw), decimals);
