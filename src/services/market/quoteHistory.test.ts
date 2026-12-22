@@ -6,6 +6,8 @@ import {
   buildMarketQuoteSpreadSeries,
   sanitizeMarketQuoteHistory,
   upsertMarketQuoteHistory,
+  recordMarketQuoteHistory,
+  clearMarketQuoteHistory,
 } from './quoteHistory';
 import type { MarketQuoteHistoryEntry } from './quoteHistory';
 
@@ -101,4 +103,51 @@ test('does not chart comparisons outside the permitted time window', () => {
     entry({ provider: 'CoinGecko', priceUsd: 110, fetchedAt: 1_800_000_600_000 }),
   ];
   assert.deepEqual(buildMarketQuoteSpreadSeries(history, 60_000), []);
+});
+
+
+test('surfaces local storage write failures instead of silently losing quote history', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: () => null,
+      setItem: () => { throw new Error('quota exceeded'); },
+    },
+  });
+  try {
+    assert.throws(
+      () => recordMarketQuoteHistory(entry()),
+      /Impossible d’enregistrer l’historique des cours/,
+    );
+    assert.throws(
+      () => clearMarketQuoteHistory('base:0xabc'),
+      /Impossible d’effacer l’historique des cours/,
+    );
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+    else delete (globalThis as typeof globalThis & { localStorage?: Storage }).localStorage;
+  }
+});
+
+test('refuses to overwrite malformed local quote history', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const malformed = '{broken-json';
+  let stored = malformed;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: () => stored,
+      setItem: (_key: string, value: string) => { stored = value; },
+    },
+  });
+  try {
+    assert.throws(() => recordMarketQuoteHistory(entry()));
+    assert.equal(stored, malformed);
+    assert.throws(() => clearMarketQuoteHistory('base:0xabc'));
+    assert.equal(stored, malformed);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+    else delete (globalThis as typeof globalThis & { localStorage?: Storage }).localStorage;
+  }
 });
