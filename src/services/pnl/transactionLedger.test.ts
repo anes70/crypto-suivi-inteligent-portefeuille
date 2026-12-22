@@ -17,6 +17,7 @@ function event(overrides: Partial<LedgerEvent> & Pick<LedgerEvent, 'id' | 'type'
     amount: overrides.amount ?? 1,
     valueUsd: overrides.valueUsd,
     transferId: overrides.transferId,
+    sequence: overrides.sequence,
   };
 }
 
