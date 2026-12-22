@@ -237,13 +237,16 @@ export function createTokenAiHistoryBackup(
   chain: ActiveChainId,
   tokenAddress: string
 ): string {
+  const all = readAllHistoryStrict();
+  const key = makeAiHistoryKey(chain, tokenAddress);
+  const stored = all[key];
   const backup: AiHistoryBackup = {
     format: 'meridian-ai-history',
     version: 1,
     chain,
     tokenAddress,
     exportedAt: Date.now(),
-    analyses: loadTokenAiHistory(chain, tokenAddress),
+    analyses: Array.isArray(stored) ? stored.filter(isAiTokenAnalysis) : [],
   };
   return JSON.stringify(backup, null, 2);
 }
