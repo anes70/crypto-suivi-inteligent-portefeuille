@@ -9,6 +9,8 @@ export interface PortfolioFitInput {
   potentialScore: number;
   riskScore: number;
   confidenceScore: number;
+  compositeScore: number | null;
+  compositeCoveragePct: number;
 }
 
 export interface PortfolioFitResult {
@@ -25,6 +27,8 @@ export interface PortfolioFitResult {
 
 const MAX_ASSET_WEIGHT_PCT = 50;
 const BASE_BUY_ALLOCATION_PCT = 1;
+const MIN_COMPOSITE_SCORE_FOR_BUY = 60;
+const MIN_COMPOSITE_COVERAGE_PCT_FOR_BUY = 75;
 
 function normalizeAddress(chain: TokenHolding['chain'], address: string): string {
   const trimmed = address.trim();
@@ -121,6 +125,17 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   if (input.potentialScore < 65 || input.confidenceScore < 60) {
     return blocked('Le potentiel ou la confiance estimée est trop faible pour proposer un achat.');
   }
+  if (
+    input.compositeScore === null ||
+    !finiteScore(input.compositeScore) ||
+    !Number.isFinite(input.compositeCoveragePct) ||
+    input.compositeCoveragePct < MIN_COMPOSITE_COVERAGE_PCT_FOR_BUY
+  ) {
+    return blocked('Le score quantitatif global ou sa couverture de données est insuffisant pour proposer un renforcement.');
+  }
+  if (input.compositeScore < MIN_COMPOSITE_SCORE_FOR_BUY) {
+    return blocked('Le score quantitatif multi-facteurs est trop faible pour proposer un renforcement.');
+  }
   if (input.riskScore > 65) {
     return blocked('Le risque estimé est trop élevé pour proposer un renforcement.');
   }
@@ -132,9 +147,10 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   const riskFactor =
     input.riskScore <= 45 ? 1 : Math.max(0, (65 - input.riskScore) / 20);
   const remainingCapacityPct = MAX_ASSET_WEIGHT_PCT - currentWeightPct;
+  const compositeFactor = input.compositeScore < 70 ? 0.5 : 1;
   const suggestedBuyPct = Math.max(
     0,
-    Math.min(BASE_BUY_ALLOCATION_PCT * riskFactor, remainingCapacityPct)
+    Math.min(BASE_BUY_ALLOCATION_PCT * riskFactor * compositeFactor, remainingCapacityPct)
   );
   const suggestedAmountUsd = (input.totalPortfolioUsd * suggestedBuyPct) / 100;
 
@@ -153,7 +169,9 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     maxAssetWeightPct: MAX_ASSET_WEIGHT_PCT,
     reason:
       currentWeightPct >= 40
-        ? 'Renforcement possible, mais la position approche déjà la limite de concentration.'
-        : 'Le signal est favorable et le poids actuel laisse une marge de renforcement dans le portefeuille.',
+        ? 'Les signaux sont favorables, mais la position approche déjà la limite de concentration.'
+        : input.compositeScore < 70
+          ? 'Les signaux sont suffisamment favorables, mais le score composite modéré réduit la taille indicative du renforcement.'
+          : 'Les signaux IA et le score quantitatif multi-facteurs sont favorables ; le poids actuel laisse une marge de renforcement.',
   };
 }
