@@ -2028,9 +2028,13 @@ async function startServer() {
             method: 'alchemy_getAssetTransfers',
             params: [transferParams],
           });
-          const transfers: any[] = Array.isArray(trRes?.result?.transfers)
-            ? trRes.result.transfers
-            : [];
+          if (trRes?.error) {
+            throw new Error(trRes.error.message || 'Erreur RPC Alchemy lors de la lecture des transferts.');
+          }
+          if (!Array.isArray(trRes?.result?.transfers)) {
+            throw new Error('Réponse Alchemy invalide : liste de transferts absente.');
+          }
+          const transfers: any[] = trRes.result.transfers;
           historyMayBeIncomplete = transfers.length >= 50 || Boolean(trRes?.result?.pageKey);
           for (const tr of transfers) {
             const amount = Number(tr?.value || 0);
@@ -2070,8 +2074,11 @@ async function startServer() {
         const hRes = await fetch(heliusTxUrl);
         if (!hRes.ok) throw new Error(`Helius a répondu HTTP ${hRes.status}.`);
         {
-          const txList: any[] = await hRes.json();
-          if (Array.isArray(txList)) {
+          const txList: any = await hRes.json();
+          if (!Array.isArray(txList)) {
+            throw new Error('Réponse Helius invalide : liste de transactions absente.');
+          }
+          {
             historyMayBeIncomplete = txList.length >= 40;
             for (const tx of txList) {
               const ts = Number(tx?.timestamp || 0);
