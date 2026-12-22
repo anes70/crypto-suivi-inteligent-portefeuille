@@ -29,7 +29,7 @@ import { makeCostBasisKey } from '../services/pnl/costBasisStorage';
 import { fetchCoinMarketCapQuote, type CoinMarketCapQuote } from '../services/market/coinmarketcap';
 import { fetchCoinStatsQuotes, type CoinStatsQuote } from '../services/market/coinstats';
 import { fetchCoinGeckoMarketQuote, type CoinGeckoMarketQuote } from '../services/market/coingecko';
-import { calculateProviderPriceDifferencePercent, detectMarketPriceAnomaly, resolveComparableCoinStatsQuote } from '../services/market/quoteComparison';
+import { calculateProviderPriceDifferencePercent, detectMarketPriceAnomaly, resolveCoinStatsQuoteForAsset, resolveComparableCoinStatsQuote } from '../services/market/quoteComparison';
 import {
   computePortfolioPnlSummary,
   computeTokenPnl,
@@ -363,12 +363,14 @@ export function TokenDetailPage({
     }
   };
 
-  const comparableCoinStatsQuote = resolveComparableCoinStatsQuote(cmcQuote, coinStatsQuotes, {
+  const assetIdentity = {
     symbol: holding.symbol,
     name: holding.name,
     address: holding.address,
     isNative: holding.isNative,
-  });
+  };
+  const comparableCoinStatsQuote = resolveComparableCoinStatsQuote(cmcQuote, coinStatsQuotes, assetIdentity);
+  const coinStatsQuoteForAnomaly = resolveCoinStatsQuoteForAsset(coinStatsQuotes, assetIdentity);
   const providerPriceDifferencePercent = calculateProviderPriceDifferencePercent(
     cmcQuote?.priceUsd,
     comparableCoinStatsQuote?.priceUsd,
@@ -376,7 +378,7 @@ export function TokenDetailPage({
 
   const marketPriceAnomaly = detectMarketPriceAnomaly([
     ...(cmcQuote ? [{ provider: 'CoinMarketCap' as const, priceUsd: cmcQuote.priceUsd, updatedAt: cmcQuote.lastUpdated }] : []),
-    ...(comparableCoinStatsQuote ? [{ provider: 'CoinStats' as const, priceUsd: comparableCoinStatsQuote.priceUsd }] : []),
+    ...(coinStatsQuoteForAnomaly ? [{ provider: 'CoinStats' as const, priceUsd: coinStatsQuoteForAnomaly.priceUsd }] : []),
     ...(coinGeckoQuote ? [{ provider: 'CoinGecko' as const, priceUsd: coinGeckoQuote.priceUsd, updatedAt: coinGeckoQuote.lastUpdated }] : []),
   ]);
 
