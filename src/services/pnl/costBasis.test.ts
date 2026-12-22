@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { makeCostBasisKey, sanitizeCostBasisMap } from './costBasisStorage';
+import { deleteCostBasisEntryFromMap, makeCostBasisKey, sanitizeCostBasisMap } from './costBasisStorage';
 import { computeTokenPnl } from './pnlEngine';
 import type { TokenHolding } from '../../types/portfolio';
 import type { CostBasisEntry } from '../../types/pnl';
@@ -135,4 +135,55 @@ test('legacy token-wide cost basis remains readable for existing saved data', ()
     }).avgBuyPriceUsd,
     1.5
   );
+});
+
+
+test('deleting one wallet migrates a legacy shared PMA to other wallets', () => {
+  const walletA = '0x0000000000000000000000000000000000000011';
+  const walletB = '0x0000000000000000000000000000000000000012';
+  const legacyKey = makeCostBasisKey('base', tokenAddress);
+  const legacy: CostBasisEntry = {
+    key: legacyKey,
+    chain: 'base',
+    tokenAddress,
+    avgBuyPriceUsd: 1.75,
+    source: 'manual',
+    updatedAt: 123,
+  };
+
+  const next = deleteCostBasisEntryFromMap(
+    { [legacyKey]: legacy },
+    'base',
+    tokenAddress,
+    walletA,
+    [walletA, walletB]
+  );
+
+  assert.equal(next[legacyKey], undefined);
+  assert.equal(next[makeCostBasisKey('base', tokenAddress, walletA)], undefined);
+  assert.equal(next[makeCostBasisKey('base', tokenAddress, walletB)]?.avgBuyPriceUsd, 1.75);
+});
+
+test('deleting one wallet preserves existing wallet-specific PMA values', () => {
+  const walletA = '0x0000000000000000000000000000000000000013';
+  const walletB = '0x0000000000000000000000000000000000000014';
+  const legacyKey = makeCostBasisKey('base', tokenAddress);
+  const legacy: CostBasisEntry = {
+    key: legacyKey,
+    chain: 'base',
+    tokenAddress,
+    avgBuyPriceUsd: 1.75,
+    source: 'manual',
+    updatedAt: 123,
+  };
+  const existing = entry(walletB, 3.25);
+  const next = deleteCostBasisEntryFromMap(
+    { [legacyKey]: legacy, [existing.key]: existing },
+    'base',
+    tokenAddress,
+    walletA,
+    [walletA, walletB]
+  );
+
+  assert.equal(next[existing.key].avgBuyPriceUsd, 3.25);
 });
