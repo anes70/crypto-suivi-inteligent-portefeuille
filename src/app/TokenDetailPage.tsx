@@ -338,6 +338,17 @@ export function TokenDetailPage({
     }
   };
 
+  const comparableCoinStatsQuote = cmcQuote
+    ? coinStatsQuotes.find((quote) =>
+        quote.symbol === cmcQuote.symbol &&
+        Boolean(quote.name && cmcQuote.name) &&
+        quote.name!.trim().toLowerCase() === cmcQuote.name!.trim().toLowerCase()
+      ) ?? (coinStatsQuotes.length === 1 ? coinStatsQuotes[0] : null)
+    : null;
+  const providerPriceDifferencePercent = cmcQuote && comparableCoinStatsQuote && comparableCoinStatsQuote.priceUsd > 0
+    ? ((cmcQuote.priceUsd - comparableCoinStatsQuote.priceUsd) / comparableCoinStatsQuote.priceUsd) * 100
+    : null;
+
   return (
     <div className="space-y-6">
       {/* Top Navigation & Token Identity Header */}
@@ -566,6 +577,28 @@ export function TokenDetailPage({
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+          {providerPriceDifferencePercent !== null && cmcQuote && comparableCoinStatsQuote && (
+            <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+              <div className="text-xs font-semibold text-slate-900 dark:text-white">Comparaison CoinStats / CoinMarketCap</div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">CoinStats</div>
+                  <div className="font-mono text-sm font-semibold text-slate-900 dark:text-white">{formatTokenPrice(comparableCoinStatsQuote.priceUsd)}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">CoinMarketCap</div>
+                  <div className="font-mono text-sm font-semibold text-slate-900 dark:text-white">{formatTokenPrice(cmcQuote.priceUsd)}</div>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-slate-500 dark:text-slate-400">Écart CMC par rapport à CoinStats</span>
+                <span className={`font-mono font-semibold ${Math.abs(providerPriceDifferencePercent) < 0.1 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                  {formatPercent(providerPriceDifferencePercent)}
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-400">Comparaison indicative : les fournisseurs peuvent actualiser leurs prix à des instants différents. Les actifs sont rapprochés par symbole et nom ; aucune comparaison n'est affichée si l'identité reste ambiguë.</p>
             </div>
           )}
           <p className="text-[10px] text-slate-400">Chaque recherche déclenche un appel API CoinStats (2 crédits selon sa documentation).</p>
