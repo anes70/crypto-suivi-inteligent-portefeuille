@@ -101,18 +101,16 @@ export function classifyTokenMetrics(
   else if (liq >= 50_000) liquidityScore = 42;
   else if (liq > 0) liquidityScore = 18;
 
+  // This is a liquidity-risk label only, not a global token safety score.
+  // Never infer low overall risk from a symbol such as USDC or ETH.
   let riskLevel: RiskLevel = 'Modéré';
-  if (
-    liquidityKnown &&
-    liq >= 500_000 &&
-    (sector === 'Stablecoin' || sector === 'Actif Majeur / L1-L2')
-  ) {
-    riskLevel = 'Faible';
-  } else if ((liquidityKnown && liq < 100_000) || sector === 'Micro-Cap / Volatil') {
-    riskLevel = 'Élevé';
-  } else if (!liquidityKnown) {
+  if (!liquidityKnown) {
     // Missing liquidity data is not proof of critically low liquidity.
     riskLevel = 'Modéré';
+  } else if (liq < 100_000) {
+    riskLevel = 'Élevé';
+  } else if (liq >= 500_000) {
+    riskLevel = 'Faible';
   }
 
   const liquidityLabel = !liquidityKnown
