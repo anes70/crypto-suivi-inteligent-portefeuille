@@ -75,7 +75,17 @@ function sameOrigin(req: ApiRequest): boolean {
   const origin = req.headers.origin;
   const host = req.headers.host;
   if (typeof origin !== 'string' || typeof host !== 'string') return false;
-  try { return new URL(origin).host === host; } catch { return false; }
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  const requestProtocol = typeof forwardedProto === 'string'
+    ? forwardedProto.split(',')[0].trim().toLowerCase()
+    : req.socket?.encrypted ? 'https' : 'http';
+  if (requestProtocol !== 'http' && requestProtocol !== 'https') return false;
+  try {
+    const parsed = new URL(origin);
+    return parsed.origin === origin
+      && parsed.protocol === requestProtocol + ':'
+      && parsed.host.toLowerCase() === host.toLowerCase();
+  } catch { return false; }
 }
 function setCookie(res: ApiResponse, name: string, value: string) {
   res.setHeader('Set-Cookie', name + '=' + encodeURIComponent(value) + '; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=' + MAX_AGE);
