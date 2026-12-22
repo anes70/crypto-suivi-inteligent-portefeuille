@@ -411,6 +411,7 @@ export function AiQuantPanel({
 
   return (
     <div className="space-y-5">
+      <CoinStatsChatKeyPrompt />
       {/* Header & Action Bar */}
       <section className="glass-panel rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
