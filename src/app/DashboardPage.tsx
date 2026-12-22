@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { ArrowRight, KeyRound, TrendingDown, TrendingUp } from 'lucide-react';
 import { ApiKeyRequiredCard } from '../components/ApiKeyRequiredCard';
 import { ChainAllocationCard } from '../components/ChainAllocationCard';
-import { PortfolioHistoryChart } from '../components/PortfolioHistoryChart';
+const PortfolioHistoryChart = lazy(() => import('../components/PortfolioHistoryChart').then((module) => ({ default: module.PortfolioHistoryChart })));
 import { TokenTable } from '../components/TokenTable';
 import { classifyTokenMetrics } from '../services/onchain/marketMetrics';
 import { computePortfolioPnlSummary } from '../services/pnl/pnlEngine';
@@ -209,7 +209,9 @@ export function DashboardPage({
           </div>
 
           <div className="mt-5">
-            <PortfolioHistoryChart snapshots={snapshots} theme={theme} />
+            <Suspense fallback={<div className="h-[170px] rounded-lg border border-dashed border-slate-200 dark:border-slate-800" aria-label="Chargement du graphique historique" />}>
+              <PortfolioHistoryChart snapshots={snapshots} theme={theme} />
+            </Suspense>
           </div>
         </section>
 
