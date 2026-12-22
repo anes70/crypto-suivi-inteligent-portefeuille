@@ -86,6 +86,20 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
   const issues: string[] = [];
   let realizedPnlUsd = 0;
 
+  const timestampGroups = new Map<string, LedgerEvent[]>();
+  for (const event of events) {
+    if (!event || !Number.isFinite(event.timestamp) || !event.walletAddress || !event.tokenAddress) continue;
+    const key = `${event.timestamp}:${positionKey(event.chain, event.walletAddress, event.tokenAddress)}`;
+    const group = timestampGroups.get(key) ?? [];
+    group.push(event);
+    timestampGroups.set(key, group);
+  }
+  for (const group of timestampGroups.values()) {
+    if (group.length > 1 && group.some((event) => event.sequence === undefined)) {
+      issues.push('Ordre des événements ambigu à un même horodatage ; fournissez leur index de séquence.');
+    }
+  }
+
   const ordered = [...events].sort((a, b) => {
     const byTimestamp = a.timestamp - b.timestamp;
     if (byTimestamp !== 0) return byTimestamp;
