@@ -4,6 +4,68 @@ import type { AiTokenAnalysis } from '../../types/ai';
 const AI_HISTORY_KEY = 'meridian.ai_analysis_history.v1';
 const MAX_HISTORY_PER_TOKEN = 15;
 
+const VALID_DECISIONS = new Set([
+  'CONSERVER',
+  'RENFORCER',
+  'VENDRE',
+  'PRENDRE PROFITS',
+  'ATTENDRE',
+  'ÉVITER',
+]);
+const VALID_HORIZONS = new Set(['Court terme', 'Moyen terme', 'Long terme']);
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isValidPriceRange(value: any): boolean {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    isFiniteNumber(value.minUsd) &&
+    value.minUsd > 0 &&
+    isFiniteNumber(value.maxUsd) &&
+    value.maxUsd > 0 &&
+    value.minUsd <= value.maxUsd
+  );
+}
+
+function isAiTokenAnalysis(value: any): value is AiTokenAnalysis {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    typeof value.id === 'string' &&
+    typeof value.summary === 'string' &&
+    VALID_DECISIONS.has(value.decision) &&
+    value.scores !== null &&
+    typeof value.scores === 'object' &&
+    ['confidence', 'risk', 'potential', 'reinforcementStrength'].every(
+      (key) =>
+        isFiniteNumber(value.scores[key]) &&
+        value.scores[key] >= 0 &&
+        value.scores[key] <= 100
+    ) &&
+    VALID_HORIZONS.has(value.scores.horizon) &&
+    value.priceLevels !== null &&
+    typeof value.priceLevels === 'object' &&
+    isFiniteNumber(value.priceLevels.targetPriceUsd) &&
+    value.priceLevels.targetPriceUsd > 0 &&
+    isFiniteNumber(value.priceLevels.takeProfitUsd) &&
+    value.priceLevels.takeProfitUsd > 0 &&
+    isFiniteNumber(value.priceLevels.stopLossUsd) &&
+    value.priceLevels.stopLossUsd > 0 &&
+    isValidPriceRange(value.priceLevels.idealBuyZone) &&
+    isValidPriceRange(value.priceLevels.dangerZone) &&
+    Array.isArray(value.reasoning) &&
+    value.reasoning.every((item: unknown) => typeof item === 'string') &&
+    (value.provider === 'groq' || value.provider === 'gemini') &&
+    typeof value.model === 'string' &&
+    isFiniteNumber(value.generatedAt) &&
+    isFiniteNumber(value.priceAtAnalysisUsd) &&
+    value.priceAtAnalysisUsd > 0
+  );
+}
+
 export function makeAiHistoryKey(
   chain: ActiveChainId,
   tokenAddress: string
@@ -31,7 +93,7 @@ export function loadTokenAiHistory(
   const all = loadAllHistory();
   const key = makeAiHistoryKey(chain, tokenAddress);
   const list = all[key];
-  return Array.isArray(list) ? list : [];
+  return Array.isArray(list) ? list.filter(isAiTokenAnalysis) : [];
 }
 
 export function saveTokenAiAnalysis(
@@ -41,7 +103,7 @@ export function saveTokenAiAnalysis(
 ): AiTokenAnalysis[] {
   const all = loadAllHistory();
   const key = makeAiHistoryKey(chain, tokenAddress);
-  const existing = Array.isArray(all[key]) ? all[key] : [];
+  const existing = Array.isArray(all[key]) ? all[key].filter(isAiTokenAnalysis) : [];
   const next = [analysis, ...existing.filter((item) => item.id !== analysis.id)].slice(
     0,
     MAX_HISTORY_PER_TOKEN
