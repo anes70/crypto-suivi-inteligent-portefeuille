@@ -611,6 +611,7 @@ export function TokenDetailPage({
           portfolioPnl={portfolioPnl}
           technicalAnalysis={technicalAnalysis}
           timeframe={timeframe}
+          isDataLoading={metricsLoading || candlesLoading || socialLoading}
           socialPayload={socialPulse?.payload ?? null}
           socialAnalysis={socialPulse?.analysis ?? null}
           apiConfig={apiConfig}
