@@ -670,11 +670,13 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
     const heliusKey = getHeliusKey(req);
     const groqKey = getDecryptedProviderKey(req, 'groq') || getGroqApiKey();
     const geminiKey = getDecryptedProviderKey(req, 'gemini') || getGeminiApiKey();
+    const coingeckoKey = getDecryptedProviderKey(req, 'coingecko');
     res.json({
       alchemyConfigured: alchemyKey.length > 0,
       robinhoodAlchemyConfigured: robinhoodAlchemyKey.length > 0,
       heliusConfigured: heliusKey.length > 0,
       basescanConfigured: getBasescanKey(req).length > 0,
+      coingeckoConfigured: Boolean(coingeckoKey),
       groqConfigured: groqKey.length > 0,
       geminiConfigured: geminiKey.length > 0,
       basePublicRpc: BASE_PUBLIC_RPC,
@@ -2323,13 +2325,39 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
       let cgData: any = null;
 
       const tryCoinGecko = async (url: string) => {
-        try {
-          const r = await fetch(url, { headers: { Accept: 'application/json' } });
-          if (r.ok) return await r.json();
-        } catch {
-          // ignore
+        const apiKey = getDecryptedProviderKey(req, 'coingecko');
+        const headers: Record<string, string> = { Accept: 'application/json' };
+
+        if (!apiKey) {
+          try {
+            const response = await fetch(url, { headers });
+            return response.ok ? await response.json() : null;
+          } catch {
+            return null;
+          }
         }
-        return null;
+
+        // CoinGecko Demo and Pro keys require different hosts and headers.
+        // Try Pro first, then Demo only when the credential is rejected.
+        const proUrl = url.replace('https://api.coingecko.com', 'https://pro-api.coingecko.com');
+        try {
+          const proResponse = await fetch(proUrl, {
+            headers: { ...headers, 'x-cg-pro-api-key': apiKey },
+          });
+          if (proResponse.ok) return await proResponse.json();
+          if (proResponse.status !== 401 && proResponse.status !== 403) return null;
+        } catch {
+          // Try the Demo endpoint below.
+        }
+
+        try {
+          const demoResponse = await fetch(url, {
+            headers: { ...headers, 'x-cg-demo-api-key': apiKey },
+          });
+          return demoResponse.ok ? await demoResponse.json() : null;
+        } catch {
+          return null;
+        }
       };
 
       if (isNative) {
