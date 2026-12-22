@@ -130,3 +130,17 @@ test('API key deletion clears the same scoped cookie', () => {
   assert.match(String(removed.headers['set-cookie']), /Path=\/api/);
   assert.match(String(removed.headers['set-cookie']), /Max-Age=0/);
 });
+
+
+test('provider key is decrypted only for an authenticated server request', async () => {
+  setup();
+  const { getDecryptedProviderKey } = await import('./keys');
+  const login = invoke(authHandler as never, 'POST', { password: PASSWORD });
+  const sessionCookie = cookieFrom(login);
+  const saved = invoke(keysHandler as never, 'POST', { provider: 'groq', apiKey: 'groq-secret-key-123' }, sessionCookie);
+  const encryptedCookie = cookieFrom(saved);
+  const authenticatedRequest = request('POST', undefined, sessionCookie + '; ' + encryptedCookie);
+  assert.equal(getDecryptedProviderKey(authenticatedRequest, 'groq'), 'groq-secret-key-123');
+  assert.equal(getDecryptedProviderKey(request('POST', undefined, encryptedCookie), 'groq'), null);
+  assert.doesNotMatch(saved.body, /groq-secret-key-123/);
+});
