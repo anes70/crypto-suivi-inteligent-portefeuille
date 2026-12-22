@@ -81,19 +81,14 @@ export function TokenPnlPanel({
 
       if (res.avgBuyPriceUsd !== null && res.avgBuyPriceUsd > 0) {
         setInputPrice(String(Number(res.avgBuyPriceUsd.toFixed(6))));
-        onSaveCostBasis(
-          res.avgBuyPriceUsd,
-          'onchain-import',
-          res.transactionsAnalyzed
-        );
         setImportFeedback(
-          `${res.transactionsAnalyzed || 0} transfert(s) entrant(s) trouvé(s), dont ${res.transactionsPriced ?? 0} avec un cours historique exploitable, via ${
+          `Estimation : ${res.avgBuyPriceUsd.toFixed(6)} $ par token. ${res.transactionsPriced ?? 0} transfert(s) valorisé(s) sur ${res.transactionsAnalyzed || 0} détecté(s), via ${
             res.source === 'helius'
               ? 'Helius'
               : holding.chain === 'robinhood'
                 ? 'Alchemy Robinhood'
                 : 'BaseScan / Blockscout'
-          }.`
+          }. Vérifiez cette estimation : les airdrops, bridges et transferts internes peuvent fausser le PMA. Cliquez sur « Enregistrer PMA » uniquement si elle correspond à vos achats.`
         );
       } else {
         setError(
