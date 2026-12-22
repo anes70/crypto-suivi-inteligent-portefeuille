@@ -1411,7 +1411,12 @@ async function startServer() {
 
   app.post('/api/onchain/token-metrics', async (req, res) => {
     try {
-      const chain = normalizeActiveChain(req.body?.chain);
+      const rawChain = req.body?.chain;
+      if (rawChain !== 'base' && rawChain !== 'solana' && rawChain !== 'robinhood') {
+        res.status(400).json({ error: 'Réseau non pris en charge.' });
+        return;
+      }
+      const chain = normalizeActiveChain(rawChain);
       const rawAddress = String(req.body?.address || '').trim();
       const address = chain !== 'solana' ? rawAddress.toLowerCase() : rawAddress;
 
@@ -1559,7 +1564,12 @@ async function startServer() {
 
   app.post('/api/onchain/ohlcv', async (req, res) => {
     try {
-      const chain = normalizeActiveChain(req.body?.chain);
+      const rawChain = req.body?.chain;
+      if (rawChain !== 'base' && rawChain !== 'solana' && rawChain !== 'robinhood') {
+        res.status(400).json({ error: 'Réseau non pris en charge.' });
+        return;
+      }
+      const chain = normalizeActiveChain(rawChain);
       const poolAddress = String(req.body?.poolAddress || '').trim();
       const rawTimeframe = req.body?.timeframe ?? 'hour';
       const timeframe =
