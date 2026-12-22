@@ -103,21 +103,46 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
   const issues: string[] = [];
   let realizedPnlUsd = 0;
 
-  const validObjects = events.filter((event): event is LedgerEvent => Boolean(event && typeof event === 'object'));
-  if (validObjects.length !== events.length) {
-    issues.push('Événement invalide ignoré.');
+  const inputEvents: unknown[] = Array.isArray(events) ? events : [];
+  if (!Array.isArray(events)) {
+    issues.push('Liste d’événements invalide.');
   }
 
-  const timestampGroups = new Map<string, LedgerEvent[]>();
-  for (const event of validObjects) {
+  // Validate every event before sorting: malformed timestamps or IDs must never
+  // reach the comparator, where arithmetic or localeCompare could throw.
+  const validEvents: LedgerEvent[] = [];
+  for (const candidate of inputEvents) {
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+      issues.push('Événement invalide ignoré.');
+      continue;
+    }
+
+    const event = candidate as Partial<LedgerEvent>;
     if (
+      typeof event.id !== 'string' ||
+      !event.id.trim() ||
+      typeof event.timestamp !== 'number' ||
       !Number.isFinite(event.timestamp) ||
-      !['base', 'solana', 'robinhood'].includes(event.chain) ||
+      event.timestamp < 0 ||
+      (event.sequence !== undefined &&
+        (typeof event.sequence !== 'number' || !Number.isInteger(event.sequence) || event.sequence < 0)) ||
+      !['base', 'solana', 'robinhood'].includes(event.chain as string) ||
+      !['buy', 'sell', 'transfer_out', 'transfer_in', 'airdrop', 'fee', 'unknown'].includes(event.type as string) ||
       typeof event.walletAddress !== 'string' ||
       !event.walletAddress.trim() ||
       typeof event.tokenAddress !== 'string' ||
-      !event.tokenAddress.trim()
-    ) continue;
+      !event.tokenAddress.trim() ||
+      !isPositiveFinite(event.amount)
+    ) {
+      issues.push('Événement invalide ignoré.');
+      continue;
+    }
+
+    validEvents.push(event as LedgerEvent);
+  }
+
+  const timestampGroups = new Map<string, LedgerEvent[]>();
+  for (const event of validEvents) {
     const key = `${event.timestamp}:${positionKey(event.chain, event.walletAddress, event.tokenAddress)}`;
     const group = timestampGroups.get(key) ?? [];
     group.push(event);
@@ -134,7 +159,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
     }
   }
 
-  const ordered = [...validObjects].sort((a, b) => {
+  const ordered = [...validEvents].sort((a, b) => {
     const byTimestamp = a.timestamp - b.timestamp;
     if (byTimestamp !== 0) return byTimestamp;
     const bySequence = (a.sequence ?? 0) - (b.sequence ?? 0);
