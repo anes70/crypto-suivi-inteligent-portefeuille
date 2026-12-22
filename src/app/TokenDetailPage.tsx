@@ -630,8 +630,7 @@ export function TokenDetailPage({
         </section>
       )}
 
-      {apiConfig?.coingeckoConfigured && (
-        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-4 space-y-3">
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Cours de marché · CoinGecko</h2>
@@ -679,8 +678,7 @@ export function TokenDetailPage({
               <p className="text-[10px] text-slate-400">Écart indicatif calculé sur les cours retournés. Les heures de mise à jour et les marchés agrégés peuvent différer.</p>
             </div>
           )}
-        </section>
-      )}
+      </section>
 
       {/* Mode Switch Tabs */}
       <div className="inline-flex flex-wrap items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
