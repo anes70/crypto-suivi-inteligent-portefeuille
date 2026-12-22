@@ -353,6 +353,8 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
         chainProviderCredentials.sort(),
         [
           'test-secret-alchemy-key-123456',
+          'test-secret-alchemy-key-123456',
+          'test-secret-robinhood_alchemy-key-123456',
           'test-secret-robinhood_alchemy-key-123456',
           'test-secret-helius-key-123456',
           'test-secret-basescan-key-123456',
