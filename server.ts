@@ -1571,8 +1571,29 @@ async function startServer() {
         return;
       }
       const chain = normalizeActiveChain(rawChain);
-      const addresses: string[] = Array.isArray(req.body?.addresses) ? req.body.addresses : [];
-      const force = Boolean(req.body?.force);
+      const rawAddresses = req.body?.addresses ?? [];
+      if (
+        !Array.isArray(rawAddresses) ||
+        rawAddresses.some((address: unknown) => typeof address !== 'string' || address.trim().length === 0)
+      ) {
+        res.status(400).json({ error: 'La liste des adresses de tokens est invalide.' });
+        return;
+      }
+
+      const addresses = rawAddresses.map((address: string) => address.trim());
+      const invalidAddress = addresses.find((address: string) =>
+        chain === 'solana' ? !isValidSolanaAddress(address) : !isValidEvmAddress(address)
+      );
+      if (invalidAddress) {
+        res.status(400).json({ error: 'Une ou plusieurs adresses de tokens sont invalides pour ce réseau.' });
+        return;
+      }
+
+      if (req.body?.force !== undefined && typeof req.body.force !== 'boolean') {
+        res.status(400).json({ error: 'Le paramètre force doit être un booléen.' });
+        return;
+      }
+      const force = req.body?.force === true;
 
       const prices = await fetchDexScreenerPrices(chain, addresses, force);
       res.json({ chain, prices, fetchedAt: Date.now() });
