@@ -132,15 +132,39 @@ test('API key deletion clears the same scoped cookie', () => {
 });
 
 
-test('provider key is decrypted only for an authenticated server request', async () => {
+test('all provider keys are encrypted and can only be decrypted server-side for an authenticated session', async () => {
   setup();
   const { getDecryptedProviderKey } = await import('./keys');
+  const providers = ['coinstats', 'gemini', 'groq', 'coinmarketcap', 'coingecko', 'alchemy', 'robinhood_alchemy', 'helius', 'basescan'] as const;
   const login = invoke(authHandler as never, 'POST', { password: PASSWORD });
   const sessionCookie = cookieFrom(login);
-  const saved = invoke(keysHandler as never, 'POST', { provider: 'groq', apiKey: 'groq-secret-key-123' }, sessionCookie);
-  const encryptedCookie = cookieFrom(saved);
-  const authenticatedRequest = request('POST', undefined, sessionCookie + '; ' + encryptedCookie);
-  assert.equal(getDecryptedProviderKey(authenticatedRequest, 'groq'), 'groq-secret-key-123');
-  assert.equal(getDecryptedProviderKey(request('POST', undefined, encryptedCookie), 'groq'), null);
-  assert.doesNotMatch(saved.body, /groq-secret-key-123/);
+  const encryptedCookies: string[] = [];
+
+  for (const provider of providers) {
+    const secretValue = `secret-${provider}-api-key-123`;
+    const saved = invoke(keysHandler as never, 'POST', { provider, apiKey: secretValue }, sessionCookie);
+    assert.equal(saved.statusCode, 200, `${provider} should be accepted`);
+    assert.deepEqual(JSON.parse(saved.body), { configured: true });
+    const encryptedCookie = String(saved.headers['set-cookie']);
+    assert.match(encryptedCookie, /HttpOnly/);
+    assert.match(encryptedCookie, /Secure/);
+    assert.doesNotMatch(encryptedCookie, new RegExp(secretValue));
+    encryptedCookies.push(cookieFrom(saved));
+  }
+
+  const allCookies = sessionCookie + '; ' + encryptedCookies.join('; ');
+  const authenticatedRequest = request('POST', undefined, allCookies);
+  for (const provider of providers) {
+    assert.equal(getDecryptedProviderKey(authenticatedRequest, provider), `secret-${provider}-api-key-123`);
+  }
+  assert.equal(getDecryptedProviderKey(request('POST', undefined, encryptedCookies.join('; ')), 'groq'), null);
+});
+
+test('API key endpoint rejects oversized keys to keep encrypted cookie headers bounded', () => {
+  setup();
+  const login = invoke(authHandler as never, 'POST', { password: PASSWORD });
+  const sessionCookie = cookieFrom(login);
+  const rejected = invoke(keysHandler as never, 'POST', { provider: 'coingecko', apiKey: 'x'.repeat(257) }, sessionCookie);
+  assert.equal(rejected.statusCode, 400);
+  assert.equal(rejected.headers['set-cookie'], undefined);
 });
