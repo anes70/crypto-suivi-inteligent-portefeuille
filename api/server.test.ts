@@ -102,6 +102,60 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
     assert.equal(payload.geminiConfigured, true);
     assert.equal(payload.groqConfigured, true);
     assert.equal(JSON.stringify(payload).includes('test-secret-'), false, 'provider API keys must never appear in the config status response');
+    const originalFetch = globalThis.fetch;
+    let upstreamApiKey = '';
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const requestUrl = String(input);
+      if (requestUrl.startsWith('https://pro-api.coinmarketcap.com/')) {
+        upstreamApiKey = new Headers(init?.headers).get('X-CMC_PRO_API_KEY') || '';
+        return new Response(JSON.stringify({
+          data: [{
+            id: 1,
+            name: 'Bitcoin',
+            symbol: 'BTC',
+            quote: { USD: {
+              price: 98765.43,
+              market_cap: 1900000000000,
+              volume_24h: 25000000000,
+              percent_change_1h: 0.2,
+              percent_change_24h: -1.5,
+              percent_change_7d: 3.1,
+              last_updated: '2026-12-22T12:00:00.000Z',
+            } },
+          }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return originalFetch(input, init);
+    }) as typeof fetch;
+
+    try {
+      const quoteResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinmarketcap/quotes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: JSON.stringify({ symbols: ['btc', 'BTC'] }),
+      });
+      assert.equal(quoteResponse.status, 200);
+      const quotePayload = await quoteResponse.json() as {
+        source: string;
+        quotes: Array<{ symbol: string; priceUsd: number; percentChange24h: number | null }>;
+      };
+      assert.equal(quotePayload.source, 'coinmarketcap');
+      assert.equal(quotePayload.quotes.length, 1, 'duplicate symbols should be deduplicated');
+      assert.equal(quotePayload.quotes[0].symbol, 'BTC');
+      assert.equal(quotePayload.quotes[0].priceUsd, 98765.43);
+      assert.equal(quotePayload.quotes[0].percentChange24h, -1.5);
+      assert.equal(upstreamApiKey, 'test-secret-coinmarketcap-key-123456');
+      assert.equal(JSON.stringify(quotePayload).includes('test-secret-'), false, 'CoinMarketCap API key must never be returned to the browser');
+
+      const invalidResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinmarketcap/quotes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: JSON.stringify({ symbols: ['BTC/USD'] }),
+      });
+      assert.equal(invalidResponse.status, 400, 'invalid symbols must be rejected before contacting CoinMarketCap');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   } finally {
     if (server?.listening) {
       server.close();
