@@ -1830,7 +1830,11 @@ async function startServer() {
       const walletAddress = String(req.body?.walletAddress || '').trim();
       const tokenAddress = String(req.body?.tokenAddress || '').trim();
       const poolAddress = String(req.body?.poolAddress || '').trim();
-      const isNative = Boolean(req.body?.isNative);
+      if (typeof req.body?.isNative !== 'boolean') {
+        res.status(400).json({ error: 'Le champ isNative doit être un booléen.' });
+        return;
+      }
+      const isNative = req.body.isNative;
       const validateAddress = chain === 'solana' ? isValidSolanaAddress : isValidEvmAddress;
 
       if (!validateAddress(walletAddress) || !validateAddress(tokenAddress)) {
