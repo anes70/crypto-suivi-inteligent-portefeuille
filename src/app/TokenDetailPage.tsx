@@ -30,7 +30,7 @@ import { fetchCoinMarketCapQuote, type CoinMarketCapQuote } from '../services/ma
 import { fetchCoinStatsQuotes, type CoinStatsQuote } from '../services/market/coinstats';
 import { fetchCoinGeckoMarketQuote, type CoinGeckoMarketQuote } from '../services/market/coingecko';
 import { calculateProviderPriceDifferencePercent, detectMarketPriceAnomaly, resolveCoinStatsQuoteForAsset, resolveComparableCoinStatsQuote } from '../services/market/quoteComparison';
-import { clearMarketQuoteHistory, findClosestProviderDifference, loadMarketQuoteHistory, recordMarketQuoteHistory, type MarketQuoteHistoryEntry } from '../services/market/quoteHistory';
+import { buildMarketQuoteSpreadSeries, clearMarketQuoteHistory, findClosestProviderDifference, loadMarketQuoteHistory, recordMarketQuoteHistory, type MarketQuoteHistoryEntry } from '../services/market/quoteHistory';
 import {
   computePortfolioPnlSummary,
   computeTokenPnl,
@@ -410,6 +410,50 @@ export function TokenDetailPage({
     comparableCoinStatsQuote?.priceUsd,
   );
 
+  const marketQuoteSpreadSeries = useMemo(
+    () => buildMarketQuoteSpreadSeries(marketQuoteHistory),
+    [marketQuoteHistory],
+  );
+  const marketQuoteSpreadChart = useMemo(() => {
+    if (marketQuoteSpreadSeries.length === 0) return null;
+    const pairCounts = new Map<string, number>();
+    for (const point of marketQuoteSpreadSeries) {
+      const pair = `${point.provider} / ${point.comparedWith}`;
+      pairCounts.set(pair, (pairCounts.get(pair) ?? 0) + 1);
+    }
+    const selectedPair = [...pairCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (!selectedPair) return null;
+    const points = marketQuoteSpreadSeries.filter(
+      (point) => `${point.provider} / ${point.comparedWith}` === selectedPair,
+    );
+    const width = 640;
+    const height = 190;
+    const padding = 34;
+    const minTime = points[0].fetchedAt;
+    const maxTime = points[points.length - 1].fetchedAt;
+    let minValue = Math.min(0, ...points.map((point) => point.differencePercent));
+    let maxValue = Math.max(0, ...points.map((point) => point.differencePercent));
+    if (maxValue - minValue < 0.01) {
+      minValue -= 1;
+      maxValue += 1;
+    }
+    const x = (time: number) => padding + ((time - minTime) / Math.max(1, maxTime - minTime)) * (width - padding * 2);
+    const y = (value: number) => height - padding - ((value - minValue) / (maxValue - minValue)) * (height - padding * 2);
+    const plotted = points.map((point) => ({ ...point, x: x(point.fetchedAt), y: y(point.differencePercent) }));
+    return {
+      pair: selectedPair,
+      points: plotted,
+      path: plotted.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' '),
+      zeroY: y(0),
+      minValue,
+      maxValue,
+      firstTime: minTime,
+      lastTime: maxTime,
+      width,
+      height,
+    };
+  }, [marketQuoteSpreadSeries]);
+
   const marketPriceAnomaly = detectMarketPriceAnomaly([
     ...(cmcQuote ? [{ provider: 'CoinMarketCap' as const, priceUsd: cmcQuote.priceUsd, updatedAt: cmcQuote.lastUpdated }] : []),
     ...(coinStatsQuoteForAnomaly ? [{ provider: 'CoinStats' as const, priceUsd: coinStatsQuoteForAnomaly.priceUsd }] : []),
@@ -770,7 +814,38 @@ export function TokenDetailPage({
             {marketQuoteHistory.length === 0 ? (
               <p className="text-xs text-slate-500 dark:text-slate-400">Aucune observation enregistrée. Lancez une comparaison manuelle pour commencer.</p>
             ) : (
-              <div className="space-y-2">
+              <>
+                {marketQuoteSpreadChart ? (
+                  <div className="rounded-md bg-slate-50 dark:bg-slate-900/50 p-2 space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                      <span>Évolution de l'écart · {marketQuoteSpreadChart.pair}</span>
+                      <span>{marketQuoteSpreadChart.points.length} point(s)</span>
+                    </div>
+                    <svg viewBox={`0 0 ${marketQuoteSpreadChart.width} ${marketQuoteSpreadChart.height}`} role="img" aria-label={`Historique de l'écart de prix entre ${marketQuoteSpreadChart.pair}`} className="w-full h-auto">
+                      {[0, 0.5, 1].map((ratio) => {
+                        const y = 34 + ratio * 122;
+                        return <line key={ratio} x1="34" x2="606" y1={y} y2={y} stroke="currentColor" opacity="0.12" strokeDasharray="3 4" />;
+                      })}
+                      <line x1="34" x2="606" y1={marketQuoteSpreadChart.zeroY} y2={marketQuoteSpreadChart.zeroY} stroke="currentColor" opacity="0.35" strokeDasharray="4 3" />
+                      <path d={marketQuoteSpreadChart.path} fill="none" stroke="#0d9488" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                      {marketQuoteSpreadChart.points.map((point, index) => (
+                        <circle key={`${point.fetchedAt}:${index}`} cx={point.x} cy={point.y} r="3.5" fill="#0d9488">
+                          <title>{new Date(point.fetchedAt).toLocaleString()} · {formatPercent(point.differencePercent)}</title>
+                        </circle>
+                      ))}
+                      <text x="34" y="18" fontSize="10" fill="currentColor" opacity="0.65">{formatPercent(marketQuoteSpreadChart.maxValue)}</text>
+                      <text x="34" y="174" fontSize="10" fill="currentColor" opacity="0.65">{formatPercent(marketQuoteSpreadChart.minValue)}</text>
+                    </svg>
+                    <div className="flex justify-between text-[10px] text-slate-400">
+                      <span>{new Date(marketQuoteSpreadChart.firstTime).toLocaleString()}</span>
+                      <span>{new Date(marketQuoteSpreadChart.lastTime).toLocaleString()}</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400">Écart signé entre les deux fournisseurs. Seules les mesures prises à moins de cinq minutes d'intervalle sont reliées.</p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Pas encore assez de vérifications rapprochées pour tracer une courbe. Comparez au moins deux fournisseurs dans une fenêtre de cinq minutes.</p>
+                )}
+                <div className="space-y-2">
                 {marketQuoteHistory.slice(-8).reverse().map((entry) => (
                   <div key={`${entry.provider}:${entry.fetchedAt}`} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div>
@@ -789,7 +864,8 @@ export function TokenDetailPage({
                     <div className="font-mono font-semibold text-slate-900 dark:text-white">{formatTokenPrice(entry.priceUsd)}</div>
                   </div>
                 ))}
-              </div>
+                </div>
+              </>
             )}
             <p className="text-[10px] text-slate-400">Historique enregistré uniquement dans le stockage local du navigateur. Il ne contient aucune clé API et n'est pas synchronisé entre appareils.</p>
           </div>
