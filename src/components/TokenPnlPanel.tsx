@@ -84,7 +84,7 @@ export function TokenPnlPanel({
         // turns legitimate low-priced tokens (for example 0.0000004 USD) into zero.
         setInputPrice(String(res.avgBuyPriceUsd));
         setImportFeedback(
-          `Estimation : ${formatTokenPrice(res.avgBuyPriceUsd)} par token. ${res.transactionsPriced ?? 0} transfert(s) valorisé(s) sur ${res.transactionsAnalyzed || 0} détecté(s) (couverture des quantités : ${res.amountCoveragePercent !== null && res.amountCoveragePercent !== undefined && Number.isFinite(res.amountCoveragePercent) ? `${res.amountCoveragePercent.toFixed(1)}%` : 'indisponible'}), via ${
+          `Estimation : ${formatTokenPrice(res.avgBuyPriceUsd)} par token. ${res.transactionsPriced ?? 0} transfert(s) valorisé(s) sur ${res.transactionsAnalyzed || 0} détecté(s) (couverture des quantités : ${res.amountCoveragePercent !== null && res.amountCoveragePercent !== undefined && Number.isFinite(res.amountCoveragePercent) ? `${res.amountCoveragePercent.toFixed(1)}%` : 'indisponible'} ; le PMA est calculé uniquement sur cette part couverte), via ${
             res.source === 'helius'
               ? 'Helius'
               : holding.chain === 'robinhood'
