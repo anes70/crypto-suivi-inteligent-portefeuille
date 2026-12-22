@@ -47,8 +47,15 @@ export interface AiTokenAnalysis {
   dataQualityWarnings?: string[];
 }
 
+export interface AnalyzeDataFreshness {
+  onchainFetchedAt: number | null;
+  technicalLastCandleAt: number | null;
+  socialFetchedAt: number | null;
+}
+
 export interface AnalyzeTokenPayload {
   preferredProvider?: 'auto' | AiProvider;
+  dataFreshness?: AnalyzeDataFreshness;
   token: {
     chain: ActiveChainId;
     address: string;
