@@ -28,7 +28,11 @@ export function formatTokenPrice(price: number | null | undefined): string {
   if (price === 0) return '$0.00';
 
   if (price < 0.0001) {
-    return `$${price.toFixed(7).replace(/0+$/, '')}`;
+    const precisePrice = new Intl.NumberFormat('en-US', {
+      useGrouping: false,
+      maximumSignificantDigits: 8,
+    }).format(price);
+    return `${precisePrice}`;
   }
   if (price < 1) {
     return `$${price.toFixed(4)}`;
