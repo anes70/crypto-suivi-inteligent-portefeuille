@@ -139,14 +139,46 @@ export function makeAiHistoryKey(
   return `${chain}:${normalized}`;
 }
 
+function readAllHistoryStrict(): Record<string, AiTokenAnalysis[]> {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(AI_HISTORY_KEY);
+  } catch {
+    throw new Error('Impossible de lire le stockage local ; aucune donnée ne sera remplacée.');
+  }
+  if (!raw) return {};
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('Historique local illisible : exportez ou récupérez les données avant toute modification.');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Structure de l’historique local invalide ; aucune donnée ne sera remplacée.');
+  }
+
+  for (const [key, value] of Object.entries(parsed)) {
+    if (!key || !Array.isArray(value)) {
+      throw new Error('Historique local incohérent ; aucune donnée ne sera remplacée.');
+    }
+  }
+  return parsed as Record<string, AiTokenAnalysis[]>;
+}
+
 function loadAllHistory(): Record<string, AiTokenAnalysis[]> {
   try {
-    const raw = localStorage.getItem(AI_HISTORY_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    return readAllHistoryStrict();
   } catch {
     return {};
+  }
+}
+
+function persistAllHistory(all: Record<string, AiTokenAnalysis[]>): void {
+  try {
+    localStorage.setItem(AI_HISTORY_KEY, JSON.stringify(all));
+  } catch {
+    throw new Error('Écriture impossible (stockage désactivé ou saturé) ; les données existantes sont conservées.');
   }
 }
 
@@ -165,7 +197,10 @@ export function saveTokenAiAnalysis(
   tokenAddress: string,
   analysis: AiTokenAnalysis
 ): AiTokenAnalysis[] {
-  const all = loadAllHistory();
+  if (!isAiTokenAnalysis(analysis)) {
+    throw new Error('Analyse invalide : elle ne peut pas être enregistrée dans l’historique.');
+  }
+  const all = readAllHistoryStrict();
   const key = makeAiHistoryKey(chain, tokenAddress);
   const existing = Array.isArray(all[key]) ? all[key].filter(isAiTokenAnalysis) : [];
   const next = [analysis, ...existing.filter((item) => item.id !== analysis.id)].slice(
@@ -173,11 +208,7 @@ export function saveTokenAiAnalysis(
     MAX_HISTORY_PER_TOKEN
   );
   all[key] = next;
-  try {
-    localStorage.setItem(AI_HISTORY_KEY, JSON.stringify(all));
-  } catch {
-    // ignore storage quota errors
-  }
+  persistAllHistory(all);
   return next;
 }
 
@@ -185,14 +216,10 @@ export function clearTokenAiHistory(
   chain: ActiveChainId,
   tokenAddress: string
 ): AiTokenAnalysis[] {
-  const all = loadAllHistory();
+  const all = readAllHistoryStrict();
   const key = makeAiHistoryKey(chain, tokenAddress);
   delete all[key];
-  try {
-    localStorage.setItem(AI_HISTORY_KEY, JSON.stringify(all));
-  } catch {
-    // ignore
-  }
+  persistAllHistory(all);
   return [];
 }
 
@@ -335,18 +362,12 @@ export function restoreTokenAiHistoryBackup(
     );
   }
 
-  const all = loadAllHistory();
+  const all = readAllHistoryStrict();
   const key = makeAiHistoryKey(chain, tokenAddress);
   const next = [...merged.values()]
     .sort((a, b) => b.generatedAt - a.generatedAt)
     .slice(0, MAX_HISTORY_PER_TOKEN);
   all[key] = next;
-
-  try {
-    localStorage.setItem(AI_HISTORY_KEY, JSON.stringify(all));
-  } catch {
-    throw new Error('Stockage local indisponible ou saturé ; la sauvegarde n’a pas été restaurée.');
-  }
-
+  persistAllHistory(all);
   return next;
 }
