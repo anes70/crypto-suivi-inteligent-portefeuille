@@ -18,6 +18,39 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+const CHECKPOINT_RULES = {
+  '1h': { offsetMs: 60 * 60_000, toleranceMs: 20 * 60_000 },
+  '24h': { offsetMs: 24 * 60 * 60_000, toleranceMs: 3 * 60 * 60_000 },
+  '7d': { offsetMs: 7 * 24 * 60 * 60_000, toleranceMs: 12 * 60 * 60_000 },
+} as const;
+
+function isValidOutcomeCheckpoint(item: any, generatedAt: number): boolean {
+  if (
+    item === null ||
+    typeof item !== 'object' ||
+    !Object.prototype.hasOwnProperty.call(CHECKPOINT_RULES, item.horizon)
+  ) return false;
+
+  const rule = CHECKPOINT_RULES[item.horizon as keyof typeof CHECKPOINT_RULES];
+  const expectedTargetAt = generatedAt + rule.offsetMs;
+  if (!isFiniteNumber(item.targetAt) || item.targetAt !== expectedTargetAt) return false;
+  if (item.observation === null) return true;
+
+  const observation = item.observation;
+  return (
+    observation !== null &&
+    typeof observation === 'object' &&
+    isFiniteNumber(observation.observedAt) &&
+    observation.observedAt >= generatedAt &&
+    Math.abs(observation.observedAt - expectedTargetAt) <= rule.toleranceMs &&
+    isFiniteNumber(observation.priceUsd) &&
+    observation.priceUsd > 0 &&
+    (observation.source === undefined ||
+      observation.source === 'manual' ||
+      observation.source === 'ohlcv')
+  );
+}
+
 function isValidPriceRange(value: any): boolean {
   return (
     value !== null &&
@@ -69,21 +102,10 @@ function isAiTokenAnalysis(value: any): value is AiTokenAnalysis {
     (value.outcomeCheckpoints === undefined ||
       (Array.isArray(value.outcomeCheckpoints) &&
         value.outcomeCheckpoints.length <= 3 &&
+        new Set(value.outcomeCheckpoints.map((item: any) => item?.horizon)).size ===
+          value.outcomeCheckpoints.length &&
         value.outcomeCheckpoints.every((item: any) =>
-          item !== null &&
-          typeof item === 'object' &&
-          ['1h', '24h', '7d'].includes(item.horizon) &&
-          isFiniteNumber(item.targetAt) &&
-          (item.observation === null ||
-            (item.observation !== null &&
-              typeof item.observation === 'object' &&
-              isFiniteNumber(item.observation.observedAt) &&
-              item.observation.observedAt >= value.generatedAt &&
-              isFiniteNumber(item.observation.priceUsd) &&
-              item.observation.priceUsd > 0 &&
-              (item.observation.source === undefined ||
-                item.observation.source === 'manual' ||
-                item.observation.source === 'ohlcv')))
+          isValidOutcomeCheckpoint(item, value.generatedAt)
         ))) &&
     (value.outcomeObservations === undefined ||
       (Array.isArray(value.outcomeObservations) &&
