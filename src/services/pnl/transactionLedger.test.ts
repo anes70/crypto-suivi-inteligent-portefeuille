@@ -216,3 +216,15 @@ test('malformed entries and invalid sequence indexes do not crash or alter balan
   assert.equal(result.positions[0].balance, 2);
   assert.ok(result.issues.some((issue) => issue.includes('Événement invalide')));
 });
+
+
+test('relative quantity tolerance does not allow overselling tiny balances', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 'nano-buy', type: 'buy', amount: 5e-18, valueUsd: 1 }),
+    event({ id: 'nano-oversell', type: 'sell', timestamp: 2, amount: 5.1e-18, valueUsd: 2 }),
+  ]);
+
+  assert.equal(result.complete, false);
+  assert.equal(result.positions[0].balance, 5e-18);
+  assert.ok(result.issues.some((issue) => issue.includes('Solde insuffisant')));
+});
