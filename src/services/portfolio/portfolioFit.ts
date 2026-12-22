@@ -11,6 +11,7 @@ export interface PortfolioFitInput {
   confidenceScore: number;
   compositeScore: number | null;
   compositeCoveragePct: number;
+  analysisIsFresh: boolean;
 }
 
 export interface PortfolioFitResult {
@@ -55,6 +56,10 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     maxAssetWeightPct: MAX_ASSET_WEIGHT_PCT,
     reason,
   });
+
+  if (!input.analysisIsFresh) {
+    return unavailable('L’analyse IA est trop ancienne ou le prix a trop évolué. Relance l’analyse avant d’utiliser une proposition de positionnement.');
+  }
 
   if (
     !Number.isFinite(input.totalPortfolioUsd) ||
