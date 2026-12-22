@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   calculateProviderPriceDifferencePercent,
   detectMarketPriceAnomaly,
+  resolveCoinStatsQuoteForAsset,
   resolveComparableCoinStatsQuote,
 } from './quoteComparison';
 import type { CoinMarketCapQuote } from './coinmarketcap';
@@ -93,4 +94,15 @@ test('does not call close prices anomalous and handles invalid values', () => {
     { provider: 'CoinGecko', priceUsd: -2 },
   ]);
   assert.equal(insufficient.status, 'insufficient-data');
+});
+
+
+test('resolves a unique CoinStats asset without requiring a CMC quote', () => {
+  const match = resolveCoinStatsQuoteForAsset([quote()], {
+    symbol: 'EXT', name: 'Example Token', address: '0xABC', isNative: false,
+  });
+  assert.equal(match?.id, 'ext');
+  assert.equal(resolveCoinStatsQuoteForAsset([quote(), quote({ id: 'ext-2' })], {
+    symbol: 'EXT', name: 'Example Token', address: '0xabc', isNative: false,
+  }), null);
 });
