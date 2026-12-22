@@ -65,7 +65,7 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
     assert.equal(login.statusCode, 200);
     const cookies = [cookieFrom(login)];
 
-    const providers = ['alchemy', 'robinhood_alchemy', 'helius', 'basescan', 'gemini', 'groq'] as const;
+    const providers = ['alchemy', 'robinhood_alchemy', 'helius', 'basescan', 'coingecko', 'gemini', 'groq'] as const;
     for (const provider of providers) {
       const saved = invoke(
         keysHandler as never,
@@ -96,6 +96,7 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
     assert.equal(payload.robinhoodAlchemyConfigured, true);
     assert.equal(payload.heliusConfigured, true);
     assert.equal(payload.basescanConfigured, true);
+    assert.equal(payload.coingeckoConfigured, true);
     assert.equal(payload.geminiConfigured, true);
     assert.equal(payload.groqConfigured, true);
   } finally {
