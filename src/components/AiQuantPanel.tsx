@@ -41,6 +41,7 @@ import { calculatePortfolioFit } from '../services/portfolio/portfolioFit';
 import { assessAiAnalysisFreshness } from '../services/ai/analysisFreshness';
 import { calculateCompositeScore } from '../services/portfolio/compositeScore';
 import { auditAiDecision } from '../services/portfolio/decisionAudit';
+import { evaluateDecisionOutcome, recordDecisionPriceObservation } from '../services/portfolio/decisionOutcome';
 import { ApiKeyRequiredCard } from './ApiKeyRequiredCard';
 import { CoinStatsChatKeyPrompt } from './CoinStatsChatKeyPrompt';
 
@@ -356,6 +357,22 @@ export function AiQuantPanel({
     setActiveAnalysis(null);
   };
 
+  const handleRecordOutcomeObservation = () => {
+    if (!activeAnalysis || !Number.isFinite(livePriceUsd) || livePriceUsd <= 0) {
+      setError('Cours actuel indisponible : impossible d’enregistrer une observation.');
+      return;
+    }
+    try {
+      const updated = recordDecisionPriceObservation(activeAnalysis, livePriceUsd, Date.now());
+      const nextHistory = saveTokenAiAnalysis(holding.chain, holding.address, updated);
+      setHistory(nextHistory);
+      setActiveAnalysis(updated);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Impossible d’enregistrer cette observation.');
+    }
+  };
+
   const decisionStyle = activeAnalysis
     ? getDecisionStyle(activeAnalysis.decision)
     : null;
@@ -626,6 +643,64 @@ export function AiQuantPanel({
           )}
           <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
             Ce contrôle compare le verdict du modèle à des métriques calculées séparément. Une concordance n’est pas une preuve de performance prédictive ; un désaccord doit inciter à vérifier les données et le contexte.
+          </p>
+        </section>
+      )}
+
+      {/* Point-in-time outcome tracking: manual observations, no synthetic backfill */}
+      {activeAnalysis && (
+        <section className="glass-panel rounded-xl p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Suivi du cours après la décision</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Prix de référence : {formatTokenPrice(activeAnalysis.priceAtAnalysisUsd)} · observation manuelle du cours actuel.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleRecordOutcomeObservation}
+              disabled={!Number.isFinite(livePriceUsd) || livePriceUsd <= 0}
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <TrendingUp className="w-3.5 h-3.5" />
+              Enregistrer le cours actuel
+            </button>
+          </div>
+          {activeAnalysis.outcomeObservations && activeAnalysis.outcomeObservations.length > 0 ? (
+            <div className="space-y-2">
+              {activeAnalysis.outcomeObservations.slice().reverse().map((observation) => {
+                const outcome = evaluateDecisionOutcome(activeAnalysis, observation);
+                const date = new Date(observation.observedAt).toLocaleString('fr-FR');
+                const delta = outcome.returnPct >= 0 ? '+' : '';
+                const statusLabel =
+                  outcome.status === 'aligned' ? 'Direction cohérente'
+                  : outcome.status === 'opposed' ? 'Direction opposée'
+                  : outcome.status === 'neutral' ? 'Variation neutre'
+                  : outcome.status === 'not_directional' ? 'Non directionnel'
+                  : 'Non évaluable';
+                const statusClass =
+                  outcome.status === 'aligned' ? 'text-emerald-600 dark:text-emerald-400'
+                  : outcome.status === 'opposed' ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-slate-500 dark:text-slate-400';
+                return (
+                  <div key={observation.observedAt} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/70 dark:border-slate-700/70 px-3 py-2">
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-mono text-slate-800 dark:text-slate-100">{formatTokenPrice(observation.priceUsd)} · {delta}{outcome.returnPct.toFixed(2)}%</p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">{date} · {Math.floor(outcome.elapsedMs / 3_600_000)} h après l’analyse</p>
+                    </div>
+                    <span className={`text-[10px] font-semibold ${statusClass}`}>{statusLabel}</span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Aucun cours postérieur enregistré. Meridian ne reconstitue pas de prix historiques manquants.
+            </p>
+          )}
+          <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Ce suivi mesure uniquement l’évolution du prix depuis l’analyse. Il ne simule ni taille de position, ni frais, ni exécution réelle. Les décisions CONSERVER et ATTENDRE ne reçoivent pas de note directionnelle.
           </p>
         </section>
       )}
