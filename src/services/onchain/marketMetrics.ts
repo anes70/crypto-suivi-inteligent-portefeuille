@@ -102,7 +102,11 @@ export function classifyTokenMetrics(
   else if (liq > 0) liquidityScore = 18;
 
   let riskLevel: RiskLevel = 'Modéré';
-  if (sector === 'Stablecoin' || (sector === 'Actif Majeur / L1-L2' && liq >= 500_000)) {
+  if (
+    liquidityKnown &&
+    liq >= 500_000 &&
+    (sector === 'Stablecoin' || sector === 'Actif Majeur / L1-L2')
+  ) {
     riskLevel = 'Faible';
   } else if ((liquidityKnown && liq < 100_000) || sector === 'Micro-Cap / Volatil') {
     riskLevel = 'Élevé';
