@@ -52,3 +52,15 @@ test('stablecoins with deep measured liquidity can receive a low-risk liquidity 
 
   assert.equal(result.riskLevel, 'Faible');
 });
+
+test('measured zero liquidity is distinguished from unavailable liquidity', () => {
+  const result = classifyTokenMetrics({
+    symbol: 'EXAMPLE',
+    isNative: false,
+    liquidityUsd: 0,
+    fdv: 20_000_000,
+  });
+
+  assert.equal(result.riskLevel, 'Élevé');
+  assert.equal(result.liquidityLabel, 'Liquidité nulle');
+});
