@@ -91,7 +91,8 @@ test('fees and slippage reduce strategy and benchmark returns', () => {
   );
   assert.ok(result.finalEquityUsd < 1_000);
   assert.ok(result.buyHoldFinalEquityUsd < 1_000);
-  assert.ok(result.feesPaidUsd > 0);
+  assert.ok(result.strategyFeesPaidUsd > 0);
+  assert.ok(result.buyHoldFeesPaidUsd > 0);
 });
 
 test('rejects signals generated after the next candle has already opened', () => {
@@ -144,4 +145,20 @@ test('reports a signal on the final candle as ignored because no next open exist
   assert.equal(result.ignoredLastCandleSignal, true);
   assert.equal(result.buyCount, 0);
   assert.equal(result.executedSignalCount, 0);
+});
+
+test('rejects unknown decision labels instead of silently replaying them', () => {
+  const malformed = {
+    decision: 'BUY_NOW',
+    generatedAtMs: 1_000,
+    suggestedBuyPortfolioPct: 10,
+    suggestedSellPositionPct: 0,
+  } as unknown as NonNullable<BacktestCandle['signal']>;
+  assert.throws(
+    () => runPortfolioBacktest(
+      [candle(0, 1_000, 100, 100, malformed), candle(1_000, 2_000, 100, 100)],
+      zeroCosts
+    ),
+    /could not have been known/
+  );
 });
