@@ -16,7 +16,7 @@ export interface CostBasisEntry {
 export interface TokenPnlResult {
   avgBuyPriceUsd: number | null;
   costBasisUsd: number | null;
-  currentValueUsd: number;
+  currentValueUsd: number | null;
   unrealizedPnlUsd: number | null;
   roiPercent: number | null;
   source: CostBasisSource | null;
