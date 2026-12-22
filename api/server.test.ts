@@ -37,6 +37,7 @@ function invoke(
     headers: {
       host: 'meridian.test',
       origin: 'https://meridian.test',
+      'x-forwarded-proto': 'https',
       ...(cookie ? { cookie } : {}),
     },
   } as unknown as IncomingMessage & { body?: unknown };
