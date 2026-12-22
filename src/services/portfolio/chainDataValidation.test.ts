@@ -74,3 +74,49 @@ test('supports zero-decimal tokens and preserves Solana address case', () => {
   });
   assert.equal(sol.tokens[0].balance, 0.5);
 });
+
+
+test('rejects duplicate token entries instead of double-counting wallet balances', () => {
+  const token = {
+    address: '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+    symbol: 'TOK',
+    name: 'Token',
+    decimals: 18,
+    rawBalance: '1000000000000000000',
+    balance: 1,
+    isNative: false,
+  };
+  const result = sanitizeChainFetchResult('base', evmWallet, response({
+    tokens: [token, { ...token, balance: 99 }],
+  }));
+
+  assert.equal(result.tokens.length, 1);
+  assert.equal(result.tokens[0].balance, 1);
+  assert.match(result.error || '', /doublons/);
+});
+
+test('applies EVM decimal bounds while retaining Solana decimal support', () => {
+  const evm = sanitizeChainFetchResult('base', evmWallet, response({
+    tokens: [{
+      address: '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+      decimals: 37,
+      rawBalance: '100',
+      isNative: false,
+    }],
+  }));
+  assert.equal(evm.tokens.length, 0);
+
+  const sol = sanitizeChainFetchResult('solana', solanaWallet, {
+    chain: 'solana',
+    address: solanaWallet,
+    source: 'helius',
+    apiKeyMissing: false,
+    tokens: [{
+      address: 'So11111111111111111111111111111111111111112',
+      decimals: 37,
+      rawBalance: '100',
+      isNative: false,
+    }],
+  });
+  assert.equal(sol.tokens.length, 1);
+});
