@@ -87,6 +87,22 @@ test('auth endpoint rejects a wrong password and creates a signed HttpOnly sessi
   assert.deepEqual(JSON.parse(status.body), { authenticated: true });
 });
 
+test('auth endpoint rejects expired sessions and signatures that have been tampered with', async () => {
+  setup();
+  const { createHash, createHmac } = await import('node:crypto');
+  const signingKey = createHash('sha256').update('meridian-auth-session-v1:').update(SECRET).digest();
+  const expiredAt = String(Math.floor(Date.now() / 1000) - 60);
+  const expiredSignature = createHmac('sha256', signingKey).update(expiredAt).digest('base64url');
+  const expired = invoke(authHandler as never, 'GET', undefined, `meridian_access=${expiredAt}.${expiredSignature}`);
+  assert.deepEqual(JSON.parse(expired.body), { authenticated: false });
+
+  const future = String(Math.floor(Date.now() / 1000) + 3600);
+  const validSignature = createHmac('sha256', signingKey).update(future).digest('base64url');
+  const tamperedSignature = (validSignature[0] === 'A' ? 'B' : 'A') + validSignature.slice(1);
+  const tampered = invoke(authHandler as never, 'GET', undefined, `meridian_access=${future}.${tamperedSignature}`);
+  assert.deepEqual(JSON.parse(tampered.body), { authenticated: false });
+});
+
 test('logout expires the session cookie using the same API path', () => {
   setup();
   const res = invoke(authHandler as never, 'DELETE', undefined, 'meridian_access=invalid');
