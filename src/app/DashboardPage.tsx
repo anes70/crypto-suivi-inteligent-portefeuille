@@ -170,25 +170,33 @@ export function DashboardPage({
               {portfolio.totalValueUsd > 0 && (
                 <div
                   className={`inline-flex items-center gap-1.5 text-xs font-mono font-medium tabular-nums ${
-                    isUp
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-rose-600 dark:text-rose-400'
+                    portfolio.change24hCoveragePercent <= 0
+                      ? 'text-slate-500 dark:text-slate-400'
+                      : isUp
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
                   }`}
                 >
-                  {isUp ? (
-                    <TrendingUp className="w-3.5 h-3.5" />
+                  {portfolio.change24hCoveragePercent > 0 ? (
+                    <>
+                      {isUp ? (
+                        <TrendingUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <TrendingDown className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isUp ? '+' : ''}
+                        {formatUsd(portfolio.change24hUsd)} ({formatPercent(portfolio.change24hPercent)})
+                      </span>
+                      <span className="text-slate-400 dark:text-slate-500 font-sans">
+                        24h{portfolio.change24hCoveragePercent < 99.9
+                          ? ` · ${portfolio.change24hCoveragePercent.toFixed(0)}% couvert`
+                          : ''}
+                      </span>
+                    </>
                   ) : (
-                    <TrendingDown className="w-3.5 h-3.5" />
+                    <span>Variation 24h indisponible</span>
                   )}
-                  <span>
-                    {isUp ? '+' : ''}
-                    {formatUsd(portfolio.change24hUsd)} ({formatPercent(portfolio.change24hPercent)})
-                  </span>
-                  <span className="text-slate-400 dark:text-slate-500 font-sans">
-                    24h{portfolio.change24hCoveragePercent < 99.9
-                      ? ` · ${portfolio.change24hCoveragePercent.toFixed(0)}% couvert`
-                      : ''}
-                  </span>
                 </div>
               )}
             </div>
