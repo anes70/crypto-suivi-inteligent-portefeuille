@@ -672,7 +672,9 @@ export function TokenDetailPage({
             <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-1">
               <div className="text-xs font-semibold text-slate-900 dark:text-white">Écart CoinGecko / CoinMarketCap</div>
               <div className="font-mono text-sm text-slate-900 dark:text-white">
-                {formatPercent(calculateProviderPriceDifferencePercent(coinGeckoQuote.priceUsd, cmcQuote.priceUsd) ?? 0)}
+                {calculateProviderPriceDifferencePercent(coinGeckoQuote.priceUsd, cmcQuote.priceUsd) !== null
+                  ? formatPercent(calculateProviderPriceDifferencePercent(coinGeckoQuote.priceUsd, cmcQuote.priceUsd)!)
+                  : 'Comparaison indisponible'}
               </div>
               <p className="text-[10px] text-slate-400">Écart indicatif calculé sur les cours retournés. Les heures de mise à jour et les marchés agrégés peuvent différer.</p>
             </div>
