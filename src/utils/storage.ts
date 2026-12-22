@@ -91,19 +91,23 @@ export function upsertPortfolioSnapshots(
   snapshot: PortfolioSnapshot
 ): PortfolioSnapshot[] {
   if (!isValidPortfolioSnapshot(snapshot)) return [];
-  const items = Array.isArray(existing) ? existing.filter(isValidPortfolioSnapshot) : [];
+  let items = Array.isArray(existing) ? existing.filter(isValidPortfolioSnapshot) : [];
   const minute = Math.floor(snapshot.timestamp / SNAPSHOT_INTERVAL_MS);
-  const duplicateIndex = items.findIndex(
+  const sameMinute = items.filter(
     (item) =>
       item.walletSignature === snapshot.walletSignature &&
       Math.floor(item.timestamp / SNAPSHOT_INTERVAL_MS) === minute
   );
 
-  if (duplicateIndex >= 0) {
-    const current = items[duplicateIndex];
-    if (snapshot.timestamp >= current.timestamp) {
-      items[duplicateIndex] = { ...snapshot, id: current.id };
-    }
+  if (sameMinute.length > 0) {
+    const latest = sameMinute.reduce((current, item) =>
+      item.timestamp > current.timestamp ? item : current
+    );
+    const replacement = snapshot.timestamp >= latest.timestamp
+      ? { ...snapshot, id: latest.id }
+      : latest;
+    items = items.filter((item) => !sameMinute.includes(item));
+    items.push(replacement);
   } else {
     items.push(snapshot);
   }
