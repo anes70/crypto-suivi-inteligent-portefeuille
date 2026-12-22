@@ -45,11 +45,21 @@ export function recordDecisionPriceObservation(
       )
     : [];
   const minuteBucket = Math.floor(observedAt / DEDUPE_WINDOW_MS);
+  const sameMinute = observations.filter(
+    (item) => Math.floor(item.observedAt / DEDUPE_WINDOW_MS) === minuteBucket
+  );
+  // Switching chart timeframes can reload a candle close in the same minute as
+  // a manually captured quote. Keep the more precise manual sample in that case.
+  const existingManual = sameMinute.find((item) => item.source === 'manual');
+  const incomingObservation =
+    source === 'ohlcv' && existingManual
+      ? existingManual
+      : { observedAt, priceUsd, source };
   const next = [
     ...observations.filter(
       (item) => Math.floor(item.observedAt / DEDUPE_WINDOW_MS) !== minuteBucket
     ),
-    { observedAt, priceUsd, source },
+    incomingObservation,
   ]
     .sort((a, b) => a.observedAt - b.observedAt)
     .slice(-MAX_OBSERVATIONS_PER_ANALYSIS);
