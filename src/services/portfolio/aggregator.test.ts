@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { buildWalletSignature, calculatePortfolio24hChange, isPortfolioDataComplete } from './aggregator';
+import { buildWalletSignature, calculatePortfolio24hChange, deduplicateActiveWallets, isPortfolioDataComplete } from './aggregator';
 import type { TrackedWallet } from '../../types/wallet';
 
 function wallet(chain: TrackedWallet['chain'], address: string): TrackedWallet {
@@ -92,4 +92,26 @@ test('public fallback without a configured provider key is not treated as comple
     isPortfolioDataComplete([{ source: 'public-rpc', apiKeyMissing: true }], 0),
     false
   );
+});
+
+
+test('duplicate EVM wallets are fetched only once despite casing or different local IDs', () => {
+  const first = wallet('base', '0xABCDEFabcdefABCDEFabcdefABCDEFabcdefABCD');
+  const duplicate = { ...wallet('base', '0xabcdefABCDEFabcdefABCDEFabcdefabcdefabcd'), id: 'second', label: 'Alias' };
+  const unique = deduplicateActiveWallets([first, duplicate]);
+  assert.equal(unique.length, 1);
+  assert.equal(unique[0].id, first.id);
+});
+
+test('duplicate Solana wallets are removed without normalizing address case', () => {
+  const first = wallet('solana', 'Abcdefghijklmnopqrstuvwxyz123456789');
+  const duplicate = { ...first, id: 'second', label: 'Alias' };
+  const differentAddress = wallet('solana', 'abcdefghijklmnopqrstuvwxyz123456789');
+  assert.equal(deduplicateActiveWallets([first, duplicate, differentAddress]).length, 2);
+});
+
+test('disabled wallets do not appear in the deduplicated wallet signature', () => {
+  const enabled = wallet('base', '0xABCDEFabcdefABCDEFabcdefABCDEFabcdefABCD');
+  const disabled = { ...enabled, id: 'disabled', enabled: false };
+  assert.equal(buildWalletSignature([enabled, disabled]), buildWalletSignature([enabled]));
 });
