@@ -331,9 +331,11 @@ export function analyzeTechnicalIndicators(
 
   // Composite trend score based on transparent mathematical rules
   let score = 0;
+  let availableTrendSignals = 0;
   const trendReasons: string[] = [];
 
   if (latestEma20 !== null && latestClose > 0) {
+    availableTrendSignals += 1;
     if (latestClose > latestEma20) {
       score += 1;
       trendReasons.push('Prix au-dessus de l’EMA 20');
@@ -344,6 +346,7 @@ export function analyzeTechnicalIndicators(
   }
 
   if (latestEma20 !== null && latestEma50 !== null) {
+    availableTrendSignals += 1;
     if (latestEma20 > latestEma50) {
       score += 1;
       trendReasons.push('EMA 20 > EMA 50 (structure haussière)');
@@ -354,6 +357,7 @@ export function analyzeTechnicalIndicators(
   }
 
   if (latestEma200 !== null && latestClose > 0) {
+    availableTrendSignals += 1;
     if (latestClose > latestEma200) {
       score += 1;
       trendReasons.push('Prix au-dessus de l’EMA 200 long terme');
@@ -363,6 +367,7 @@ export function analyzeTechnicalIndicators(
     }
   }
 
+  if (latestMacd !== null && latestSignal !== null) availableTrendSignals += 1;
   if (macdBias === 'Haussier') {
     score += 1;
     trendReasons.push('MACD au-dessus de sa ligne de signal');
@@ -372,6 +377,7 @@ export function analyzeTechnicalIndicators(
   }
 
   if (latestRsi14 !== null) {
+    availableTrendSignals += 1;
     if (latestRsi14 > 55 && latestRsi14 < 70) {
       score += 1;
       trendReasons.push(`Momentum RSI positif (${latestRsi14.toFixed(1)})`);
@@ -382,8 +388,9 @@ export function analyzeTechnicalIndicators(
   }
 
   let globalTrend: GlobalTrend = 'Neutre';
-  if (score >= 2) globalTrend = 'Haussier';
-  else if (score <= -2) globalTrend = 'Baissier';
+  // Avoid a directional label when too few independent indicators are available.
+  if (availableTrendSignals >= 3 && score >= 2) globalTrend = 'Haussier';
+  else if (availableTrendSignals >= 3 && score <= -2) globalTrend = 'Baissier';
 
   return {
     candleCount: candles.length,
