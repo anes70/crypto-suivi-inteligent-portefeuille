@@ -114,14 +114,22 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
           { id: 'wrapped-bitcoin', name: 'Wrapped Bitcoin', symbol: 'BTC', contractAddresses: ['0x0000000000000000000000000000000000000002'], price: 98650, marketCap: 500000000, volume: 1000000, priceChange1h: 0, priceChange1d: -1.1, priceChange1w: 2.5, rank: 18 },
         ] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
-      if (requestUrl.startsWith('https://pro-api.coinmarketcap.com/')) {
+      if (requestUrl.startsWith('https://pro-api.coinmarketcap.com/v1/cryptocurrency/map')) {
         upstreamApiKey = new Headers(init?.headers).get('X-CMC_PRO_API_KEY') || '';
+        return new Response(JSON.stringify({ data: [
+          { id: 1, name: 'Bitcoin', symbol: 'BTC', platform: null },
+          { id: 2, name: 'Wrapped Bitcoin', symbol: 'BTC', platform: { token_address: '0x0000000000000000000000000000000000000002' } },
+        ] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (requestUrl.startsWith('https://pro-api.coinmarketcap.com/v3/cryptocurrency/quotes/latest')) {
         return new Response(JSON.stringify({
           data: [{
-            id: 1,
-            name: 'Bitcoin',
+            id: new URL(requestUrl).searchParams.get('id') === '2' ? 2 : 1,
+            name: new URL(requestUrl).searchParams.get('id') === '2' ? 'Wrapped Bitcoin' : 'Bitcoin',
             symbol: 'BTC',
-            quote: { USD: {
+            quote: [{
+              id: 2781,
+              symbol: 'USD',
               price: 98765.43,
               market_cap: 1900000000000,
               volume_24h: 25000000000,
@@ -129,7 +137,7 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
               percent_change_24h: -1.5,
               percent_change_7d: 3.1,
               last_updated: '2026-12-22T12:00:00.000Z',
-            } },
+            }],
           }],
         }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
@@ -140,7 +148,7 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
       const quoteResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinmarketcap/quotes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
-        body: JSON.stringify({ symbols: ['btc', 'BTC'] }),
+        body: JSON.stringify({ symbol: 'btc', name: 'Bitcoin' }),
       });
       assert.equal(quoteResponse.status, 200);
       const quotePayload = await quoteResponse.json() as {
@@ -154,6 +162,23 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
       assert.equal(quotePayload.quotes[0].percentChange24h, -1.5);
       assert.equal(upstreamApiKey, 'test-secret-coinmarketcap-key-123456');
       assert.equal(JSON.stringify(quotePayload).includes('test-secret-'), false, 'CoinMarketCap API key must never be returned to the browser');
+
+      const cmcContractResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinmarketcap/quotes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: JSON.stringify({ symbol: 'BTC', name: 'Wrapped Bitcoin', contractAddress: '0x0000000000000000000000000000000000000002' }),
+      });
+      assert.equal(cmcContractResponse.status, 200);
+      const cmcContractPayload = await cmcContractResponse.json() as { quotes: Array<{ id: number | null; name: string | null }> };
+      assert.equal(cmcContractPayload.quotes.length, 1);
+      assert.equal(cmcContractPayload.quotes[0].id, 2, 'CMC quotes must be requested using the resolved stable CMC ID');
+
+      const cmcAmbiguousResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinmarketcap/quotes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: JSON.stringify({ symbol: 'BTC' }),
+      });
+      assert.equal(cmcAmbiguousResponse.status, 409, 'ambiguous symbols must not silently select an asset');
 
       const invalidResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinmarketcap/quotes`, {
         method: 'POST',
