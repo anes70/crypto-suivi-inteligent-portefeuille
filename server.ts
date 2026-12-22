@@ -613,10 +613,14 @@ async function fetchDexScreenerPrices(
       const referencePrice = ethRef[wethLower]?.priceUsd;
       if (typeof referencePrice === 'number' && Number.isFinite(referencePrice) && referencePrice > 0) {
         results[wethLower] = {
-          ...ethRef[wethLower],
           address: wethLower,
           symbol: 'ETH',
-          name: 'Ether (Robinhood)',
+          name: 'Ether (Robinhood, prix de référence Base)',
+          priceUsd: referencePrice,
+          priceChange24h: ethRef[wethLower]?.priceChange24h ?? null,
+          // Base liquidity/FDV do not describe a Robinhood Chain pool.
+          liquidityUsd: null,
+          fdv: null,
         };
       }
     } catch {
