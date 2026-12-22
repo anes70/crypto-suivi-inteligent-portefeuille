@@ -91,7 +91,7 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
 
   if (req.method === 'GET') {
     const cookies = parseCookies(req);
-    const configured: Partial<Record<Provider, boolean>> = {};
+    const configured: Partial<Record<ApiKeyProvider, boolean>> = {};
     for (const provider of PROVIDERS) configured[provider] = Boolean(cookies[cookieName(provider)] && decrypt(cookies[cookieName(provider)], key));
     return sendJson(res, 200, { configured });
   }
