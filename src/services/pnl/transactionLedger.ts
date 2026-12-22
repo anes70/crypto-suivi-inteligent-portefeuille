@@ -24,6 +24,8 @@ export interface LedgerEvent {
   valueUsd?: number;
   /** Required on both sides of an internal transfer. */
   transferId?: string;
+  /** Destination on transfer_out; source on transfer_in. */
+  counterpartyWalletAddress?: string;
 }
 
 export interface LedgerPosition {
@@ -55,6 +57,7 @@ interface PendingTransfer {
   chain: ActiveChainId;
   tokenAddress: string;
   sourceWalletAddress: string;
+  destinationWalletAddress: string;
   amount: number;
   costBasisUsd: number;
 }
@@ -139,7 +142,9 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
       !event.tokenAddress.trim() ||
       !isPositiveFinite(event.amount) ||
       (event.transferId !== undefined &&
-        (typeof event.transferId !== 'string' || event.transferId.trim().length === 0))
+        (typeof event.transferId !== 'string' || event.transferId.trim().length === 0)) ||
+      (event.counterpartyWalletAddress !== undefined &&
+        (typeof event.counterpartyWalletAddress !== 'string' || event.counterpartyWalletAddress.trim().length === 0))
     ) {
       issues.push('Événement invalide ignoré.');
       continue;
@@ -253,7 +258,11 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
     }
 
     if (event.type === 'transfer_out') {
-      if (!event.transferId?.trim() || pendingTransfers.has(event.transferId)) {
+      if (
+        !event.transferId?.trim() ||
+        !event.counterpartyWalletAddress?.trim() ||
+        pendingTransfers.has(event.transferId)
+      ) {
         issues.push(`Transfert sortant sans identifiant unique : ${event.id}.`);
         continue;
       }
@@ -274,6 +283,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
         chain: event.chain,
         tokenAddress: normalizeAddress(event.chain, event.tokenAddress),
         sourceWalletAddress: normalizeAddress(event.chain, event.walletAddress),
+        destinationWalletAddress: normalizeAddress(event.chain, event.counterpartyWalletAddress),
         amount: event.amount,
         costBasisUsd: movedCost,
       });
@@ -287,9 +297,11 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
         continue;
       }
       if (
+        !event.counterpartyWalletAddress ||
         transfer.chain !== event.chain ||
         transfer.tokenAddress !== normalizeAddress(event.chain, event.tokenAddress) ||
-        transfer.sourceWalletAddress === normalizeAddress(event.chain, event.walletAddress)
+        transfer.destinationWalletAddress !== normalizeAddress(event.chain, event.walletAddress) ||
+        transfer.sourceWalletAddress !== normalizeAddress(event.chain, event.counterpartyWalletAddress)
       ) {
         issues.push(`Réseau, token ou portefeuille incohérent sur le transfert : ${event.id}.`);
         continue;
