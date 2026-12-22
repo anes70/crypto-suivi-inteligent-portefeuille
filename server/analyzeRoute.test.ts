@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import type { AnalyzeTokenPayload } from '../src/types/ai';
-import { assessAnalysisDataQuality, assessAnalysisSourceFreshness, validateSpotPriceLevels } from './analyzeRoute';
+import { AiProviderHttpError, assessAnalysisDataQuality, assessAnalysisSourceFreshness, shouldFallbackFromGroq, validateSpotPriceLevels } from './analyzeRoute';
 
 function payload(): AnalyzeTokenPayload {
   return {
@@ -83,6 +83,20 @@ function payload(): AnalyzeTokenPayload {
     },
   };
 }
+
+
+test('does not retry Groq authentication or request errors through Gemini', () => {
+  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 401, 'clé refusée')), false);
+  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 403, 'accès refusé')), false);
+  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 400, 'requête invalide')), false);
+});
+
+test('allows Groq fallback for throttling, temporary upstream failures and network errors', () => {
+  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 408, 'timeout')), true);
+  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 429, 'rate limited')), true);
+  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 503, 'unavailable')), true);
+  assert.equal(shouldFallbackFromGroq(new TypeError('network failure')), true);
+});
 
 test('caps model confidence at 25 when all contextual data sections are unavailable', () => {
   const quality = assessAnalysisDataQuality(payload());
