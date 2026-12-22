@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { buildWalletSignature, calculatePortfolio24hChange } from './aggregator';
+import { buildWalletSignature, calculatePortfolio24hChange, isPortfolioDataComplete } from './aggregator';
 import type { TrackedWallet } from '../../types/wallet';
 
 function wallet(chain: TrackedWallet['chain'], address: string): TrackedWallet {
@@ -61,13 +61,27 @@ test('24h performance ignores invalid and near-total-loss changes', () => {
 });
 
 
-test('portfolio completeness is required before saving performance snapshots', () => {
-  // Completeness is derived from successful wallet reads and priced visible holdings.
-  const failedWalletResult = { source: 'unavailable', error: 'RPC timeout' };
-  const partialWalletResult = { source: 'helius', error: 'Partial token page' };
-  const successfulWalletResult = { source: 'alchemy' };
-  assert.notEqual(failedWalletResult.source, 'alchemy');
-  assert.ok(Boolean(failedWalletResult.error));
-  assert.ok(Boolean(partialWalletResult.error));
-  assert.equal(successfulWalletResult.source, 'alchemy');
+test('incomplete wallet reads prevent a complete portfolio status', () => {
+  assert.equal(
+    isPortfolioDataComplete(
+      [{ source: 'alchemy' }, { source: 'unavailable', error: 'RPC timeout' }],
+      0
+    ),
+    false
+  );
+});
+
+test('partial provider warnings prevent a complete portfolio status', () => {
+  assert.equal(
+    isPortfolioDataComplete([{ source: 'helius', error: 'Pagination incomplete' }], 0),
+    false
+  );
+});
+
+test('unpriced holdings prevent a complete portfolio status', () => {
+  assert.equal(isPortfolioDataComplete([{ source: 'alchemy' }], 1), false);
+});
+
+test('fully priced holdings and successful wallet reads are complete', () => {
+  assert.equal(isPortfolioDataComplete([{ source: 'alchemy' }, { source: 'helius' }], 0), true);
 });
