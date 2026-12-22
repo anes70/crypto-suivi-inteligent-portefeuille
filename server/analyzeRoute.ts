@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import type { Request, Response } from 'express';
+import type { Request, Response as ExpressResponse } from 'express';
 import { getDecryptedProviderKey } from '../api/keys';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import type {
@@ -469,7 +469,7 @@ async function callGroqAnalyze(
   payload: AnalyzeTokenPayload
 ): Promise<AiTokenAnalysis> {
   const dataQuality = assessAnalysisDataQuality(payload);
-  let response: Response;
+  let response: globalThis.Response;
   try {
     response = await fetch(
       'https://api.groq.com/openai/v1/chat/completions',
@@ -667,7 +667,7 @@ async function callGeminiAnalyze(
   }
 }
 
-export async function handleAnalyzeRequest(req: Request, res: Response) {
+export async function handleAnalyzeRequest(req: Request, res: ExpressResponse) {
   try {
     const payload = req.body as AnalyzeTokenPayload;
     if (
