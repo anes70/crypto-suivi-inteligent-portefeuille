@@ -32,6 +32,11 @@ function input(weightValue: number, overrides: Partial<PortfolioFitInput> = {}) 
     confidenceScore: 75,
     compositeScore: 80,
     compositeCoveragePct: 100,
+    technicalCompositeScore: 80,
+    marketCompositeScore: 80,
+    riskQualityCompositeScore: 80,
+    rsi14: 55,
+    roiPercent: null,
     ...overrides,
     analysisIsFresh: overrides.analysisIsFresh ?? true,
   };
@@ -87,7 +92,7 @@ test('does not mix same-address assets across different chains', () => {
 
 
 test('suggests taking 25% of the current position when taking profits', () => {
-  const result = calculatePortfolioFit(input(300, { decision: 'PRENDRE PROFITS' }));
+  const result = calculatePortfolioFit(input(300, { decision: 'PRENDRE PROFITS', roiPercent: 20 }));
   assert.equal(result.suggestedSellPct, 25);
   assert.equal(result.currentPositionUsd, 300);
   assert.equal(result.suggestedSellAmountUsd, 75);
@@ -97,6 +102,7 @@ test('suggests taking 25% of the current position when taking profits', () => {
 test('suggests a larger partial exit when profit-taking risk is high', () => {
   const result = calculatePortfolioFit(input(300, {
     decision: 'PRENDRE PROFITS',
+    roiPercent: 55,
     riskScore: 80,
   }));
   assert.equal(result.suggestedSellPct, 50);
@@ -106,6 +112,8 @@ test('suggests a larger partial exit when profit-taking risk is high', () => {
 test('suggests a full exit only for a high-risk sell signal with strong confidence', () => {
   const result = calculatePortfolioFit(input(300, {
     decision: 'VENDRE',
+    technicalCompositeScore: 25,
+    marketCompositeScore: 30,
     riskScore: 85,
     confidenceScore: 80,
   }));
@@ -116,6 +124,7 @@ test('suggests a full exit only for a high-risk sell signal with strong confiden
 test('keeps a sell suggestion partial when confidence or risk is below the full-exit threshold', () => {
   const result = calculatePortfolioFit(input(300, {
     decision: 'VENDRE',
+    technicalCompositeScore: 25,
     riskScore: 70,
     confidenceScore: 65,
   }));
@@ -126,6 +135,7 @@ test('keeps a sell suggestion partial when confidence or risk is below the full-
 test('does not suggest selling when confidence is too low', () => {
   const result = calculatePortfolioFit(input(300, {
     decision: 'VENDRE',
+    technicalCompositeScore: 25,
     riskScore: 95,
     confidenceScore: 55,
   }));
@@ -155,8 +165,9 @@ test('reduces buy sizing by half for a composite score between 60 and 69', () =>
 test('keeps sell sizing available even when composite buy coverage is insufficient', () => {
   const result = calculatePortfolioFit(input(300, {
     decision: 'PRENDRE PROFITS',
+    roiPercent: 20,
     compositeScore: null,
-    compositeCoveragePct: 0,
+    compositeCoveragePct: 50,
   }));
   assert.equal(result.suggestedSellPct, 25);
   assert.equal(result.suggestedSellAmountUsd, 75);
@@ -172,4 +183,45 @@ test('does not use a stale AI analysis to suggest buying or selling sizes', () =
     analysisIsFresh: false,
   }));
   assert.equal(sell.suggestedSellPct, 0);
+});
+
+test('does not size a profit-taking exit without measured ROI or overbought RSI', () => {
+  const result = calculatePortfolioFit(input(300, { decision: 'PRENDRE PROFITS' }));
+  assert.equal(result.suggestedSellPct, 0);
+  assert.match(result.reason, /déclencheur mesuré/);
+});
+
+test('does not size a sell when no quantitative category confirms weakness', () => {
+  const result = calculatePortfolioFit(input(300, {
+    decision: 'VENDRE',
+    technicalCompositeScore: 65,
+    marketCompositeScore: 70,
+    riskQualityCompositeScore: 75,
+  }));
+  assert.equal(result.suggestedSellPct, 0);
+  assert.match(result.reason, /pas confirmé/);
+});
+
+test('requires technical, market and risk-quality categories before suggesting a buy', () => {
+  const result = calculatePortfolioFit(input(300, { technicalCompositeScore: null }));
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.suggestedBuyPct, 0);
+});
+
+test('full exit requires two weak quantitative categories', () => {
+  const oneWeak = calculatePortfolioFit(input(300, {
+    decision: 'VENDRE',
+    technicalCompositeScore: 25,
+    marketCompositeScore: 70,
+    confidenceScore: 90,
+  }));
+  assert.equal(oneWeak.suggestedSellPct, 50);
+
+  const twoWeak = calculatePortfolioFit(input(300, {
+    decision: 'VENDRE',
+    technicalCompositeScore: 25,
+    marketCompositeScore: 30,
+    confidenceScore: 90,
+  }));
+  assert.equal(twoWeak.suggestedSellPct, 100);
 });
