@@ -583,11 +583,11 @@ async function fetchDexScreenerPrices(
             parsedFdv >= 0
               ? parsedFdv
               : null,
-          symbol: pair.baseToken?.symbol || undefined,
-          name: pair.baseToken?.name || undefined,
-          imageUrl: pair.info?.imageUrl || undefined,
-          pairUrl: pair.url || undefined,
-          dexId: pair.dexId || undefined,
+          symbol: typeof pair.baseToken?.symbol === 'string' ? pair.baseToken.symbol : undefined,
+          name: typeof pair.baseToken?.name === 'string' ? pair.baseToken.name : undefined,
+          imageUrl: typeof pair.info?.imageUrl === 'string' ? pair.info.imageUrl : undefined,
+          pairUrl: typeof pair.url === 'string' ? pair.url : undefined,
+          dexId: typeof pair.dexId === 'string' ? pair.dexId : undefined,
         };
       } else {
         results[addr] = {
