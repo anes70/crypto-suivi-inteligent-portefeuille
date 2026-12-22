@@ -49,16 +49,25 @@ function encrypt(value: string, key: Buffer): string {
   const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
   return [iv, cipher.getAuthTag(), encrypted].map((part) => part.toString('base64url')).join('.');
 }
-function decrypt(value: string, key: Buffer): boolean {
+function decrypt(value: string, key: Buffer): string | null {
   try {
     const [iv, tag, data] = value.split('.');
     if (!iv || !tag || !data) return false;
     const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64url'));
     decipher.setAuthTag(Buffer.from(tag, 'base64url'));
-    decipher.update(Buffer.from(data, 'base64url'));
-    decipher.final();
-    return true;
-  } catch { return false; }
+    const decrypted = Buffer.concat([decipher.update(Buffer.from(data, 'base64url')), decipher.final()]);
+    return decrypted.toString('utf8');
+  } catch { return null; }
+}
+
+export function getDecryptedProviderKey(req: ApiRequest, provider: 'gemini' | 'groq'): string | null {
+  if (!hasAccessSession(req)) return null;
+  const key = getEncryptionKey();
+  if (!key) return null;
+  const encrypted = parseCookies(req)[cookieName(provider)];
+  if (!encrypted) return null;
+  const value = decrypt(encrypted, key);
+  return value && value.length >= 8 && value.length <= 512 ? value : null;
 }
 function sameOrigin(req: ApiRequest): boolean {
   const origin = req.headers.origin;
