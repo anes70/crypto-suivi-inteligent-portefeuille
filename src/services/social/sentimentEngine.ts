@@ -141,6 +141,12 @@ const NARRATIVE_KEYWORDS: Record<NarrativeCategory, string[]> = {
   ],
 };
 
+function containsKeyword(text: string, keyword: string): boolean {
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\function classifyTextSentiment(
+');
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(text);
+}
+
 function classifyTextSentiment(
   text: string,
   extraPositive = 0,
@@ -150,10 +156,10 @@ function classifyTextSentiment(
   let score = extraPositive - extraNegative;
 
   for (const term of POSITIVE_TERMS) {
-    if (lower.includes(term)) score += 1;
+    if (containsKeyword(lower, term)) score += 1;
   }
   for (const term of NEGATIVE_TERMS) {
-    if (lower.includes(term)) score -= 1;
+    if (containsKeyword(lower, term)) score -= 1;
   }
 
   if (score > 0) return 'Positif';
@@ -304,11 +310,11 @@ export function analyzeSocialPulse(payload: SocialPulsePayload): SocialPulseAnal
     let hits = 0;
 
     for (const kw of keywords) {
-      if (corpus.includes(kw)) {
+      if (containsKeyword(corpus, kw)) {
         matchedKeywords.push(kw);
         // Stronger weight if matched inside CoinGecko official categories or token name
         const inCategories = payload.categories.some((c) =>
-          c.toLowerCase().includes(kw)
+          containsKeyword(c.toLowerCase(), kw)
         );
         hits += inCategories ? 35 : 15;
       }
