@@ -23,3 +23,32 @@ export function formatUnits(raw: bigint, decimals: number): number {
   }
   return value;
 }
+
+
+/**
+ * Safely parse an explorer/RPC raw token amount. Missing or malformed decimal
+ * metadata must remain unknown; callers must never silently assume 18 decimals.
+ */
+export function parseRawTokenAmount(rawValue: unknown, rawDecimals: unknown): number | null {
+  const raw = typeof rawValue === 'string'
+    ? rawValue
+    : typeof rawValue === 'number' && Number.isSafeInteger(rawValue) && rawValue >= 0
+      ? String(rawValue)
+      : '';
+
+  const decimalsText = typeof rawDecimals === 'number'
+    ? String(rawDecimals)
+    : typeof rawDecimals === 'string'
+      ? rawDecimals
+      : '';
+  if (!/^\\d+$/.test(raw) || !/^\\d+$/.test(decimalsText)) return null;
+
+  const decimals = Number(decimalsText);
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) return null;
+
+  try {
+    return formatUnits(BigInt(raw), decimals);
+  } catch {
+    return null;
+  }
+}
