@@ -38,6 +38,18 @@ test('upsert keeps only the newest point in a wallet/minute bucket', () => {
   const afterOlder = upsertPortfolioSnapshots(afterNewer, older);
   assert.equal(afterOlder.length, 1);
   assert.equal(afterOlder[0].totalValueUsd, 105);
+
+  const legacyDuplicates = upsertPortfolioSnapshots(
+    [
+      { ...first, id: 1 },
+      { ...newer, id: 2 },
+      { ...older, id: 3 },
+    ],
+    older
+  );
+  assert.equal(legacyDuplicates.length, 1);
+  assert.equal(legacyDuplicates[0].id, 2);
+  assert.equal(legacyDuplicates[0].totalValueUsd, 105);
 });
 
 test('snapshot buckets do not merge different wallets or different minutes', () => {
