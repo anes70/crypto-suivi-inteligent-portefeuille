@@ -43,7 +43,7 @@ test('stablecoins without measured liquidity are not automatically low risk', ()
   assert.equal(result.liquidityLabel, 'Non mesurée');
 });
 
-test('stablecoins with deep measured liquidity can receive a low-risk liquidity label', () => {
+test('deep measured liquidity lowers liquidity risk without relying on token symbols', () => {
   const result = classifyTokenMetrics({
     symbol: 'USDC',
     isNative: false,
@@ -64,4 +64,16 @@ test('measured zero liquidity is distinguished from unavailable liquidity', () =
 
   assert.equal(result.riskLevel, 'Élevé');
   assert.equal(result.liquidityLabel, 'Liquidité nulle');
+});
+
+test('a spoofable bluechip or stablecoin symbol cannot lower liquidity risk', () => {
+  const result = classifyTokenMetrics({
+    symbol: 'USDC',
+    isNative: false,
+    liquidityUsd: 75_000,
+    fdv: 50_000_000,
+  });
+
+  assert.equal(result.sector, 'Stablecoin');
+  assert.equal(result.riskLevel, 'Élevé');
 });
