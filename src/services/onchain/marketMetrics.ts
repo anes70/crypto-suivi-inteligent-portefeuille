@@ -67,8 +67,20 @@ export function classifyTokenMetrics(
   metrics?: OnChainTokenMetrics | null
 ): TokenClassification {
   const sym = holding.symbol.toUpperCase();
-  const liq = metrics?.liquidityUsd ?? holding.liquidityUsd ?? 0;
-  const fdv = metrics?.fdv ?? holding.fdv ?? 0;
+  const liquidityValue = metrics?.liquidityUsd ?? holding.liquidityUsd;
+  const liquidityKnown =
+    liquidityValue !== null &&
+    liquidityValue !== undefined &&
+    Number.isFinite(liquidityValue) &&
+    liquidityValue >= 0;
+  const liq = liquidityKnown ? liquidityValue : 0;
+  const fdvValue = metrics?.fdv ?? holding.fdv;
+  const fdvKnown =
+    fdvValue !== null &&
+    fdvValue !== undefined &&
+    Number.isFinite(fdvValue) &&
+    fdvValue >= 0;
+  const fdv = fdvKnown ? fdvValue : 0;
 
   let sector: TokenSector = 'Écosystème / Mid-Cap';
   if (STABLE_SYMBOLS.has(sym)) {
@@ -77,7 +89,7 @@ export function classifyTokenMetrics(
     sector = 'Actif Majeur / L1-L2';
   } else if (DEFI_SYMBOLS.has(sym)) {
     sector = 'DeFi / DEX';
-  } else if (liq < 150_000 || (fdv > 0 && fdv < 10_000_000)) {
+  } else if ((liquidityKnown && liq < 150_000) || (fdvKnown && fdv > 0 && fdv < 10_000_000)) {
     sector = 'Micro-Cap / Volatil';
   }
 
@@ -92,8 +104,11 @@ export function classifyTokenMetrics(
   let riskLevel: RiskLevel = 'Modéré';
   if (sector === 'Stablecoin' || (sector === 'Actif Majeur / L1-L2' && liq >= 500_000)) {
     riskLevel = 'Faible';
-  } else if (liq < 100_000 || sector === 'Micro-Cap / Volatil') {
+  } else if ((liquidityKnown && liq < 100_000) || sector === 'Micro-Cap / Volatil') {
     riskLevel = 'Élevé';
+  } else if (!liquidityKnown) {
+    // Missing liquidity data is not proof of critically low liquidity.
+    riskLevel = 'Modéré';
   }
 
   const liquidityLabel =
