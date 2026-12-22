@@ -1,6 +1,7 @@
-import { AlertTriangle, FileText, Scale, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Scale, ShieldCheck } from 'lucide-react';
+import type { ReactNode } from 'react';
 
-function LegalSection({ title, children }: { title: string; children: React.ReactNode }) {
+function LegalSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="glass-panel rounded-xl p-5 space-y-2">
       <h2 className="text-sm font-semibold text-slate-900 dark:text-white">{title}</h2>
