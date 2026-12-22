@@ -47,6 +47,7 @@ export interface BacktestResult {
   buyHoldReturnPct: number;
   excessReturnPct: number;
   maxDrawdownPct: number;
+  buyHoldMaxDrawdownPct: number;
   buyCount: number;
   sellCount: number;
   executedSignalCount: number;
@@ -179,7 +180,9 @@ export function runPortfolioBacktest(
   feesPaidUsd += 0; // Benchmark costs are reported separately in its net return.
 
   let peakEquity = startingCapital;
+  let benchmarkPeakEquity = startingCapital;
   let maxDrawdownPct = 0;
+  let buyHoldMaxDrawdownPct = 0;
   const equityCurve: BacktestPoint[] = [];
 
   const recordPoint = (candle: BacktestCandle) => {
@@ -190,7 +193,12 @@ export function runPortfolioBacktest(
     assertFinite(strategyEquity, 'strategy equity');
     assertFinite(benchmarkEquity, 'benchmark equity');
     peakEquity = Math.max(peakEquity, strategyEquity);
+    benchmarkPeakEquity = Math.max(benchmarkPeakEquity, benchmarkEquity);
     maxDrawdownPct = Math.max(maxDrawdownPct, drawdownPct(strategyEquity, peakEquity));
+    buyHoldMaxDrawdownPct = Math.max(
+      buyHoldMaxDrawdownPct,
+      drawdownPct(benchmarkEquity, benchmarkPeakEquity)
+    );
     equityCurve.push({
       timestampMs: candle.closeTimeMs,
       strategyEquityUsd: strategyEquity,
@@ -253,6 +261,9 @@ export function runPortfolioBacktest(
   const buyHoldFinalEquityUsd = benchmarkUnits * last.close;
   const totalReturnPct = ((finalEquityUsd / startingCapital) - 1) * 100;
   const buyHoldReturnPct = ((buyHoldFinalEquityUsd / startingCapital) - 1) * 100;
+  if (![totalReturnPct, buyHoldReturnPct, totalReturnPct - buyHoldReturnPct].every(Number.isFinite)) {
+    throw new Error('Backtest aborted: return calculation overflowed.');
+  }
 
   return {
     startingCapitalUsd: startingCapital,
@@ -264,6 +275,7 @@ export function runPortfolioBacktest(
     buyHoldReturnPct,
     excessReturnPct: totalReturnPct - buyHoldReturnPct,
     maxDrawdownPct,
+    buyHoldMaxDrawdownPct,
     buyCount,
     sellCount,
     executedSignalCount,
