@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { sanitizeChainFetchResult } from './chainDataValidation';
 
 const evmWallet = '0x1234567890123456789012345678901234567890';
-const solanaWallet = 'Abcdefghijklmnopqrstuvwxyz123456789';
+const solanaWallet = '11111111111111111111111111111111';
 
 function response(overrides: Record<string, unknown> = {}) {
   return {
