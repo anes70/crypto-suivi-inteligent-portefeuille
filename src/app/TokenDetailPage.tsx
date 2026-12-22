@@ -29,7 +29,7 @@ import { makeCostBasisKey } from '../services/pnl/costBasisStorage';
 import { fetchCoinMarketCapQuote, type CoinMarketCapQuote } from '../services/market/coinmarketcap';
 import { fetchCoinStatsQuotes, type CoinStatsQuote } from '../services/market/coinstats';
 import { fetchCoinGeckoMarketQuote, type CoinGeckoMarketQuote } from '../services/market/coingecko';
-import { calculateProviderPriceDifferencePercent, resolveComparableCoinStatsQuote } from '../services/market/quoteComparison';
+import { calculateProviderPriceDifferencePercent, detectMarketPriceAnomaly, resolveComparableCoinStatsQuote } from '../services/market/quoteComparison';
 import {
   computePortfolioPnlSummary,
   computeTokenPnl,
@@ -374,6 +374,12 @@ export function TokenDetailPage({
     comparableCoinStatsQuote?.priceUsd,
   );
 
+  const marketPriceAnomaly = detectMarketPriceAnomaly([
+    ...(cmcQuote ? [{ provider: 'CoinMarketCap' as const, priceUsd: cmcQuote.priceUsd, updatedAt: cmcQuote.lastUpdated }] : []),
+    ...(comparableCoinStatsQuote ? [{ provider: 'CoinStats' as const, priceUsd: comparableCoinStatsQuote.priceUsd }] : []),
+    ...(coinGeckoQuote ? [{ provider: 'CoinGecko' as const, priceUsd: coinGeckoQuote.priceUsd, updatedAt: coinGeckoQuote.lastUpdated }] : []),
+  ]);
+
   return (
     <div className="space-y-6">
       {/* Top Navigation & Token Identity Header */}
@@ -667,6 +673,43 @@ export function TokenDetailPage({
               </div>
             </div>
           )}
+          {marketPriceAnomaly.status !== 'insufficient-data' && (
+            <div className={`rounded-lg border p-3 space-y-1 ${marketPriceAnomaly.status === 'outlier' ? 'border-amber-300 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/20' : marketPriceAnomaly.status === 'divergence' ? 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/40' : 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/20'}`}>
+              <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                {marketPriceAnomaly.status === 'outlier'
+                  ? `Écart inhabituel détecté · ${marketPriceAnomaly.outlierProvider}`
+                  : marketPriceAnomaly.status === 'divergence'
+                    ? 'Les fournisseurs divergent'
+                    : 'Les fournisseurs sont cohérents'}
+              </div>
+              {marketPriceAnomaly.status === 'outlier' && (
+                <p className="text-xs text-slate-700 dark:text-slate-300">
+                  {marketPriceAnomaly.outlierProvider} s'écarte de {formatPercent(marketPriceAnomaly.outlierDeviationPercent)} du consensus de {marketPriceAnomaly.consensusProviders.join(' et ')}. C'est un signal à vérifier, pas une preuve que le cours est faux.
+                </p>
+              )}
+              {marketPriceAnomaly.status === 'divergence' && (
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Écart global de {formatPercent(marketPriceAnomaly.spreadPercent)}. Les données disponibles ne permettent pas d'identifier une source fautive.
+                </p>
+              )}
+              {marketPriceAnomaly.status === 'agreement' && (
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Écart maximal de {formatPercent(marketPriceAnomaly.spreadPercent)} entre les cours comparés.
+                </p>
+              )}
+              {marketPriceAnomaly.staleProviders.length > 0 && (
+                <p className="text-[10px] text-amber-700 dark:text-amber-300">
+                  Données écartées car trop anciennes : {marketPriceAnomaly.staleProviders.join(', ')}.
+                </p>
+              )}
+              {marketPriceAnomaly.unknownFreshnessProviders.length > 0 && (
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  Horodatage fournisseur indisponible : {marketPriceAnomaly.unknownFreshnessProviders.join(', ')}.
+                </p>
+              )}
+            </div>
+          )}
+
           {coinGeckoQuote && (cmcQuote || comparableCoinStatsQuote) && (
             <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
               <div className="text-xs font-semibold text-slate-900 dark:text-white">Comparaison des fournisseurs</div>
