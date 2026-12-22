@@ -179,3 +179,27 @@ test('surfaces local quote history read failures instead of presenting an empty 
     else Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: undefined });
   }
 });
+
+test('refuses to overwrite a valid JSON value with an invalid history shape', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const malformedShape = JSON.stringify({ unexpected: 'object' });
+  let stored = malformedShape;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: () => stored,
+      setItem: (_key: string, value: string) => { stored = value; },
+    },
+  });
+  try {
+    assert.throws(() => recordMarketQuoteHistory(entry()));
+    assert.equal(stored, malformedShape);
+    assert.throws(() => clearMarketQuoteHistory('base:0xabc'));
+    assert.equal(stored, malformedShape);
+    assert.throws(() => loadMarketQuoteHistory('base:0xabc'));
+    assert.equal(stored, malformedShape);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+    else Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: undefined });
+  }
+});
