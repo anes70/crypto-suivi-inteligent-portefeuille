@@ -151,3 +151,33 @@ test('rejects a stop-loss at or above the reference price', () => {
     stopLossUsd: 100,
   }), /stop-loss doit être inférieur/);
 });
+
+
+test('does not count buy/sell counts alone as useful on-chain coverage', () => {
+  const input = payload();
+  input.onchain.buys24h = 0;
+  input.onchain.sells24h = 0;
+  const quality = assessAnalysisDataQuality(input);
+  assert.equal(quality.availableSections, 0);
+  assert.equal(quality.confidenceCeiling, 25);
+  assert.match(quality.warnings[0], /métriques on-chain/);
+});
+
+test('rejects invalid technical and social values when assessing data coverage', () => {
+  const input = payload();
+  input.onchain.liquidityUsd = 1000;
+  input.onchain.volume24hUsd = 500;
+  input.technical.candleCount = 50;
+  input.technical.rsi14 = 150;
+  input.technical.ema20 = -1;
+  input.technical.ema50 = -1;
+  input.technical.ema200 = -1;
+  input.technical.macdHistogram = 0.1;
+  input.social.sentimentLabel = '   ';
+  input.social.watchlistUsers = -5;
+
+  const quality = assessAnalysisDataQuality(input);
+  assert.equal(quality.availableSections, 1);
+  assert.equal(quality.confidenceCeiling, 45);
+  assert.equal(quality.warnings.length, 2);
+});
