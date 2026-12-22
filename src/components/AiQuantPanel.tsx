@@ -42,7 +42,7 @@ import { calculatePortfolioFit } from '../services/portfolio/portfolioFit';
 import { assessAiAnalysisFreshness } from '../services/ai/analysisFreshness';
 import { calculateCompositeScore } from '../services/portfolio/compositeScore';
 import { auditAiDecision } from '../services/portfolio/decisionAudit';
-import { collectCompletedCandleObservations, evaluateDecisionOutcome, recordDecisionPriceObservation } from '../services/portfolio/decisionOutcome';
+import { collectCompletedCandleObservations, collectDecisionCheckpoints, evaluateDecisionOutcome, recordDecisionPriceObservation } from '../services/portfolio/decisionOutcome';
 import { ApiKeyRequiredCard } from './ApiKeyRequiredCard';
 import { CoinStatsChatKeyPrompt } from './CoinStatsChatKeyPrompt';
 
@@ -354,27 +354,33 @@ export function AiQuantPanel({
     }
   };
 
-  // Automatically backfill only completed GeckoTerminal candle closes after this decision.
-  // A candle is timestamped at its close, never at its open, to avoid look-ahead.
+  // Recover completed candle closes and fixed-horizon checkpoints without interpolation.
   useEffect(() => {
     if (!activeAnalysis || ohlcvCandles.length === 0) return;
+    const supportedTimeframes = ['15m', '1H', '4H', '1D'] as const;
+    if (!supportedTimeframes.includes(timeframe as (typeof supportedTimeframes)[number])) return;
+
     const recovered = collectCompletedCandleObservations(
       activeAnalysis,
       ohlcvCandles,
-      timeframe as '15m' | '1H' | '4H' | '1D'
+      timeframe as (typeof supportedTimeframes)[number]
     );
     const knownTimes = new Set((activeAnalysis.outcomeObservations ?? []).map((item) => item.observedAt));
     const missing = recovered.filter((item) => !knownTimes.has(item.observedAt));
-    if (missing.length === 0) return;
-
     let updated = activeAnalysis;
     for (const item of missing) {
       updated = recordDecisionPriceObservation(updated, item.priceUsd, item.observedAt);
     }
+
+    const checkpoints = collectDecisionCheckpoints(updated, recovered);
+    const checkpointsChanged = JSON.stringify(checkpoints) !== JSON.stringify(activeAnalysis.outcomeCheckpoints ?? []);
+    if (missing.length === 0 && !checkpointsChanged) return;
+
+    updated = { ...updated, outcomeCheckpoints: checkpoints };
     const nextHistory = saveTokenAiAnalysis(holding.chain, holding.address, updated);
     setHistory(nextHistory);
     setActiveAnalysis(updated);
-  }, [activeAnalysis?.id, activeAnalysis?.generatedAt, ohlcvCandles, timeframe, holding.chain, holding.address]);
+  }, [activeAnalysis?.id, activeAnalysis?.generatedAt, activeAnalysis?.outcomeObservations, activeAnalysis?.outcomeCheckpoints, ohlcvCandles, timeframe, holding.chain, holding.address]);
 
   const handleClearHistory = () => {
     const next = clearTokenAiHistory(holding.chain, holding.address);
@@ -692,6 +698,37 @@ export function AiQuantPanel({
               Enregistrer le cours actuel
             </button>
           </div>
+          {activeAnalysis.outcomeCheckpoints && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {activeAnalysis.outcomeCheckpoints.map((checkpoint) => {
+                const outcome = checkpoint.observation
+                  ? evaluateDecisionOutcome(activeAnalysis, checkpoint.observation)
+                  : null;
+                const label = checkpoint.horizon === '1h' ? 'Après 1 heure'
+                  : checkpoint.horizon === '24h' ? 'Après 24 heures' : 'Après 7 jours';
+                return (
+                  <div key={checkpoint.horizon} className="rounded-lg border border-slate-200/70 dark:border-slate-700/70 px-3 py-2">
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{label}</p>
+                    {checkpoint.observation && outcome ? (
+                      <>
+                        <p className="mt-1 text-sm font-mono font-semibold text-slate-900 dark:text-white">
+                          {formatTokenPrice(checkpoint.observation.priceUsd)} · {outcome.returnPct >= 0 ? '+' : ''}{outcome.returnPct.toFixed(2)}%
+                        </p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {outcome.status === 'aligned' ? 'Direction cohérente'
+                            : outcome.status === 'opposed' ? 'Direction opposée'
+                            : outcome.status === 'neutral' ? 'Variation neutre'
+                            : outcome.status === 'not_directional' ? 'Non directionnel' : 'Non évaluable'}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">En attente de données proches de cette échéance</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {activeAnalysis.outcomeObservations && activeAnalysis.outcomeObservations.length > 0 ? (
             <div className="space-y-2">
               {activeAnalysis.outcomeObservations.slice().reverse().map((observation) => {
