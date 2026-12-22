@@ -73,11 +73,16 @@ interface TokenDetailPageProps {
   onSaveCostBasis: (
     chain: TokenHolding['chain'],
     tokenAddress: string,
+    walletAddress: string,
     avgPriceUsd: number,
     source: 'manual' | 'onchain-import',
     txCount?: number
   ) => void;
-  onDeleteCostBasis: (chain: TokenHolding['chain'], tokenAddress: string) => void;
+  onDeleteCostBasis: (
+    chain: TokenHolding['chain'],
+    tokenAddress: string,
+    walletAddress: string
+  ) => void;
   onCreateAlert: (input: CreateAlertInput) => void;
   onToggleAlert: (id: string) => void;
   onRearmAlert: (id: string) => void;
@@ -273,7 +278,9 @@ export function TokenDetailPage({
     [portfolio, snapshots, costBasisMap]
   );
 
-  const costBasisEntry = costBasisMap[makeCostBasisKey(holding.chain, holding.address)];
+  const costBasisEntry =
+    costBasisMap[makeCostBasisKey(holding.chain, holding.address, holding.walletAddress)] ??
+    costBasisMap[makeCostBasisKey(holding.chain, holding.address)];
   const metaKey = makeTokenMetadataKey(holding.chain, holding.address);
   const isFavorite = metadataMap[metaKey]?.isFavorite ?? false;
   const portfolioWeight =
@@ -627,10 +634,10 @@ export function TokenDetailPage({
               pnl={pnl}
               costBasisEntry={costBasisEntry}
               onSaveCostBasis={(avg, src, txCount) =>
-                onSaveCostBasis(holding.chain, holding.address, avg, src, txCount)
+                onSaveCostBasis(holding.chain, holding.address, holding.walletAddress, avg, src, txCount)
               }
               onDeleteCostBasis={() =>
-                onDeleteCostBasis(holding.chain, holding.address)
+                onDeleteCostBasis(holding.chain, holding.address, holding.walletAddress)
               }
               onGoToConfig={onGoToConfig}
             />
