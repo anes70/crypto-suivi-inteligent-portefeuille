@@ -14,7 +14,7 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number.parseInt(process.env.PORT || '3000', 10) || 3000;
 const BASE_PUBLIC_RPC = 'https://mainnet.base.org';
 const SOLANA_PUBLIC_RPC = 'https://api.mainnet-beta.solana.com';
 const ROBINHOOD_ALCHEMY_BASE_URL = (
