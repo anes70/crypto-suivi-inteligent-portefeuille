@@ -118,7 +118,7 @@ test('portfolio PnL returns null rather than Infinity when tracked values overfl
   const result = computePortfolioPnlSummary(
     portfolio({ holdings: [enormousHolding, { ...enormousHolding, id: 'duplicate-holding' }] }),
     [],
-    costBasis(1)
+    costBasis(1e306)
   );
 
   assert.equal(result.trackedTokenCount, 1);
