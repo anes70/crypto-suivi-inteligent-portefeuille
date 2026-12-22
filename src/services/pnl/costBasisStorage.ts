@@ -2,6 +2,8 @@ import type { ActiveChainId } from '../../types/chain';
 import type { CostBasisEntry, CostBasisSource } from '../../types/pnl';
 
 const COST_BASIS_KEY = 'meridian.cost_basis.v1';
+const VALID_CHAINS = new Set<ActiveChainId>(['base', 'solana', 'robinhood']);
+const VALID_SOURCES = new Set<CostBasisSource>(['manual', 'onchain-import']);
 
 export function makeCostBasisKey(
   chain: ActiveChainId,
@@ -14,12 +16,61 @@ export function makeCostBasisKey(
   return `${chain}:${normalizedToken}:${normalizedWallet}`;
 }
 
+/** Keep only well-formed entries from persisted browser data. */
+export function sanitizeCostBasisMap(value: unknown): Record<string, CostBasisEntry> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+
+  const safeMap: Record<string, CostBasisEntry> = Object.create(null);
+  for (const [storedKey, candidate] of Object.entries(value)) {
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
+    const entry = candidate as Partial<CostBasisEntry>;
+    if (
+      typeof entry.chain !== 'string' ||
+      !VALID_CHAINS.has(entry.chain as ActiveChainId) ||
+      typeof entry.tokenAddress !== 'string' ||
+      entry.tokenAddress.trim().length === 0 ||
+      (entry.walletAddress !== undefined &&
+        (typeof entry.walletAddress !== 'string' || entry.walletAddress.trim().length === 0)) ||
+      typeof entry.avgBuyPriceUsd !== 'number' ||
+      !Number.isFinite(entry.avgBuyPriceUsd) ||
+      entry.avgBuyPriceUsd <= 0 ||
+      typeof entry.source !== 'string' ||
+      !VALID_SOURCES.has(entry.source as CostBasisSource) ||
+      typeof entry.updatedAt !== 'number' ||
+      !Number.isFinite(entry.updatedAt) ||
+      entry.updatedAt < 0 ||
+      (entry.txCount !== undefined &&
+        (!Number.isInteger(entry.txCount) || entry.txCount < 0))
+    ) {
+      continue;
+    }
+
+    const expectedKey = makeCostBasisKey(
+      entry.chain as ActiveChainId,
+      entry.tokenAddress,
+      entry.walletAddress
+    );
+    if (storedKey !== expectedKey || entry.key !== expectedKey) continue;
+
+    safeMap[expectedKey] = {
+      key: expectedKey,
+      chain: entry.chain as ActiveChainId,
+      tokenAddress: entry.tokenAddress,
+      ...(entry.walletAddress ? { walletAddress: entry.walletAddress } : {}),
+      avgBuyPriceUsd: entry.avgBuyPriceUsd,
+      source: entry.source as CostBasisSource,
+      updatedAt: entry.updatedAt,
+      ...(entry.txCount !== undefined ? { txCount: entry.txCount } : {}),
+    };
+  }
+  return safeMap;
+}
+
 export function loadCostBasisMap(): Record<string, CostBasisEntry> {
   try {
     const raw = localStorage.getItem(COST_BASIS_KEY);
     if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    return sanitizeCostBasisMap(JSON.parse(raw));
   } catch {
     return {};
   }
