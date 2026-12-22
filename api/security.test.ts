@@ -111,6 +111,30 @@ test('logout expires the session cookie using the same API path', () => {
   assert.match(String(res.headers['set-cookie']), /Max-Age=0/);
 });
 
+test('logout preserves encrypted API keys but blocks their use until a new login', async () => {
+  setup();
+  const { getDecryptedProviderKey } = await import('./keys');
+  const login = invoke(authHandler as never, 'POST', { password: PASSWORD });
+  const sessionCookie = cookieFrom(login);
+  const saved = invoke(keysHandler as never, 'POST', { provider: 'coinstats', apiKey: 'secret-api-key-123' }, sessionCookie);
+  const encryptedKeyCookie = cookieFrom(saved);
+
+  const logout = invoke(authHandler as never, 'DELETE', undefined, sessionCookie);
+  assert.equal(logout.statusCode, 200);
+  assert.match(String(logout.headers['set-cookie']), /^meridian_access=/);
+  assert.doesNotMatch(String(logout.headers['set-cookie']), /meridian_key_coinstats/);
+
+  const blocked = invoke(keysHandler as never, 'GET', undefined, encryptedKeyCookie);
+  assert.equal(blocked.statusCode, 401);
+
+  const relogin = invoke(authHandler as never, 'POST', { password: PASSWORD });
+  const newSessionCookie = cookieFrom(relogin);
+  const restored = invoke(keysHandler as never, 'GET', undefined, newSessionCookie + '; ' + encryptedKeyCookie);
+  assert.equal(restored.statusCode, 200);
+  assert.equal(JSON.parse(restored.body).configured.coinstats, true);
+  assert.equal(getDecryptedProviderKey(request('GET', undefined, newSessionCookie + '; ' + encryptedKeyCookie), 'coinstats'), 'secret-api-key-123');
+});
+
 test('API key endpoint rejects requests without an authenticated session', () => {
   setup();
   const res = invoke(keysHandler as never, 'POST', { provider: 'coinstats', apiKey: 'secret-api-key-123' });
