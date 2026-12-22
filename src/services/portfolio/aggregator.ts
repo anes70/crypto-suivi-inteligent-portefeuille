@@ -79,6 +79,7 @@ export async function aggregatePortfolio(
       change24hCoveragePercent: 0,
       holdings: [],
       unpricedTokenCount: 0,
+      portfolioDataComplete: true,
       allocations: ACTIVE_CHAIN_ORDER.map((chain) => ({
         chain,
         name: ALL_CHAINS[chain].name,
@@ -218,6 +219,9 @@ export async function aggregatePortfolio(
     options?.dustThresholdUsd
   );
   const unpricedTokenCount = holdings.filter((holding) => holding.priceUsd === null).length;
+  const portfolioDataComplete =
+    unpricedTokenCount === 0 &&
+    chainResults.every(({ result }) => result.source !== 'unavailable' && !result.error);
 
   let totalValueUsd = 0;
   const valueByChain: Record<ActiveChainId, number> = {
@@ -260,7 +264,7 @@ export async function aggregatePortfolio(
 
   const now = Date.now();
   const signature = buildWalletSignature(activeWallets);
-  if (signature && totalValueUsd > 0) {
+  if (signature && portfolioDataComplete) {
     const snapshot: PortfolioSnapshot = {
       timestamp: now,
       totalValueUsd,
@@ -279,6 +283,7 @@ export async function aggregatePortfolio(
     change24hCoveragePercent,
     holdings,
     unpricedTokenCount,
+    portfolioDataComplete,
     allocations,
     dustStats,
     lastUpdatedAt: now,
