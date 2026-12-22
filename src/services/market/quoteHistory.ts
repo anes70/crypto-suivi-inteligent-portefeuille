@@ -78,6 +78,41 @@ export function findClosestProviderDifference(
   };
 }
 
+export interface MarketQuoteSpreadPoint {
+  fetchedAt: number;
+  provider: MarketHistoryProvider;
+  comparedWith: MarketHistoryProvider;
+  differencePercent: number;
+}
+
+/** Build deduplicated, time-aligned spread points for a lightweight history chart. */
+export function buildMarketQuoteSpreadSeries(
+  history: MarketQuoteHistoryEntry[],
+  maxTimeGapMs = 5 * 60_000,
+): MarketQuoteSpreadPoint[] {
+  const entries = sanitizeMarketQuoteHistory(history);
+  const points = new Map<string, MarketQuoteSpreadPoint>();
+  for (const entry of entries) {
+    const match = findClosestProviderDifference(entry, entries, maxTimeGapMs);
+    if (!match) continue;
+    const providerOrder = [entry.provider, match.provider].sort();
+    const firstTime = Math.min(entry.fetchedAt, match.sampledAt);
+    const secondTime = Math.max(entry.fetchedAt, match.sampledAt);
+    const key = `${providerOrder[0]}:${providerOrder[1]}:${firstTime}:${secondTime}`;
+    if (points.has(key)) continue;
+    const canonicalEntryIsFirst = entry.provider === providerOrder[0];
+    points.set(key, {
+      fetchedAt: Math.round((entry.fetchedAt + match.sampledAt) / 2),
+      provider: providerOrder[0],
+      comparedWith: providerOrder[1],
+      differencePercent: canonicalEntryIsFirst
+        ? match.differencePercent
+        : ((match.differencePercent === -100) ? 0 : (100 * (entry.priceUsd / (entry.priceUsd - (entry.priceUsd * match.differencePercent / 100)) - 1)),
+    });
+  }
+  return [...points.values()].sort((a, b) => a.fetchedAt - b.fetchedAt);
+}
+
 export function loadMarketQuoteHistory(assetKey: string): MarketQuoteHistoryEntry[] {
   try {
     const raw = localStorage.getItem(MARKET_QUOTE_HISTORY_STORAGE_KEY);
