@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  MAX_MARKET_QUOTE_HISTORY_PER_ASSET,
+  sanitizeMarketQuoteHistory,
+  upsertMarketQuoteHistory,
+} from './quoteHistory';
+import type { MarketQuoteHistoryEntry } from './quoteHistory';
+
+const entry = (overrides: Partial<MarketQuoteHistoryEntry> = {}): MarketQuoteHistoryEntry => ({
+  assetKey: 'base:0xabc',
+  provider: 'CoinGecko',
+  priceUsd: 100,
+  fetchedAt: 1_800_000_000_000,
+  marketUpdatedAt: '2026-12-22T12:00:00.000Z',
+  ...overrides,
+});
+
+test('sanitizes invalid history rows and sorts valid samples', () => {
+  const result = sanitizeMarketQuoteHistory([
+    entry({ fetchedAt: 1_800_000_060_000 }),
+    entry({ priceUsd: -1 }),
+    entry({ provider: 'Unknown' as MarketQuoteHistoryEntry['provider'] }),
+    entry({ fetchedAt: 1_800_000_000_000 }),
+  ]);
+  assert.equal(result.length, 2);
+  assert.ok(result[0].fetchedAt < result[1].fetchedAt);
+});
+
+test('keeps only the newest sample per provider and minute', () => {
+  const first = entry({ fetchedAt: 1_800_000_000_100, priceUsd: 100 });
+  const second = entry({ fetchedAt: 1_800_000_030_000, priceUsd: 101 });
+  const result = upsertMarketQuoteHistory([first], second);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].priceUsd, 101);
+});
+
+test('does not replace a newer same-minute sample with an older one', () => {
+  const newer = entry({ fetchedAt: 1_800_000_030_000, priceUsd: 101 });
+  const older = entry({ fetchedAt: 1_800_000_000_100, priceUsd: 100 });
+  const result = upsertMarketQuoteHistory([newer], older);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].priceUsd, 101);
+});
+
+test('retains a bounded history independently for each asset', () => {
+  let result: MarketQuoteHistoryEntry[] = [];
+  for (let i = 0; i < MAX_MARKET_QUOTE_HISTORY_PER_ASSET + 15; i++) {
+    result = upsertMarketQuoteHistory(result, entry({
+      fetchedAt: 1_800_000_000_000 + i * 60_000,
+      priceUsd: 100 + i,
+    }));
+  }
+  result = upsertMarketQuoteHistory(result, entry({
+    assetKey: 'solana:token123',
+    fetchedAt: 1_800_000_000_000,
+    priceUsd: 2,
+  }));
+  assert.equal(result.filter((item) => item.assetKey === 'base:0xabc').length, MAX_MARKET_QUOTE_HISTORY_PER_ASSET);
+  assert.equal(result.filter((item) => item.assetKey === 'solana:token123').length, 1);
+  assert.equal(result.find((item) => item.assetKey === 'base:0xabc')?.priceUsd, 115);
+});
+
+test('keeps different providers as separate observations in the same minute', () => {
+  const result = upsertMarketQuoteHistory(
+    [entry({ provider: 'CoinMarketCap' })],
+    entry({ provider: 'CoinGecko', priceUsd: 102 }),
+  );
+  assert.equal(result.length, 2);
+});
