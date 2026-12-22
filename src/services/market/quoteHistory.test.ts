@@ -126,7 +126,7 @@ test('surfaces local storage write failures instead of silently losing quote his
     );
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
-    else delete (globalThis as typeof globalThis & { localStorage?: Storage }).localStorage;
+    else Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: undefined });
   }
 });
 
@@ -148,6 +148,6 @@ test('refuses to overwrite malformed local quote history', () => {
     assert.equal(stored, malformed);
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
-    else delete (globalThis as typeof globalThis & { localStorage?: Storage }).localStorage;
+    else Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: undefined });
   }
 });
