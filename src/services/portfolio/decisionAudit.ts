@@ -26,6 +26,10 @@ function validMetric(value: number | null): value is number {
   return value !== null && Number.isFinite(value);
 }
 
+function validRsi(value: number | null): value is number {
+  return value !== null && Number.isFinite(value) && value >= 0 && value <= 100;
+}
+
 /**
  * Compares an AI-generated label with independently calculated metrics.
  * Corroboration is only a consistency check, not proof of predictive accuracy.
@@ -86,7 +90,7 @@ export function auditAiDecision(input: DecisionAuditInput): DecisionAuditResult 
 
     case 'PRENDRE PROFITS': {
       const roiTrigger = validMetric(input.roiPercent) && input.roiPercent >= 20;
-      const rsiTrigger = validMetric(input.rsi14) && input.rsi14 >= 70 && validMetric(input.roiPercent) && input.roiPercent > 0;
+      const rsiTrigger = validRsi(input.rsi14) && input.rsi14 >= 70 && validMetric(input.roiPercent) && input.roiPercent > 0;
       if (!validMetric(input.roiPercent) && !validMetric(input.rsi14)) {
         return insufficient('Le ROI et le RSI sont indisponibles : la prise de profits ne peut pas être vérifiée indépendamment.');
       }
