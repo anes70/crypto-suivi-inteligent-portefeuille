@@ -7,7 +7,8 @@ import type {
 
 export function calculateSMA(values: number[], period: number): (number | null)[] {
   const result: (number | null)[] = new Array(values.length).fill(null);
-  if (period <= 0 || values.length < period) return result;
+  if (!Number.isInteger(period) || period <= 0 || values.length < period) return result;
+  if (values.some((value) => !Number.isFinite(value))) return result;
 
   let sum = 0;
   for (let i = 0; i < values.length; i++) {
@@ -24,7 +25,8 @@ export function calculateSMA(values: number[], period: number): (number | null)[
 
 export function calculateEMA(values: number[], period: number): (number | null)[] {
   const result: (number | null)[] = new Array(values.length).fill(null);
-  if (period <= 0 || values.length < period) return result;
+  if (!Number.isInteger(period) || period <= 0 || values.length < period) return result;
+  if (values.some((value) => !Number.isFinite(value))) return result;
 
   const k = 2 / (period + 1);
   let seed = 0;
@@ -121,6 +123,9 @@ export function calculateBollingerBands(
   const middle = calculateSMA(values, period);
   const upper: (number | null)[] = new Array(values.length).fill(null);
   const lower: (number | null)[] = new Array(values.length).fill(null);
+  if (!Number.isInteger(period) || period <= 0 || !Number.isFinite(stdMultiplier) || stdMultiplier < 0) {
+    return { upper, middle, lower };
+  }
 
   for (let i = period - 1; i < values.length; i++) {
     const mean = middle[i];
@@ -140,7 +145,11 @@ export function calculateBollingerBands(
 
 export function calculateATR(candles: OhlcvCandle[], period = 14): (number | null)[] {
   const result: (number | null)[] = new Array(candles.length).fill(null);
-  if (candles.length <= period) return result;
+  if (!Number.isInteger(period) || period <= 0 || candles.length < period) return result;
+  if (candles.some((c) =>
+    !Number.isFinite(c.high) || !Number.isFinite(c.low) || !Number.isFinite(c.close) ||
+    c.high < c.low
+  )) return result;
 
   const trueRanges: number[] = [candles[0].high - candles[0].low];
   for (let i = 1; i < candles.length; i++) {
@@ -154,14 +163,15 @@ export function calculateATR(candles: OhlcvCandle[], period = 14): (number | nul
     trueRanges.push(tr);
   }
 
+  // Seed Wilder's ATR with the first period true ranges, including candle 0.
   let atr = 0;
-  for (let i = 1; i <= period; i++) {
+  for (let i = 0; i < period; i++) {
     atr += trueRanges[i];
   }
   atr /= period;
-  result[period] = atr;
+  result[period - 1] = atr;
 
-  for (let i = period + 1; i < candles.length; i++) {
+  for (let i = period; i < candles.length; i++) {
     atr = (atr * (period - 1) + trueRanges[i]) / period;
     result[i] = atr;
   }
