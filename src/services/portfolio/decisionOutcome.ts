@@ -4,6 +4,7 @@ import type { OhlcvCandle } from '../../types/onchain';
 export interface AiDecisionPriceObservation {
   observedAt: number;
   priceUsd: number;
+  source?: 'manual' | 'ohlcv';
 }
 
 export type DecisionOutcomeStatus =
