@@ -71,6 +71,7 @@ const EMPTY_PORTFOLIO: PortfolioSummary = {
   change24hCoveragePercent: 0,
   holdings: [],
   unpricedTokenCount: 0,
+  portfolioDataComplete: true,
   allocations: [
     {
       chain: 'base',
