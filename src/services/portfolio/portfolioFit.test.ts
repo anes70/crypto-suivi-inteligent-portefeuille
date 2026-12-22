@@ -32,8 +32,8 @@ function input(weightValue: number, overrides: Partial<PortfolioFitInput> = {}) 
     confidenceScore: 75,
     compositeScore: 80,
     compositeCoveragePct: 100,
-    analysisIsFresh: true,
     ...overrides,
+    analysisIsFresh: overrides.analysisIsFresh ?? true,
   };
 }
 
