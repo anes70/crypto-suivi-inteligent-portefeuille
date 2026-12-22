@@ -689,6 +689,7 @@ export function AiQuantPanel({
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Suivi du cours après la décision</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Prix de référence : {formatTokenPrice(activeAnalysis.priceAtAnalysisUsd)} · clôtures OHLCV historiques disponibles et relevés manuels.
+                Mise à jour automatique toutes les 5 minutes lorsque cette page reste ouverte.
               </p>
             </div>
             <button
