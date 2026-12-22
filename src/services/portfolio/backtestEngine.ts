@@ -175,8 +175,9 @@ export function runPortfolioBacktest(
 
   // Buy & Hold invests all capital at the same first open and pays the same costs.
   const benchmarkBuyPrice = candles[0].open * (1 + slippageRate);
-  const benchmarkFee = startingCapital * feeRate;
-  const benchmarkUnits = (startingCapital - benchmarkFee) / benchmarkBuyPrice;
+  const benchmarkNotional = startingCapital / (1 + feeRate);
+  const benchmarkFee = benchmarkNotional * feeRate;
+  const benchmarkUnits = benchmarkNotional / benchmarkBuyPrice;
   feesPaidUsd += 0; // Benchmark costs are reported separately in its net return.
 
   let peakEquity = startingCapital;
