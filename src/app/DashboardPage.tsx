@@ -167,6 +167,12 @@ export function DashboardPage({
                 </p>
               )}
 
+              {!portfolio.portfolioDataComplete && (
+                <p className="mt-2 text-xs leading-relaxed text-amber-600 dark:text-amber-400">
+                  Données incomplètes : au moins un portefeuille ou un cours n’a pas pu être vérifié. Le total et les performances historiques peuvent être sous-estimés ; les nouveaux instantanés et calculs PnL périodiques sont suspendus.
+                </p>
+              )}
+
               {portfolio.totalValueUsd > 0 && (
                 <div
                   className={`inline-flex items-center gap-1.5 text-xs font-mono font-medium tabular-nums ${
