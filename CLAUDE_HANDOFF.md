@@ -66,8 +66,12 @@ Sur `audit/fixes-runtime-and-indicators`, les modifications suivantes ont été 
 7. `server.ts` :
    - Validation des adresses token et pool selon le réseau.
    - Validation des paramètres de requêtes OHLCV.
+- Tendance globale : exige au moins trois indicateurs exploitables avant de qualifier le marché de haussier ou baissier.
+- Import du PMA : validation du réseau et des adresses wallet/token/pool ; une transaction trop éloignée de l'historique OHLCV ne reçoit plus un cours journalier obsolète.
+- Classification du risque : une liquidité inconnue n'est plus assimilée à une liquidité mesurée de zéro.
+- Tests Node natifs ajoutés pour SMA, EMA, RSI, ATR, les périodes invalides et la classification de liquidité ; commande `npm test` / `bun run test`.
 
-La PR est encore en brouillon. Les commandes complètes `npm install`, `npm run lint` et `npm run build` n'ont pas été exécutées dans l'environnement de travail de ChatGPT. Ces changements doivent donc être considérés comme **préparés mais pas encore validés par une exécution complète**.
+La PR est encore en brouillon. Les commandes complètes `npm install`, `bun install`, `npm run lint`, `npm run test` et `npm run build` n'ont pas été exécutées dans l'environnement de travail de ChatGPT. Ces changements doivent donc être considérés comme **préparés mais pas encore validés par une exécution complète**.
 
 ## Prochain axe d'audit envisagé
 
@@ -79,7 +83,7 @@ L'audit est en cours avec l'autorisation de l'utilisateur. Prochain axe : examin
 - Traitement des tokens peu liquides ou manipulables.
 - Éviter les scores trompeurs quand un fournisseur externe échoue.
 
-Ne pas commencer cet audit ni modifier le code avant demande explicite de l'utilisateur.
+Continuer l'audit sur la branche dédiée ; ne pas fusionner la PR, modifier `main`, supprimer de branche, changer des secrets ou déployer sans autorisation explicite.
 
 ## Protocole de collaboration ChatGPT / Claude
 
