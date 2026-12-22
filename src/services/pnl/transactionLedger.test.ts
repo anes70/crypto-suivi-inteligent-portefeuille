@@ -275,3 +275,47 @@ test('duplicate sequence indexes at the same timestamp mark ordering as incomple
   assert.equal(result.complete, false);
   assert.ok(result.issues.some((issue) => issue.includes('index de séquence uniques')));
 });
+
+
+test('malformed transfer identifiers are rejected without throwing', () => {
+  const result = calculateTransactionLedger([
+    event({
+      id: 'bad-transfer-id',
+      type: 'transfer_out',
+      transferId: 123 as unknown as string,
+    }),
+    event({ id: 'valid-buy', type: 'buy', timestamp: 2, amount: 1, valueUsd: 10 }),
+  ]);
+
+  assert.equal(result.complete, false);
+  assert.equal(result.positions.length, 1);
+  assert.equal(result.positions[0].balance, 1);
+  assert.ok(result.issues.some((issue) => issue.includes('Événement invalide')));
+});
+
+test('numeric overflow in buy events is rejected without corrupting the position', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 'large-buy-1', type: 'buy', amount: 1, valueUsd: 1e308 }),
+    event({ id: 'large-buy-2', type: 'buy', timestamp: 2, amount: 1, valueUsd: 1e308 }),
+  ]);
+
+  assert.equal(result.complete, false);
+  assert.equal(result.positions.length, 1);
+  assert.equal(result.positions[0].balance, 1);
+  assert.equal(result.positions[0].costBasisUsd, 1e308);
+  assert.ok(result.issues.some((issue) => issue.includes('Dépassement numérique sur l’achat')));
+});
+
+test('numeric overflow in realized PnL is rejected without returning Infinity', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 'buy-1', type: 'buy', amount: 1, valueUsd: 1 }),
+    event({ id: 'sell-1', type: 'sell', timestamp: 2, amount: 1, valueUsd: 1e308 }),
+    event({ id: 'buy-2', type: 'buy', timestamp: 3, amount: 1, valueUsd: 1 }),
+    event({ id: 'sell-2', type: 'sell', timestamp: 4, amount: 1, valueUsd: 1e308 }),
+  ]);
+
+  assert.equal(result.complete, false);
+  assert.equal(Number.isFinite(result.realizedPnlUsd), true);
+  assert.equal(result.realizedPnlUsd, 1e308);
+  assert.ok(result.issues.some((issue) => issue.includes('Dépassement numérique sur la vente')));
+});
