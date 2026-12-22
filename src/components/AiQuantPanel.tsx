@@ -49,6 +49,7 @@ interface AiQuantPanelProps {
   portfolioPnl: PortfolioPnlSummary;
   technicalAnalysis: TechnicalAnalysisResult | null;
   timeframe: string;
+  isDataLoading: boolean;
   socialPayload: SocialPulsePayload | null;
   socialAnalysis: SocialPulseAnalysis | null;
   apiConfig: ApiConfigStatus | null;
@@ -154,6 +155,7 @@ export function AiQuantPanel({
   portfolioPnl,
   technicalAnalysis,
   timeframe,
+  isDataLoading,
   socialPayload,
   socialAnalysis,
   apiConfig,
@@ -222,7 +224,7 @@ export function AiQuantPanel({
         sells24h: metrics?.txns24h?.sells ?? null,
         buyPressurePct: classification.buyPressurePercent,
         poolAgeLabel: classification.poolAgeLabel,
-        poolCount: metrics?.poolCount ?? 0,
+        poolCount: metrics ? metrics.poolCount : null,
         dexId: metrics?.dexId ?? holding.dexId ?? null,
         sector: classification.sector,
         riskLevel: classification.riskLevel,
@@ -283,8 +285,8 @@ export function AiQuantPanel({
         dominantNarrative: socialAnalysis?.dominantNarrative ?? null,
         githubStars: socialPayload?.developerActivity.githubStars ?? null,
         commits4Weeks: socialPayload?.developerActivity.commits4Weeks ?? null,
-        newsCount: socialPayload?.news.length ?? 0,
-        redditCount: socialPayload?.redditPosts.length ?? 0,
+        newsCount: socialPayload ? socialPayload.news.length : null,
+        redditCount: socialPayload ? socialPayload.redditPosts.length : null,
         recentHeadlines:
           socialAnalysis?.feed.slice(0, 5).map((item) => item.title) ?? [],
       },
@@ -346,6 +348,9 @@ export function AiQuantPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {isDataLoading && (
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">Chargement des données…</span>
+          )}
           {apiConfig?.groqConfigured && apiConfig?.geminiConfigured && (
             <select
               value={preferredProvider}
@@ -364,7 +369,7 @@ export function AiQuantPanel({
           <button
             type="button"
             onClick={handleAnalyze}
-            disabled={isAnalyzing}
+            disabled={isAnalyzing || isDataLoading}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white disabled:opacity-60 transition-colors cursor-pointer"
           >
             {isAnalyzing ? (
@@ -405,7 +410,7 @@ export function AiQuantPanel({
           <button
             type="button"
             onClick={handleAnalyze}
-            disabled={isAnalyzing}
+            disabled={isAnalyzing || isDataLoading}
             className="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-600 text-white hover:bg-rose-700 cursor-pointer shrink-0"
           >
             Réessayer
