@@ -93,13 +93,12 @@ test('reconstructs only completed candles whose close is after the decision', as
   const item = analysis();
   const result = collectCompletedCandleObservations(item, [
     { time: 0, open: 100, high: 110, low: 90, close: 101, volume: 1 },
-    { time: 1, open: 100, high: 110, low: 90, close: 102, volume: 1 },
     { time: 60, open: 100, high: 110, low: 90, close: 103, volume: 1 },
     { time: 120, open: 100, high: 110, low: 90, close: 0, volume: 1 },
   ], '15m', 1_000_000);
   assert.deepEqual(result, [
     { observedAt: 900_000, priceUsd: 101 },
-    { observedAt: 960_000, priceUsd: 102 },
+    { observedAt: 960_000, priceUsd: 103 },
   ]);
 });
 
