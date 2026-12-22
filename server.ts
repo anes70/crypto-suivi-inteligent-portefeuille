@@ -1635,6 +1635,13 @@ async function startServer() {
         ).then(async (r) => (r.ok ? r.json() : null)),
       ]);
 
+      const parseNum = (v: unknown): number | null => {
+        if (typeof v !== 'number' && typeof v !== 'string') return null;
+        if (typeof v === 'string' && v.trim() === '') return null;
+        const n = Number(v);
+        return Number.isFinite(n) ? n : null;
+      };
+
       // Parse DexScreener pairs
       let dexPairs: any[] = [];
       if (dexResult.status === 'fulfilled' && dexResult.value) {
@@ -1663,13 +1670,6 @@ async function startServer() {
         : geckoPools[0] || null;
 
       const gAttr = topGeckoPool?.attributes || null;
-
-      const parseNum = (v: unknown): number | null => {
-        if (typeof v !== 'number' && typeof v !== 'string') return null;
-        if (typeof v === 'string' && v.trim() === '') return null;
-        const n = Number(v);
-        return Number.isFinite(n) ? n : null;
-      };
 
       const poolAddress =
         topGeckoPool?.attributes?.address || topDexPair?.pairAddress || null;
