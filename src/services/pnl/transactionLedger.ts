@@ -58,7 +58,20 @@ interface PendingTransfer {
   costBasisUsd: number;
 }
 
-const EPSILON = 1e-9;
+// Token quantities can legitimately be far below 1e-9 (high-decimal assets).
+// Use a scale-relative tolerance only for floating-point comparison, never as
+// a minimum balance threshold.
+function quantityTolerance(...values: number[]): number {
+  const scale = Math.max(...values.map((value) => Math.abs(value)), Number.MIN_VALUE);
+  return Math.max(Number.EPSILON * 16, scale * 1e-10);
+}
+
+function subtractWithoutNegativeRemainder(balance: number, amount: number): number {
+  const remainder = balance - amount;
+  return remainder < 0 && Math.abs(remainder) <= quantityTolerance(balance, amount)
+    ? 0
+    : remainder;
+}
 
 function normalizeAddress(chain: ActiveChainId, address: string): string {
   const clean = address.trim();
@@ -180,7 +193,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
         issues.push(`Transfert sortant sans identifiant unique : ${event.id}.`);
         continue;
       }
-      if (event.amount > position.balance + EPSILON) {
+      if (event.amount - position.balance > quantityTolerance(event.amount, position.balance)) {
         issues.push(`Solde insuffisant pour le transfert : ${event.id}.`);
         continue;
       }
@@ -188,7 +201,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
         ? position.costBasisUsd / position.balance
         : 0;
       const movedCost = Math.min(position.costBasisUsd, averageCost * event.amount);
-      position.balance = Math.max(0, position.balance - event.amount);
+      position.balance = subtractWithoutNegativeRemainder(position.balance, event.amount);
       position.costBasisUsd = Math.max(0, position.costBasisUsd - movedCost);
       pendingTransfers.set(event.transferId, {
         chain: event.chain,
@@ -214,7 +227,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
         issues.push(`Réseau, token ou portefeuille incohérent sur le transfert : ${event.id}.`);
         continue;
       }
-      const tolerance = Math.max(EPSILON, transfer.amount * 1e-8);
+      const tolerance = quantityTolerance(transfer.amount, event.amount) * 10;
       if (Math.abs(transfer.amount - event.amount) > tolerance) {
         issues.push(`Quantité incohérente sur le transfert : ${event.id}.`);
         continue;
@@ -226,7 +239,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
     }
 
     if (event.type === 'sell' || event.type === 'fee') {
-      if (event.amount > position.balance + EPSILON) {
+      if (event.amount - position.balance > quantityTolerance(event.amount, position.balance)) {
         issues.push(`Solde insuffisant pour ${event.type === 'sell' ? 'la vente' : 'les frais'} : ${event.id}.`);
         continue;
       }
@@ -239,7 +252,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
         ? position.costBasisUsd / position.balance
         : 0;
       const removedCost = Math.min(position.costBasisUsd, averageCost * event.amount);
-      position.balance = Math.max(0, position.balance - event.amount);
+      position.balance = subtractWithoutNegativeRemainder(position.balance, event.amount);
       position.costBasisUsd = Math.max(0, position.costBasisUsd - removedCost);
 
       if (event.type === 'sell') {
@@ -256,10 +269,10 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
   }
 
   const resultPositions = Array.from(positions.values())
-    .filter((position) => position.balance > EPSILON || position.costBasisUsd > EPSILON)
+    .filter((position) => position.balance > 0 || position.costBasisUsd > 0)
     .map((position) => ({
       ...position,
-      averageCostUsd: position.balance > EPSILON
+      averageCostUsd: position.balance > 0
         ? position.costBasisUsd / position.balance
         : null,
     }));
