@@ -48,7 +48,7 @@ test('executes a close-time buy signal at the next candle open, never the prior 
         suggestedSellPositionPct: 0,
       }),
       candle(1_001, 2_000, 200, 200),
-      candle(2_000, 3_000, 200, 200),
+      candle(2_001, 3_000, 200, 200),
     ],
     zeroCosts
   );
