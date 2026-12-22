@@ -41,7 +41,7 @@ export function parseRawTokenAmount(rawValue: unknown, rawDecimals: unknown): nu
     : typeof rawDecimals === 'string'
       ? rawDecimals
       : '';
-  if (!/^\\d+$/.test(raw) || !/^\\d+$/.test(decimalsText)) return null;
+  if (!/^[0-9]+$/.test(raw) || !/^[0-9]+$/.test(decimalsText)) return null;
 
   const decimals = Number(decimalsText);
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) return null;
