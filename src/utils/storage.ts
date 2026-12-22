@@ -9,8 +9,8 @@ const SNAPSHOT_FALLBACK_KEY = 'meridian.snapshots.v1';
 const DB_NAME = 'meridian_portfolio_db';
 const DB_VERSION = 1;
 const SNAPSHOT_STORE = 'snapshots';
-export const SNAPSHOT_INTERVAL_MS = 60_000;
-export const MAX_SNAPSHOTS_PER_WALLET = 250;
+export const SNAPSHOT_INTERVAL_MS = 15 * 60_000;
+export const MAX_SNAPSHOTS_PER_WALLET = 3_000;
 
 const DEFAULT_PREFERENCES: AppPreferences = {
   theme: 'dark',
