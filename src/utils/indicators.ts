@@ -147,8 +147,11 @@ export function calculateATR(candles: OhlcvCandle[], period = 14): (number | nul
   const result: (number | null)[] = new Array(candles.length).fill(null);
   if (!Number.isInteger(period) || period <= 0 || candles.length < period) return result;
   if (candles.some((c) =>
-    !Number.isFinite(c.high) || !Number.isFinite(c.low) || !Number.isFinite(c.close) ||
-    c.high < c.low
+    !Number.isFinite(c.high) || c.high <= 0 ||
+    !Number.isFinite(c.low) || c.low <= 0 ||
+    !Number.isFinite(c.close) || c.close <= 0 ||
+    c.high < Math.max(c.low, c.close) ||
+    c.low > Math.min(c.high, c.close)
   )) return result;
 
   const trueRanges: number[] = [candles[0].high - candles[0].low];
@@ -189,10 +192,16 @@ export function findSupportResistance(
     candles.length < lookback * 2 + 1 ||
     candles.some(
       (candle) =>
+        !Number.isFinite(candle.open) ||
+        candle.open <= 0 ||
         !Number.isFinite(candle.high) ||
+        candle.high <= 0 ||
         !Number.isFinite(candle.low) ||
+        candle.low <= 0 ||
         !Number.isFinite(candle.close) ||
-        candle.high < candle.low
+        candle.close <= 0 ||
+        candle.high < Math.max(candle.open, candle.close, candle.low) ||
+        candle.low > Math.min(candle.open, candle.close, candle.high)
     )
   ) {
     return { supports: [], resistances: [] };
