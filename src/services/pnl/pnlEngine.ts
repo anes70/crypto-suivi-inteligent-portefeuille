@@ -33,6 +33,17 @@ export function computeTokenPnl(
   }
 
   const costBasisUsd = entry.avgBuyPriceUsd * holding.balance;
+  if (holding.priceUsd === null || !Number.isFinite(holding.priceUsd) || holding.priceUsd <= 0) {
+    return {
+      avgBuyPriceUsd: entry.avgBuyPriceUsd,
+      costBasisUsd,
+      currentValueUsd: holding.valueUsd,
+      unrealizedPnlUsd: null,
+      roiPercent: null,
+      source: entry.source,
+    };
+  }
+
   const unrealizedPnlUsd = holding.valueUsd - costBasisUsd;
   const roiPercent = costBasisUsd > 0 ? (unrealizedPnlUsd / costBasisUsd) * 100 : null;
 
@@ -112,7 +123,7 @@ export function computePortfolioPnlSummary(
 
   for (const holding of portfolio.holdings) {
     const res = computeTokenPnl(holding, costBasisMap);
-    if (res.costBasisUsd !== null) {
+    if (res.costBasisUsd !== null && res.unrealizedPnlUsd !== null) {
       totalCostBasisUsd += res.costBasisUsd;
       totalTrackedValueUsd += res.currentValueUsd;
       trackedTokenCount += 1;
