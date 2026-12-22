@@ -291,15 +291,22 @@ export default function App() {
   const handleSaveCostBasis = (
     chain: ActiveChainId,
     tokenAddress: string,
+    walletAddress: string,
     avgPriceUsd: number,
     source: 'manual' | 'onchain-import',
     txCount?: number
   ) => {
-    setCostBasisMap(saveCostBasisEntry(chain, tokenAddress, avgPriceUsd, source, txCount));
+    setCostBasisMap(
+      saveCostBasisEntry(chain, tokenAddress, avgPriceUsd, source, txCount, walletAddress)
+    );
   };
 
-  const handleDeleteCostBasis = (chain: ActiveChainId, tokenAddress: string) => {
-    setCostBasisMap(deleteCostBasisEntry(chain, tokenAddress));
+  const handleDeleteCostBasis = (
+    chain: ActiveChainId,
+    tokenAddress: string,
+    walletAddress: string
+  ) => {
+    setCostBasisMap(deleteCostBasisEntry(chain, tokenAddress, walletAddress));
   };
 
   const handleCreateAlert = (input: CreateAlertInput) => {
