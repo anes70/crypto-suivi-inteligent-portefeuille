@@ -40,6 +40,7 @@ import { formatRelativeTime, formatTokenPrice } from '../utils/format';
 import { calculatePortfolioFit } from '../services/portfolio/portfolioFit';
 import { assessAiAnalysisFreshness } from '../services/ai/analysisFreshness';
 import { calculateCompositeScore } from '../services/portfolio/compositeScore';
+import { auditAiDecision } from '../services/portfolio/decisionAudit';
 import { ApiKeyRequiredCard } from './ApiKeyRequiredCard';
 
 interface AiQuantPanelProps {
@@ -366,6 +367,19 @@ export function AiQuantPanel({
     ? assessAiAnalysisFreshness(activeAnalysis, livePriceUsd)
     : null;
 
+  const decisionAudit = activeAnalysis
+    ? auditAiDecision({
+        decision: activeAnalysis.decision,
+        globalScore: compositeScore.globalScore,
+        coveragePct: compositeScore.coveragePct,
+        technicalScore: compositeScore.categories.technical,
+        marketScore: compositeScore.categories.market,
+        riskQualityScore: compositeScore.categories.risk,
+        rsi14: technicalAnalysis?.latestRsi14 ?? null,
+        roiPercent: pnl.roiPercent,
+      })
+    : null;
+
   const portfolioFit = activeAnalysis
     ? calculatePortfolioFit({
         holding,
@@ -549,6 +563,47 @@ export function AiQuantPanel({
             <div className="xl:col-span-7 h-56 rounded-xl bg-slate-100/70 dark:bg-slate-800/40 animate-pulse" />
           </div>
         </div>
+      )}
+
+      {/* Independent consistency audit of the model's label */}
+      {activeAnalysis && decisionAudit && (
+        <section className={`rounded-xl border p-4 space-y-3 ${
+          decisionAudit.status === 'corroborated'
+            ? 'border-emerald-500/30 bg-emerald-500/5'
+            : decisionAudit.status === 'contradicted'
+              ? 'border-rose-500/30 bg-rose-500/5'
+              : 'border-amber-500/30 bg-amber-500/5'
+        }`}>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
+              Vérification indépendante du verdict IA
+            </h3>
+            <span className={`text-[10px] font-semibold uppercase tracking-wide ${
+              decisionAudit.status === 'corroborated'
+                ? 'text-emerald-700 dark:text-emerald-300'
+                : decisionAudit.status === 'contradicted'
+                  ? 'text-rose-700 dark:text-rose-300'
+                  : 'text-amber-700 dark:text-amber-300'
+            }`}>
+              {decisionAudit.title}
+            </span>
+          </div>
+          <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+            {decisionAudit.explanation}
+          </p>
+          {decisionAudit.evidence.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {decisionAudit.evidence.map((item) => (
+                <span key={item} className="rounded-md bg-white/70 dark:bg-slate-950/40 border border-slate-200/70 dark:border-slate-700/70 px-2 py-1 text-[10px] text-slate-600 dark:text-slate-300">
+                  {item}
+                </span>
+              ))}
+            </div>
+          )}
+          <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Ce contrôle compare le verdict du modèle à des métriques calculées séparément. Une concordance n’est pas une preuve de performance prédictive ; un désaccord doit inciter à vérifier les données et le contexte.
+          </p>
+        </section>
       )}
 
       {/* Active Analysis Results */}
