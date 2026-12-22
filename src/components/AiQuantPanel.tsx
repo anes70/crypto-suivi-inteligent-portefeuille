@@ -408,16 +408,21 @@ export function AiQuantPanel({
     }
   };
   const handleExportHistory = () => {
-    const backup = createTokenAiHistoryBackup(holding.chain, holding.address);
-    const blob = new Blob([backup], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `meridian-${holding.chain}-${holding.symbol.toLowerCase()}-ai-history.json`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    try {
+      const backup = createTokenAiHistoryBackup(holding.chain, holding.address);
+      const blob = new Blob([backup], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `meridian-${holding.chain}-${holding.symbol.toLowerCase()}-ai-history.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Impossible d’exporter cet historique.');
+    }
   };
 
   const handleImportHistory = async (event: ChangeEvent<HTMLInputElement>) => {
