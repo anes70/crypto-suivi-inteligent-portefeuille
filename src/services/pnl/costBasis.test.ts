@@ -106,14 +106,14 @@ test('persisted cost-basis data drops malformed and mismatched entries', () => {
 });
 
 test('persisted cost-basis data rejects invalid chains and negative transaction counts', () => {
-  const wallet = '0x0000000000000000000000000000000000000009';
-  const valid = entry(wallet, 1.25);
-  const invalidChain = { ...valid, chain: 'arbitrum' };
-  const invalidTxCount = { ...valid, txCount: -1 };
+  const walletA = '0x0000000000000000000000000000000000000009';
+  const walletB = '0x0000000000000000000000000000000000000010';
+  const invalidChain = { ...entry(walletA, 1.25), chain: 'arbitrum' };
+  const invalidTxCount = { ...entry(walletB, 1.25), txCount: -1 };
 
   const sanitized = sanitizeCostBasisMap({
-    [valid.key]: invalidChain,
-    [valid.key + ':bad']: invalidTxCount,
+    [makeCostBasisKey('base', tokenAddress, walletA)]: invalidChain,
+    [makeCostBasisKey('base', tokenAddress, walletB)]: invalidTxCount,
   });
 
   assert.deepEqual(Object.keys(sanitized), []);
