@@ -37,6 +37,8 @@ export function auditAiDecision(input: DecisionAuditInput): DecisionAuditResult 
   const global = validScore(input.globalScore) ? input.globalScore : null;
   const available = [technical, market, risk].filter((value) => value !== null);
   const weak = available.filter((value) => value <= 35);
+  const hasValidCoverage =
+    Number.isFinite(input.coveragePct) && input.coveragePct >= 0 && input.coveragePct <= 100;
   const evidence: string[] = [];
 
   if (technical !== null) evidence.push(`Technique : ${Math.round(technical)}/100`);
@@ -65,7 +67,7 @@ export function auditAiDecision(input: DecisionAuditInput): DecisionAuditResult 
 
   switch (input.decision) {
     case 'RENFORCER':
-      if (input.coveragePct < 75 || technical === null || market === null || risk === null) {
+      if (!hasValidCoverage || input.coveragePct < 75 || technical === null || market === null || risk === null) {
         return insufficient('Un renforcement exige une couverture d’au moins 75 % et des données techniques, de marché et de qualité du risque.');
       }
       if (technical >= 55 && market >= 55 && risk >= 45 && global !== null && global >= 60) {
@@ -74,7 +76,7 @@ export function auditAiDecision(input: DecisionAuditInput): DecisionAuditResult 
       return contradicted('Le signal de renforcement n’est pas soutenu par les seuils techniques, de marché et de qualité du risque.');
 
     case 'VENDRE':
-      if (input.coveragePct < 50 || available.length === 0) {
+      if (!hasValidCoverage || input.coveragePct < 50 || available.length === 0) {
         return insufficient('Il manque des données indépendantes pour confirmer une dégradation.');
       }
       if (weak.length > 0) {
@@ -95,7 +97,7 @@ export function auditAiDecision(input: DecisionAuditInput): DecisionAuditResult 
     }
 
     case 'ÉVITER':
-      if (input.coveragePct < 50 || available.length === 0) {
+      if (!hasValidCoverage || input.coveragePct < 50 || available.length === 0) {
         return insufficient('Les données indépendantes sont trop limitées pour confirmer un profil à éviter.');
       }
       if ((risk !== null && risk <= 35) || (global !== null && global <= 40)) {
@@ -115,7 +117,7 @@ export function auditAiDecision(input: DecisionAuditInput): DecisionAuditResult 
       };
 
     case 'ATTENDRE':
-      if (global === null || available.length < 2) {
+      if (!hasValidCoverage || input.coveragePct < 50 || global === null || available.length < 2) {
         return insufficient('Il faut au moins deux catégories quantitatives et un score global pour évaluer la cohérence du signal d’attente.');
       }
       if (global >= 40 && global <= 60) {
