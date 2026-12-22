@@ -32,8 +32,10 @@ export function sanitizeChainFetchResult(
     return unavailable(expectedChain, expectedAddress, 'Réponse RPC incomplète ou source inconnue.');
   }
 
-  const tokens: RawChainToken[] = [];
-  const tokenIndexes = new Map<string, number>();
+  // Keep stable keys rather than array indexes: invalidating one token must never
+  // shift the position of another token and corrupt later duplicate handling.
+  const tokenByKey = new Map<string, RawChainToken>();
+  const tokenOrder: string[] = [];
   const invalidTokenKeys = new Set<string>();
   let rejectedCount = 0;
 
@@ -55,7 +57,7 @@ export function sanitizeChainFetchResult(
       (decimals as number) < 0 ||
       (decimals as number) > (isEvmChain(expectedChain) ? 36 : 255) ||
       typeof rawBalance !== 'string' ||
-      !/^\d+$/.test(rawBalance) ||
+      !/^\\d+$/.test(rawBalance) ||
       typeof token.isNative !== 'boolean'
     ) {
       rejectedCount += 1;
@@ -68,16 +70,15 @@ export function sanitizeChainFetchResult(
       continue;
     }
 
-    const existingIndex = tokenIndexes.get(tokenKey);
-    if (existingIndex !== undefined) {
-      const existing = tokens[existingIndex];
+    const existing = tokenByKey.get(tokenKey);
+    if (existing) {
       if (isEvmChain(expectedChain) || existing.decimals !== decimals) {
-        tokens.splice(existingIndex, 1);
-        tokenIndexes.delete(tokenKey);
+        tokenByKey.delete(tokenKey);
         invalidTokenKeys.add(tokenKey);
         rejectedCount += 2;
         continue;
       }
+
       try {
         const combinedRawBalance = (BigInt(existing.rawBalance) + BigInt(rawBalance as string)).toString();
         const combinedBalance = formatUnits(BigInt(combinedRawBalance), existing.decimals);
@@ -85,8 +86,7 @@ export function sanitizeChainFetchResult(
         existing.rawBalance = combinedRawBalance;
         existing.balance = combinedBalance;
       } catch {
-        tokens.splice(existingIndex, 1);
-        tokenIndexes.delete(tokenKey);
+        tokenByKey.delete(tokenKey);
         invalidTokenKeys.add(tokenKey);
         rejectedCount += 2;
       }
@@ -106,8 +106,7 @@ export function sanitizeChainFetchResult(
       continue;
     }
 
-    tokenIndexes.set(tokenKey, tokens.length);
-    tokens.push({
+    tokenByKey.set(tokenKey, {
       address,
       symbol: typeof token.symbol === 'string' && token.symbol.trim() ? token.symbol.slice(0, 40) : 'TOKEN',
       name: typeof token.name === 'string' && token.name.trim() ? token.name.slice(0, 100) : 'Unknown Token',
@@ -117,7 +116,12 @@ export function sanitizeChainFetchResult(
       isNative: token.isNative,
       ...(typeof token.logoUrl === 'string' ? { logoUrl: token.logoUrl } : {}),
     });
+    tokenOrder.push(tokenKey);
   }
+
+  const tokens = tokenOrder
+    .filter((key) => tokenByKey.has(key))
+    .map((key) => tokenByKey.get(key)!);
 
   const existingError = typeof data.error === 'string' && data.error.trim() ? data.error.trim() : '';
   const validationError = rejectedCount > 0
