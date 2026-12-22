@@ -76,7 +76,7 @@ function buildSnapshotPeriodMetric(
   currentTotalUsd: number,
   snapshots: PortfolioSnapshot[],
   windowMs: number,
-  fallbackDaily?: { pnlUsd: number; pnlPct: number }
+  fallbackDaily?: { pnlUsd: number; pnlPct: number; coveragePercent: number }
 ): PeriodPnlMetric {
   const now = Date.now();
   const baseline = findSnapshotBefore(snapshots, now - windowMs);
@@ -99,7 +99,9 @@ function buildSnapshotPeriodMetric(
       pnlUsd: fallbackDaily.pnlUsd,
       pnlPercent: fallbackDaily.pnlPct,
       hasBaseline: true,
-      note: 'Variation marché 24h pondérée',
+      note: fallbackDaily.coveragePercent >= 99.9
+        ? 'Variation 24h des actifs couverts'
+        : 'Variation 24h partielle (données disponibles)',
     };
   }
 
@@ -152,7 +154,13 @@ export function computePortfolioPnlSummary(
       portfolio.totalValueUsd,
       snapshots,
       DAY_MS,
-      { pnlUsd: portfolio.change24hUsd, pnlPct: portfolio.change24hPercent }
+      portfolio.change24hCoveragePercent > 0
+        ? {
+            pnlUsd: portfolio.change24hUsd,
+            pnlPct: portfolio.change24hPercent,
+            coveragePercent: portfolio.change24hCoveragePercent,
+          }
+        : undefined
     ),
     weekly: buildSnapshotPeriodMetric(
       'PnL 7j',
