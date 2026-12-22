@@ -1601,55 +1601,92 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
       return;
     }
 
-    const rawSymbols = req.body?.symbols;
+    const rawSymbols = Array.isArray(req.body?.symbols) ? req.body.symbols : [req.body?.symbol];
+    const rawSymbol = rawSymbols[0];
+    const rawName = req.body?.name;
+    const rawContractAddress = req.body?.contractAddress;
     if (
-      !Array.isArray(rawSymbols) ||
-      rawSymbols.length < 1 ||
-      rawSymbols.length > 20 ||
-      rawSymbols.some((symbol: unknown) =>
-        typeof symbol !== 'string' || !/^[A-Za-z0-9]{2,15}$/.test(symbol.trim())
-      )
+      rawSymbols.length !== 1 ||
+      typeof rawSymbol !== 'string' ||
+      !/^[A-Za-z0-9]{2,15}$/.test(rawSymbol.trim()) ||
+      (rawName !== undefined && (typeof rawName !== 'string' || rawName.trim().length < 1 || rawName.trim().length > 100)) ||
+      (rawContractAddress !== undefined && (typeof rawContractAddress !== 'string' || rawContractAddress.trim().length < 8 || rawContractAddress.trim().length > 128))
     ) {
-      res.status(400).json({ error: 'Fournissez entre 1 et 20 symboles crypto valides.' });
+      res.status(400).json({ error: 'Fournissez un symbole, un nom et éventuellement une adresse de contrat valides.' });
       return;
     }
 
-    const symbols = [...new Set(rawSymbols.map((symbol: string) => symbol.trim().toUpperCase()))];
+    const symbol = rawSymbol.trim().toUpperCase();
+    const name = typeof rawName === 'string' ? rawName.trim().toLowerCase() : null;
+    const contractAddress = typeof rawContractAddress === 'string' ? rawContractAddress.trim().toLowerCase() : null;
     try {
-      const url = new URL('https://pro-api.coinmarketcap.com/v3/cryptocurrency/quotes/latest');
-      url.searchParams.set('symbol', symbols.join(','));
-      url.searchParams.set('convert', 'USD');
-      url.searchParams.set('skip_invalid', 'true');
-      const response = await fetch(url, {
-        headers: {
-          Accept: 'application/json',
-          'X-CMC_PRO_API_KEY': apiKey,
-        },
+      const mapUrl = new URL('https://pro-api.coinmarketcap.com/v1/cryptocurrency/map');
+      mapUrl.searchParams.set('symbol', symbol);
+      mapUrl.searchParams.set('aux', 'platform');
+      const mapResponse = await fetch(mapUrl, {
+        headers: { Accept: 'application/json', 'X-CMC_PRO_API_KEY': apiKey },
         signal: AbortSignal.timeout(10_000),
       });
-
-      if (!response.ok) {
-        const status = response.status === 429 ? 429 : 502;
-        res.status(status).json({
-          error: response.status === 429
+      if (!mapResponse.ok) {
+        res.status(mapResponse.status === 429 ? 429 : 502).json({
+          error: mapResponse.status === 429
             ? 'Limite de requêtes CoinMarketCap atteinte. Réessayez plus tard.'
-            : response.status === 401 || response.status === 403
+            : mapResponse.status === 401 || mapResponse.status === 403
               ? 'CoinMarketCap a refusé la clé API. Vérifiez-la dans Meridian.'
-              : `CoinMarketCap est indisponible (HTTP ${response.status}).`,
+              : `CoinMarketCap est indisponible (HTTP ${mapResponse.status}).`,
         });
         return;
       }
 
-      const payload = await response.json() as { data?: unknown };
+      const mapPayload = await mapResponse.json() as { data?: unknown };
+      const candidates = (Array.isArray(mapPayload?.data) ? mapPayload.data : []).filter((asset: any) =>
+        asset && typeof asset.id === 'number' && asset.symbol === symbol
+      ) as Array<{ id: number; name?: string; symbol: string; platform?: { token_address?: string | null } | null }>;
+      let matches = candidates;
+      if (contractAddress) {
+        matches = candidates.filter((asset) =>
+          typeof asset.platform?.token_address === 'string' &&
+          asset.platform.token_address.toLowerCase() === contractAddress
+        );
+      } else if (name) {
+        matches = candidates.filter((asset) => asset.name?.trim().toLowerCase() === name);
+      }
+      if (matches.length === 0) {
+        res.status(404).json({ error: contractAddress
+          ? 'CoinMarketCap ne connaît aucun actif correspondant à cette adresse de contrat et à ce symbole.'
+          : 'Aucun actif CoinMarketCap ne correspond exactement à ce symbole et à ce nom.' });
+        return;
+      }
+      if (matches.length > 1) {
+        res.status(409).json({ error: 'Plusieurs actifs CoinMarketCap correspondent. Impossible de choisir un cours fiable avec ces informations.' });
+        return;
+      }
+
+      const quoteUrl = new URL('https://pro-api.coinmarketcap.com/v3/cryptocurrency/quotes/latest');
+      quoteUrl.searchParams.set('id', String(matches[0].id));
+      quoteUrl.searchParams.set('convert', 'USD');
+      const quoteResponse = await fetch(quoteUrl, {
+        headers: { Accept: 'application/json', 'X-CMC_PRO_API_KEY': apiKey },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!quoteResponse.ok) {
+        res.status(quoteResponse.status === 429 ? 429 : 502).json({
+          error: quoteResponse.status === 429
+            ? 'Limite de requêtes CoinMarketCap atteinte. Réessayez plus tard.'
+            : quoteResponse.status === 401 || quoteResponse.status === 403
+              ? 'CoinMarketCap a refusé la clé API. Vérifiez-la dans Meridian.'
+              : `CoinMarketCap est indisponible (HTTP ${quoteResponse.status}).`,
+        });
+        return;
+      }
+
+      const payload = await quoteResponse.json() as { data?: unknown };
       const records = Array.isArray(payload?.data) ? payload.data : [];
       const quotes = records.flatMap((asset: any) => {
-        const usd = asset?.quote?.USD;
-        if (
-          !asset ||
-          typeof asset.symbol !== 'string' ||
-          typeof usd?.price !== 'number' ||
-          !Number.isFinite(usd.price)
-        ) return [];
+        if (!asset || asset.id !== matches[0].id || asset.symbol !== symbol) return [];
+        const quoteList = Array.isArray(asset.quote) ? asset.quote : [];
+        const usd = quoteList.find((quote: any) => quote?.symbol === 'USD') ?? asset.quote?.USD;
+        if (typeof usd?.price !== 'number' || !Number.isFinite(usd.price)) return [];
         const numberOrNull = (value: unknown) =>
           typeof value === 'number' && Number.isFinite(value) ? value : null;
         return [{
@@ -1665,7 +1702,10 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
           lastUpdated: typeof usd.last_updated === 'string' ? usd.last_updated : null,
         }];
       });
-
+      if (quotes.length === 0) {
+        res.status(502).json({ error: 'CoinMarketCap n’a pas retourné de cours USD valide pour cet actif.' });
+        return;
+      }
       res.json({ source: 'coinmarketcap', currency: 'USD', quotes, fetchedAt: Date.now() });
     } catch (error: any) {
       res.status(502).json({
