@@ -80,7 +80,10 @@ function isAiTokenAnalysis(value: any): value is AiTokenAnalysis {
               isFiniteNumber(item.observation.observedAt) &&
               item.observation.observedAt >= value.generatedAt &&
               isFiniteNumber(item.observation.priceUsd) &&
-              item.observation.priceUsd > 0))
+              item.observation.priceUsd > 0 &&
+              (item.observation.source === undefined ||
+                item.observation.source === 'manual' ||
+                item.observation.source === 'ohlcv')))
         ))) &&
     (value.outcomeObservations === undefined ||
       (Array.isArray(value.outcomeObservations) &&
@@ -91,7 +94,8 @@ function isAiTokenAnalysis(value: any): value is AiTokenAnalysis {
           isFiniteNumber(item.observedAt) &&
           item.observedAt >= value.generatedAt &&
           isFiniteNumber(item.priceUsd) &&
-          item.priceUsd > 0
+          item.priceUsd > 0 &&
+          (item.source === undefined || item.source === 'manual' || item.source === 'ohlcv')
         ))) &&
     (value.decisionAudit === undefined ||
       (value.decisionAudit !== null &&
