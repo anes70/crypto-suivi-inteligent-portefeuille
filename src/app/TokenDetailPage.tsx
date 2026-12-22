@@ -28,6 +28,7 @@ import {
 import { makeCostBasisKey } from '../services/pnl/costBasisStorage';
 import { fetchCoinMarketCapQuote, type CoinMarketCapQuote } from '../services/market/coinmarketcap';
 import { fetchCoinStatsQuotes, type CoinStatsQuote } from '../services/market/coinstats';
+import { calculateProviderPriceDifferencePercent, resolveComparableCoinStatsQuote } from '../services/market/quoteComparison';
 import {
   computePortfolioPnlSummary,
   computeTokenPnl,
@@ -338,32 +339,16 @@ export function TokenDetailPage({
     }
   };
 
-  const normalizedAssetName = (value: string | null | undefined) =>
-    value?.trim().toLowerCase().replace(/\s+/g, ' ') ?? '';
-  const comparableCoinStatsCandidates = cmcQuote
-    ? coinStatsQuotes.filter((quote) => {
-        if (quote.symbol.trim().toUpperCase() !== cmcQuote.symbol.trim().toUpperCase()) return false;
-        if (!normalizedAssetName(quote.name) || normalizedAssetName(quote.name) !== normalizedAssetName(cmcQuote.name)) return false;
-        if (!holding.isNative) {
-          const expectedAddress = holding.address.trim().toLowerCase();
-          return quote.contractAddresses.some((address) => address.trim().toLowerCase() === expectedAddress);
-        }
-        return true;
-      })
-    : [];
-  // Never infer identity from a single result: only compare one exact, unambiguous match.
-  const comparableCoinStatsQuote = comparableCoinStatsCandidates.length === 1
-    ? comparableCoinStatsCandidates[0]
-    : null;
-  const providerPriceDifferencePercent =
-    cmcQuote &&
-    comparableCoinStatsQuote &&
-    Number.isFinite(cmcQuote.priceUsd) &&
-    cmcQuote.priceUsd > 0 &&
-    Number.isFinite(comparableCoinStatsQuote.priceUsd) &&
-    comparableCoinStatsQuote.priceUsd > 0
-      ? ((cmcQuote.priceUsd - comparableCoinStatsQuote.priceUsd) / comparableCoinStatsQuote.priceUsd) * 100
-      : null;
+  const comparableCoinStatsQuote = resolveComparableCoinStatsQuote(cmcQuote, coinStatsQuotes, {
+    symbol: holding.symbol,
+    name: holding.name,
+    address: holding.address,
+    isNative: holding.isNative,
+  });
+  const providerPriceDifferencePercent = calculateProviderPriceDifferencePercent(
+    cmcQuote?.priceUsd,
+    comparableCoinStatsQuote?.priceUsd,
+  );
 
   return (
     <div className="space-y-6">
