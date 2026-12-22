@@ -88,6 +88,18 @@ export function deduplicateActiveWallets(wallets: TrackedWallet[]): TrackedWalle
   return unique;
 }
 
+export function buildHoldingId(
+  chain: ActiveChainId,
+  tokenAddress: string,
+  walletAddress: string,
+  isNative: boolean
+): string {
+  const tokenKey = isEvmChain(chain) ? tokenAddress.toLowerCase() : tokenAddress;
+  const walletKey = chain === 'solana' ? walletAddress : walletAddress.toLowerCase();
+  // Native SOL and wrapped SOL can share a mint-like address but are distinct holdings.
+  return `${chain}:${tokenKey}:${walletKey}:${isNative ? 'native' : 'token'}`;
+}
+
 export function buildWalletSignature(wallets: TrackedWallet[]): string {
   return deduplicateActiveWallets(wallets)
     .map(walletIdentity)
@@ -234,7 +246,7 @@ export async function aggregatePortfolio(
           : token.name;
 
       rawHoldings.push({
-        id: `${chain}:${lookupKey}:${chain === 'solana' ? wallet.address : wallet.address.toLowerCase()}:${token.isNative ? 'native' : 'token'}`,
+        id: buildHoldingId(chain, token.address, wallet.address, token.isNative),
         chain,
         address: token.address,
         symbol: resolvedSymbol,
