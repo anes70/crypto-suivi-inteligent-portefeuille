@@ -644,7 +644,8 @@ async function fetchDexScreenerPrices(
   return { prices: results, fetchedAt, cacheHit: false };
 }
 
-async function startServer() {
+export async function createServerApp(options: { listen?: boolean } = {}) {
+  const shouldListen = options.listen === true;
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
@@ -2501,13 +2502,13 @@ async function startServer() {
     }
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (shouldListen && process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else {
+  } else if (shouldListen) {
     const distPath = path.join(__dirname, 'dist');
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
@@ -2515,9 +2516,17 @@ async function startServer() {
     });
   }
 
+  return app;
+}
+
+async function startServer() {
+  const app = await createServerApp({ listen: true });
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Meridian server running on http://0.0.0.0:${PORT}`);
   });
 }
 
-startServer();
+// Vercel imports this module to handle API requests; only start a listener locally.
+if (!process.env.VERCEL) {
+  void startServer();
+}
