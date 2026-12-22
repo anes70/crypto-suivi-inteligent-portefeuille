@@ -1316,6 +1316,7 @@ async function startServer() {
           let page = 1;
           let nativeBalanceLamports = 0n;
           let paginationWarning: string | null = null;
+          let invalidTokenMetadataCount = 0;
 
           while (true) {
             const dasRes = await rpcFetch(rpcUrl, {
@@ -1377,9 +1378,24 @@ async function startServer() {
           for (const item of items) {
             if (item.interface !== 'FungibleToken' && item.interface !== 'FungibleAsset') continue;
             const tokenInfo = item.token_info;
-            if (!tokenInfo || !tokenInfo.balance) continue;
-            const decimals = typeof tokenInfo.decimals === 'number' ? tokenInfo.decimals : 0;
-            const raw = BigInt(tokenInfo.balance);
+            if (!tokenInfo || tokenInfo.balance === null || tokenInfo.balance === undefined) continue;
+            const decimals = tokenInfo.decimals;
+            const rawBalanceText =
+              typeof tokenInfo.balance === 'string'
+                ? tokenInfo.balance
+                : Number.isSafeInteger(tokenInfo.balance)
+                  ? String(tokenInfo.balance)
+                  : '';
+            if (
+              !Number.isInteger(decimals) ||
+              decimals < 0 ||
+              decimals > 255 ||
+              !/^\\d+$/.test(rawBalanceText)
+            ) {
+              invalidTokenMetadataCount += 1;
+              continue;
+            }
+            const raw = BigInt(rawBalanceText);
             const balance = formatUnits(raw, decimals);
             if (balance <= 0) continue;
 
@@ -1401,7 +1417,13 @@ async function startServer() {
             source: 'helius',
             apiKeyMissing: false,
             apiKeyName: null,
-            ...(paginationWarning ? { error: paginationWarning } : {}),
+            ...([paginationWarning, invalidTokenMetadataCount > 0
+              ? `${invalidTokenMetadataCount} actif(s) ignoré(s) : solde brut ou décimales Helius invalides.`
+              : null].filter(Boolean).length > 0
+              ? { error: [paginationWarning, invalidTokenMetadataCount > 0
+                  ? `${invalidTokenMetadataCount} actif(s) ignoré(s) : solde brut ou décimales Helius invalides.`
+                  : null].filter(Boolean).join(' ') }
+              : {}),
             tokens,
           });
           return;
@@ -1477,19 +1499,37 @@ async function startServer() {
 
       // Aggregate by mint in case multiple token accounts exist for the same mint
       const mintAgg = new Map<string, { raw: bigint; decimals: number }>();
+      const invalidMints = new Set<string>();
       for (const acc of allAccounts) {
         const parsed = acc?.account?.data?.parsed?.info;
         const mint = parsed?.mint;
         const tokenAmount = parsed?.tokenAmount;
         if (!mint || !tokenAmount) continue;
-        const raw = BigInt(tokenAmount.amount || '0');
-        const decimals = Number(tokenAmount.decimals ?? 0);
+        const rawAmount = tokenAmount.amount;
+        const decimals = Number(tokenAmount.decimals);
+        if (
+          typeof rawAmount !== 'string' ||
+          !/^\\d+$/.test(rawAmount) ||
+          !Number.isInteger(decimals) ||
+          decimals < 0 ||
+          decimals > 255
+        ) {
+          tokenReadWarnings.push(`Métadonnées de solde invalides pour le mint ${mint}.`);
+          continue;
+        }
+        const raw = BigInt(rawAmount);
         if (raw <= 0n) continue;
 
         const existing = mintAgg.get(mint);
         if (existing) {
+          if (existing.decimals !== decimals) {
+            mintAgg.delete(mint);
+            invalidMints.add(mint);
+            tokenReadWarnings.push(`Décimales incohérentes pour le mint ${mint}.`);
+            continue;
+          }
           existing.raw += raw;
-        } else {
+        } else if (!invalidMints.has(mint)) {
           mintAgg.set(mint, { raw, decimals });
         }
       }
