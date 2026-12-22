@@ -513,7 +513,7 @@ export function AiQuantPanel({
           </ul>
         )}
         <p className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
-          Les catégories disponibles ont le même poids ; les catégories absentes sont exclues, jamais remplacées par zéro. Le score reste heuristique et n’évalue pas la sécurité du contrat faute de données dédiées. Pour proposer un renforcement, Meridian exige au moins 3 catégories sur 4 et un score d’au moins 60/100 ; entre 60 et 69, le montant indicatif est réduit de moitié. Ces seuils sont provisoires et non validés par backtest.
+          Les catégories disponibles ont le même poids ; les catégories absentes sont exclues, jamais remplacées par zéro. Le score reste heuristique et n’évalue pas la sécurité du contrat faute de données dédiées. Pour proposer un renforcement, Meridian exige au moins 3 catégories sur 4 et un score d’au moins 60/100 ; entre 60 et 69, le montant indicatif est réduit de moitié. Ces seuils sont provisoires et non validés par backtest. Pour proposer un renforcement, Meridian exige au moins 3 catégories sur 4 et un score d’au moins 60/100 ; entre 60 et 69, le montant indicatif est réduit de moitié. Ces seuils sont provisoires et non validés par backtest.
         </p>
       </section>
 
