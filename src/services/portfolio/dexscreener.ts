@@ -9,16 +9,19 @@ export async function fetchDexScreenerPrices(
   const unique = Array.from(new Set(addresses.filter(Boolean)));
   if (unique.length === 0) return {};
 
-  const res = await fetch('/api/prices/dexscreener', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chain, addresses: unique, force }),
-  });
+  try {
+    const res = await fetch('/api/prices/dexscreener', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chain, addresses: unique, force }),
+    });
 
-  if (!res.ok) {
+    if (!res.ok) return {};
+
+    const data = await res.json();
+    return (data?.prices || {}) as Record<string, DexPriceData>;
+  } catch {
+    // Pricing is best-effort: a pricing outage should not crash wallet aggregation.
     return {};
   }
-
-  const data = await res.json();
-  return (data?.prices || {}) as Record<string, DexPriceData>;
 }
