@@ -71,7 +71,7 @@ La PR est encore en brouillon. Les commandes complètes `npm install`, `npm run 
 
 ## Prochain axe d'audit envisagé
 
-Le prochain audit doit examiner le moteur de risque et de recommandations :
+L'audit est en cours avec l'autorisation de l'utilisateur. Prochain axe : examiner le moteur de risque et de recommandations :
 - Comportement avec données manquantes, périmées ou contradictoires.
 - Calcul des scores de risque et de confiance.
 - Cohérence des signaux BUY / SELL / HOLD / AVOID.
