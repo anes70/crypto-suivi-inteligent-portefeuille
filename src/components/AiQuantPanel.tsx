@@ -362,15 +362,14 @@ export function AiQuantPanel({
 
   // Recover completed candle closes and fixed-horizon checkpoints without interpolation.
   useEffect(() => {
-    if (!activeAnalysis || ohlcvCandles.length === 0) return;
+    if (!activeAnalysis) return;
     const supportedTimeframes = ['15m', '1H', '4H', '1D'] as const;
-    if (!supportedTimeframes.includes(timeframe as (typeof supportedTimeframes)[number])) return;
+    const supportedTimeframe = supportedTimeframes.find((item) => item === timeframe);
 
-    const recovered = collectCompletedCandleObservations(
-      activeAnalysis,
-      ohlcvCandles,
-      timeframe as (typeof supportedTimeframes)[number]
-    );
+    // Manual observations can fill a checkpoint even when no chart candles are loaded.
+    const recovered = supportedTimeframe
+      ? collectCompletedCandleObservations(activeAnalysis, ohlcvCandles, supportedTimeframe)
+      : [];
     const knownTimes = new Set((activeAnalysis.outcomeObservations ?? []).map((item) => item.observedAt));
     const missing = recovered.filter((item) => !knownTimes.has(item.observedAt));
     let updated = activeAnalysis;
