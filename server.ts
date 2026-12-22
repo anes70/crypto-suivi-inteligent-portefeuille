@@ -12,6 +12,8 @@ import { calculateInboundCostBasisEstimate } from './src/services/pnl/inboundCos
 import { isExternalInboundTransfer } from './src/services/pnl/transferClassification';
 import { getUsableDexPairPrice, selectBestDexPairs } from './src/services/portfolio/dexscreenerPairSelection';
 import { getDecryptedProviderKey } from './api/keys';
+import authHandler from './api/auth';
+import keysHandler from './api/keys';
 import {
   getGeminiApiKey,
   getGroqApiKey,
@@ -657,6 +659,10 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
   const shouldListen = options.listen === true;
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+
+  // Keep the standalone Vercel auth/key functions available in local Express development too.
+  app.all('/api/auth', (req, res) => authHandler(req as never, res as never));
+  app.all('/api/keys', (req, res) => keysHandler(req as never, res as never));
 
   app.get('/api/config/status', (req, res) => {
     const alchemyKey = getAlchemyKey(req);
