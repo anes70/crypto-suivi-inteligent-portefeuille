@@ -1,4 +1,5 @@
 import type { AiDecision, AiTokenAnalysis } from '../../types/ai';
+import type { OhlcvCandle } from '../../types/onchain';
 
 export interface AiDecisionPriceObservation {
   observedAt: number;
@@ -125,4 +126,49 @@ export function evaluateDecisionOutcome(
       ? 'Le mouvement observé va dans le sens directionnel de la décision.'
       : 'Le mouvement observé va à l’encontre du sens directionnel de la décision.',
   };
+}
+
+
+/**
+ * Reconstructs only completed OHLCV candle closes strictly after an AI decision.
+ * GeckoTerminal candle timestamps are Unix seconds marking candle open; the
+ * close is considered observable only at open + timeframe duration.
+ */
+export function collectCompletedCandleObservations(
+  analysis: AiTokenAnalysis,
+  candles: OhlcvCandle[],
+  timeframe: '15m' | '1H' | '4H' | '1D',
+  now = Date.now()
+): AiDecisionPriceObservation[] {
+  const durationMs = {
+    '15m': 15 * 60_000,
+    '1H': 60 * 60_000,
+    '4H': 4 * 60 * 60_000,
+    '1D': 24 * 60 * 60_000,
+  }[timeframe];
+
+  if (!Number.isFinite(analysis.generatedAt) || !Number.isFinite(now)) return [];
+
+  const observations = new Map<number, AiDecisionPriceObservation>();
+  for (const candle of candles) {
+    if (
+      !Number.isFinite(candle.time) ||
+      !Number.isFinite(candle.close) ||
+      candle.close <= 0
+    ) continue;
+
+    const candleCloseAt = candle.time * 1000 + durationMs;
+    if (
+      !Number.isFinite(candleCloseAt) ||
+      candleCloseAt <= analysis.generatedAt ||
+      candleCloseAt > now
+    ) continue;
+
+    observations.set(candleCloseAt, {
+      observedAt: candleCloseAt,
+      priceUsd: candle.close,
+    });
+  }
+
+  return Array.from(observations.values()).sort((a, b) => a.observedAt - b.observedAt);
 }
