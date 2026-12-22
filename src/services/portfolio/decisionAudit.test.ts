@@ -110,3 +110,11 @@ test('does not corroborate coverage-dependent decisions with invalid coverage va
     );
   }
 });
+
+
+test('does not corroborate profit-taking from an out-of-range RSI', () => {
+  assert.equal(
+    auditAiDecision({ ...complete, decision: 'PRENDRE PROFITS', roiPercent: 10, rsi14: 150 }).status,
+    'contradicted'
+  );
+});
