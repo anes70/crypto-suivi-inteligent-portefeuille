@@ -527,9 +527,14 @@ export function AiQuantPanel({
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                   Niveaux de prix stratégiques
                 </h3>
-                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                  Actuel : {formatTokenPrice(livePriceUsd)}
-                </span>
+                <div className="text-right">
+                  <span className="block font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    Actuel : {formatTokenPrice(livePriceUsd)}
+                  </span>
+                  <span className="block text-[10px] text-slate-400 dark:text-slate-500">
+                    Variations calculées depuis le prix de référence de l’analyse
+                  </span>
+                </div>
               </div>
 
               <div className="space-y-2.5">
