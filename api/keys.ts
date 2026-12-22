@@ -70,7 +70,7 @@ function setCookie(res: ApiResponse, name: string, value: string) {
   res.setHeader('Set-Cookie', name + '=' + encodeURIComponent(value) + '; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=' + MAX_AGE);
 }
 function clearCookie(res: ApiResponse, name: string) {
-  res.setHeader('Set-Cookie', name + '=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0');
+  res.setHeader('Set-Cookie', name + '=; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=0');
 }
 export default function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader('Cache-Control', 'no-store, private');
