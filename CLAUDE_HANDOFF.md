@@ -73,7 +73,7 @@ Sur `audit/fixes-runtime-and-indicators`, les modifications suivantes ont été 
 - Tests Node natifs ajoutés pour SMA, EMA, RSI, ATR, les périodes invalides et la classification de liquidité, les faux positifs du moteur de sentiment et l'isolation du PMA entre wallets ; commande `npm test` / `bun run test`.
 - Workflow GitHub Actions `.github/workflows/ci.yml` ajouté pour installer avec Bun, exécuter le type-check, les tests et le build sur les PR et les pushes concernés.
 
-La PR est encore en brouillon. Les commandes complètes `npm install`, `bun install`, `npm run lint`, `npm run test` et `npm run build` n'ont pas été exécutées dans l'environnement de travail de ChatGPT. Ces changements doivent donc être considérés comme **préparés mais pas encore validés par une exécution complète**.
+La PR est encore en brouillon. Une exécution GitHub Actions sur le commit `8bc2c2b` a réussi : installation Bun, type-check, 18 tests et build Vite. Les changements ajoutés ensuite (notamment validation des chaînes et nettoyage de config Vite) attendent une nouvelle exécution CI avant d'être considérés comme entièrement validés.
 
 ## Prochain axe d'audit envisagé
 
