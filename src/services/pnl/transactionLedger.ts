@@ -283,7 +283,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
     if (event.type === 'transfer_out') {
       const matchKey =
         event.transferId?.trim() && event.counterpartyWalletAddress?.trim()
-          ? transferKey(event.chain, event.tokenAddress, event.walletAddress, event.counterpartyWalletAddress, event.transferId)
+          ? transferKey(event.chain, event.tokenAddress, event.walletAddress, event.counterpartyWalletAddress!, event.transferId!)
           : null;
       if (
         !matchKey ||
