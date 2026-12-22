@@ -157,6 +157,31 @@ export function assessAnalysisDataQuality(payload: AnalyzeTokenPayload): Analysi
   };
 }
 
+export interface SpotPriceLevels {
+  targetPriceUsd: number;
+  takeProfitUsd: number;
+  stopLossUsd: number;
+}
+
+/** Validate that suggested levels make sense for a spot position (no short selling). */
+export function validateSpotPriceLevels(
+  currentPriceUsd: number,
+  levels: SpotPriceLevels
+): void {
+  if (!Number.isFinite(currentPriceUsd) || currentPriceUsd <= 0) {
+    throw new Error('Prix de référence invalide : impossible de valider les niveaux stratégiques.');
+  }
+  if (levels.targetPriceUsd <= currentPriceUsd) {
+    throw new Error('Niveau stratégique incohérent : la cible doit être supérieure au prix de référence pour une position spot.');
+  }
+  if (levels.takeProfitUsd <= currentPriceUsd) {
+    throw new Error('Niveau stratégique incohérent : le take-profit doit être supérieur au prix de référence pour une position spot.');
+  }
+  if (levels.stopLossUsd >= currentPriceUsd) {
+    throw new Error('Niveau stratégique incohérent : le stop-loss doit être inférieur au prix de référence pour une position spot.');
+  }
+}
+
 function normalizeAiOutput(
   parsed: any,
   currentPriceUsd: number,
@@ -171,6 +196,7 @@ function normalizeAiOutput(
   const targetPriceUsd = requirePositivePrice(parsed?.priceLevels?.targetPriceUsd, 'cible');
   const takeProfitUsd = requirePositivePrice(parsed?.priceLevels?.takeProfitUsd, 'take-profit');
   const stopLossUsd = requirePositivePrice(parsed?.priceLevels?.stopLossUsd, 'stop-loss');
+  validateSpotPriceLevels(currentPriceUsd, { targetPriceUsd, takeProfitUsd, stopLossUsd });
   const rawBuyMin = requirePositivePrice(parsed?.priceLevels?.idealBuyZone?.minUsd, 'zone d’achat minimale');
   const rawBuyMax = requirePositivePrice(parsed?.priceLevels?.idealBuyZone?.maxUsd, 'zone d’achat maximale');
   const rawDangerMin = requirePositivePrice(parsed?.priceLevels?.dangerZone?.minUsd, 'zone de danger minimale');
@@ -242,7 +268,7 @@ function buildSystemInstruction(): string {
     '- VENDRE : dégradation technique nette + pression vendeuse + perte de support clé.',
     '- ATTENDRE : signaux mixtes ou manque de catalyseur avant d’engager davantage de capital.',
     '- ÉVITER : liquidité critique, déséquilibre vendeur sévère ou profil de risque extrême.',
-    'Règles pour les niveaux de prix : tous les prix doivent être des nombres positifs réalistes exprimés en USD et cohérents avec currentPriceUsd, les supports/résistances, les bandes de Bollinger et l’ATR fournis.',
+    'Règles pour les niveaux de prix : tous les prix doivent être des nombres positifs réalistes exprimés en USD et cohérents avec currentPriceUsd, les supports/résistances, les bandes de Bollinger et l’ATR fournis. Pour une position spot sans vente à découvert, la cible et le take-profit doivent être strictement au-dessus du prix actuel, et le stop-loss strictement en dessous.',
     'Règles pour le raisonnement : fournis entre 3 et 5 points factuels précis citant explicitement les chiffres réels reçus (ex: liquidité en $, RSI(14), volume 24h, pression acheteuse %, ROI %, score de sentiment ou buzz).',
   ].join('\n');
 }
