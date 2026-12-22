@@ -56,6 +56,26 @@ test('internal wallet transfer carries the original cost basis without realizing
   assert.equal(result.positions.find((p) => p.walletAddress === walletB)?.costBasisUsd, 20);
 });
 
+test('proportional cost basis remains correct when average cost division would overflow', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 'huge-cost-buy', type: 'buy', amount: 1e-200, valueUsd: 1e200 }),
+    event({ id: 'huge-cost-out', type: 'transfer_out', timestamp: 2, amount: 5e-201, transferId: 'huge-move' }),
+    event({
+      id: 'huge-cost-in',
+      type: 'transfer_in',
+      timestamp: 3,
+      walletAddress: walletB,
+      amount: 5e-201,
+      transferId: 'huge-move',
+    }),
+  ]);
+
+  assert.equal(result.complete, true);
+  assert.equal(result.totalCostBasisUsd, 1e200);
+  assert.equal(result.positions.find((position) => position.walletAddress === walletA)?.costBasisUsd, 5e199);
+  assert.equal(result.positions.find((position) => position.walletAddress === walletB)?.costBasisUsd, 5e199);
+});
+
 test('airdrop increases units without being misclassified as a purchase', () => {
   const result = calculateTransactionLedger([
     event({ id: 'buy', type: 'buy', amount: 2, valueUsd: 20 }),
