@@ -10,16 +10,21 @@ export interface DexPairCandidate {
   dexId?: unknown;
 }
 
-function parseLiquidity(value: unknown): number | null {
-  if (value === null || value === undefined || value === '') return null;
+function parseProviderNumber(value: unknown): number | null {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  if (typeof value === 'string' && value.trim() === '') return null;
   const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parseLiquidity(value: unknown): number | null {
+  const parsed = parseProviderNumber(value);
+  return parsed !== null && parsed >= 0 ? parsed : null;
 }
 
 function parsePositivePrice(value: unknown): number | null {
-  if (value === null || value === undefined || value === '') return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  const parsed = parseProviderNumber(value);
+  return parsed !== null && parsed > 0 ? parsed : null;
 }
 
 /**
