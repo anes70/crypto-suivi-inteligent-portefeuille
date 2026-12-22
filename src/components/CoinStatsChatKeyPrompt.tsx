@@ -272,6 +272,9 @@ export function CoinStatsChatKeyPrompt() {
           <LogOut className="w-3 h-3" /> Se déconnecter
         </button>
       </div>
+      <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+        La déconnexion ferme la session, mais ne supprime pas les clés chiffrées enregistrées dans ce navigateur. Pour effacer une clé, utilise « Supprimer » sur le fournisseur concerné.
+      </p>
       <ApiKeyManager />
     </div>
   );
