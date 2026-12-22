@@ -33,7 +33,8 @@ export function sanitizeChainFetchResult(
   }
 
   const tokens: RawChainToken[] = [];
-  const seenTokenKeys = new Set<string>();
+  const tokenIndexes = new Map<string, number>();
+  const invalidTokenKeys = new Set<string>();
   let rejectedCount = 0;
 
   for (const candidate of data.tokens) {
@@ -62,8 +63,33 @@ export function sanitizeChainFetchResult(
     }
 
     const tokenKey = `${normalizeAddress(address)}:${token.isNative ? 'native' : 'token'}`;
-    if (seenTokenKeys.has(tokenKey)) {
+    if (invalidTokenKeys.has(tokenKey)) {
       rejectedCount += 1;
+      continue;
+    }
+
+    const existingIndex = tokenIndexes.get(tokenKey);
+    if (existingIndex !== undefined) {
+      const existing = tokens[existingIndex];
+      if (isEvmChain(expectedChain) || existing.decimals !== decimals) {
+        tokens.splice(existingIndex, 1);
+        tokenIndexes.delete(tokenKey);
+        invalidTokenKeys.add(tokenKey);
+        rejectedCount += 2;
+        continue;
+      }
+      try {
+        const combinedRawBalance = (BigInt(existing.rawBalance) + BigInt(rawBalance as string)).toString();
+        const combinedBalance = formatUnits(BigInt(combinedRawBalance), existing.decimals);
+        if (!Number.isFinite(combinedBalance)) throw new RangeError('Solde agrégé invalide.');
+        existing.rawBalance = combinedRawBalance;
+        existing.balance = combinedBalance;
+      } catch {
+        tokens.splice(existingIndex, 1);
+        tokenIndexes.delete(tokenKey);
+        invalidTokenKeys.add(tokenKey);
+        rejectedCount += 2;
+      }
       continue;
     }
 
@@ -80,7 +106,7 @@ export function sanitizeChainFetchResult(
       continue;
     }
 
-    seenTokenKeys.add(tokenKey);
+    tokenIndexes.set(tokenKey, tokens.length);
     tokens.push({
       address,
       symbol: typeof token.symbol === 'string' && token.symbol.trim() ? token.symbol.slice(0, 40) : 'TOKEN',
@@ -95,7 +121,7 @@ export function sanitizeChainFetchResult(
 
   const existingError = typeof data.error === 'string' && data.error.trim() ? data.error.trim() : '';
   const validationError = rejectedCount > 0
-    ? `${rejectedCount} actif(s) ignoré(s) : solde brut, métadonnées invalides ou doublons.`
+    ? `${rejectedCount} actif(s) ignoré(s) : solde brut ou métadonnées invalides ; doublons EVM ou soldes SPL agrégés.`
     : '';
   const combinedError = [existingError, validationError].filter(Boolean).join(' ');
 
