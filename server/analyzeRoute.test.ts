@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import type { AnalyzeTokenPayload } from '../src/types/ai';
-import { assessAnalysisDataQuality, validateSpotPriceLevels } from './analyzeRoute';
+import { assessAnalysisDataQuality, assessAnalysisSourceFreshness, validateSpotPriceLevels } from './analyzeRoute';
 
 function payload(): AnalyzeTokenPayload {
   return {
@@ -199,4 +199,51 @@ test('rejects non-finite or non-positive strategic price levels', () => {
     takeProfitUsd: 120,
     stopLossUsd: 0,
   }), /doit être un nombre positif et fini/);
+});
+
+test('classifies on-chain, technical candle and social timestamps independently', () => {
+  const input = payload();
+  const now = 1_800_000_000_000;
+  input.dataFreshness = {
+    onchainFetchedAt: now - 60_000,
+    technicalLastCandleAt: (now - 3_600_000) / 1000,
+    socialFetchedAt: now - 2 * 60 * 60_000,
+  };
+  const freshness = assessAnalysisSourceFreshness(input, now);
+  assert.deepEqual(freshness.map((item) => item.status), ['fresh', 'fresh', 'fresh']);
+});
+
+test('excludes stale source sections and lowers the confidence ceiling', () => {
+  const input = payload();
+  const now = 1_800_000_000_000;
+  input.onchain.liquidityUsd = 125000;
+  input.onchain.volume24hUsd = 25000;
+  input.technical.candleCount = 50;
+  input.technical.rsi14 = 55;
+  input.technical.macdHistogram = 0.02;
+  input.technical.ema20 = 1.02;
+  input.social.sentimentLabel = 'Neutre';
+  input.dataFreshness = {
+    onchainFetchedAt: now - 20 * 60_000,
+    technicalLastCandleAt: (now - 60_000) / 1000,
+    socialFetchedAt: now - 60_000,
+  };
+  const quality = assessAnalysisDataQuality(input, now);
+  assert.equal(quality.availableSections, 2);
+  assert.equal(quality.confidenceCeiling, 45);
+  assert.ok(quality.warnings.some((warning) => warning.includes('Source trop ancienne')));
+});
+
+test('caps confidence when source timestamps are missing or invalid', () => {
+  const input = payload();
+  const now = 1_800_000_000_000;
+  input.dataFreshness = {
+    onchainFetchedAt: null,
+    technicalLastCandleAt: now + 5 * 60_000,
+    socialFetchedAt: null,
+  };
+  const quality = assessAnalysisDataQuality(input, now);
+  assert.equal(quality.confidenceCeiling, 25);
+  assert.ok(quality.warnings.some((warning) => warning.includes('Fraîcheur inconnue')));
+  assert.ok(quality.warnings.some((warning) => warning.includes('Horodatage invalide')));
 });
