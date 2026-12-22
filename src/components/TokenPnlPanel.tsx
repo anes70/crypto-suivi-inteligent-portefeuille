@@ -88,7 +88,7 @@ export function TokenPnlPanel({
               : holding.chain === 'robinhood'
                 ? 'Alchemy Robinhood'
                 : 'BaseScan / Blockscout'
-          }. Vérifiez cette estimation : les airdrops, bridges et transferts internes peuvent fausser le PMA. Cliquez sur « Enregistrer PMA » uniquement si elle correspond à vos achats.`
+          }. ${res.historyMayBeIncomplete ? `Attention : la source a atteint sa limite de ${res.historyLimit ?? 'transactions'} mouvements ; l’historique peut être incomplet et le PMA sous-estimé ou faussé. ` : ''}Vérifiez cette estimation : les airdrops, bridges et transferts internes peuvent fausser le PMA. Cliquez sur « Enregistrer PMA » uniquement si elle correspond à vos achats.`
         );
       } else {
         setError(
