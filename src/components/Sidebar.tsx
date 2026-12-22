@@ -2,6 +2,7 @@ import {
   Bell,
   Layers,
   LayoutDashboard,
+  FileText,
   Moon,
   Settings,
   ShieldCheck,
@@ -11,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { ThemeMode } from '../types/config';
 
-export type NavSection = 'dashboard' | 'wallets' | 'alerts' | 'chains' | 'config';
+export type NavSection = 'dashboard' | 'wallets' | 'alerts' | 'chains' | 'config' | 'legal';
 
 interface SidebarProps {
   activeSection: NavSection;
@@ -35,6 +36,7 @@ const NAV_ITEMS: Array<{
   { id: 'alerts', label: 'Alertes & Exports', icon: Bell },
   { id: 'chains', label: 'Blockchains', icon: Layers },
   { id: 'config', label: 'Configuration', icon: Settings },
+  { id: 'legal', label: 'Mentions légales', icon: FileText },
 ];
 
 export function Sidebar({
