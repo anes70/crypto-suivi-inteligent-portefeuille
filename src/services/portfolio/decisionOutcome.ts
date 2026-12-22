@@ -26,7 +26,8 @@ const DEDUPE_WINDOW_MS = 60_000;
 export function recordDecisionPriceObservation(
   analysis: AiTokenAnalysis,
   priceUsd: number,
-  observedAt = Date.now()
+  observedAt = Date.now(),
+  source: 'manual' | 'ohlcv' = 'manual'
 ): AiTokenAnalysis {
   if (!Number.isFinite(priceUsd) || priceUsd <= 0) {
     throw new Error('Le cours observé doit être un nombre positif valide.');
@@ -47,7 +48,7 @@ export function recordDecisionPriceObservation(
     ...observations.filter(
       (item) => Math.floor(item.observedAt / DEDUPE_WINDOW_MS) !== minuteBucket
     ),
-    { observedAt, priceUsd },
+    { observedAt, priceUsd, source },
   ]
     .sort((a, b) => a.observedAt - b.observedAt)
     .slice(-MAX_OBSERVATIONS_PER_ANALYSIS);
@@ -167,6 +168,7 @@ export function collectCompletedCandleObservations(
     observations.set(candleCloseAt, {
       observedAt: candleCloseAt,
       priceUsd: candle.close,
+      source: 'ohlcv',
     });
   }
 
