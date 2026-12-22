@@ -268,7 +268,8 @@ export function runPortfolioBacktest(
     sellCount,
     executedSignalCount,
     ignoredLastCandleSignal: Boolean(last.signal),
-    feesPaidUsd,
+    strategyFeesPaidUsd: feesPaidUsd,
+    buyHoldFeesPaidUsd: benchmarkFee,
     equityCurve,
     assumptions: [
       'Les signaux fournis sont supposés avoir été calculés uniquement avec les données disponibles à leur horodatage.',
