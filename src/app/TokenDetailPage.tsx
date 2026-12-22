@@ -167,12 +167,22 @@ export function TokenDetailPage({
   const [coinGeckoLoading, setCoinGeckoLoading] = useState(false);
   const [coinGeckoError, setCoinGeckoError] = useState<string | null>(null);
   const [marketQuoteHistory, setMarketQuoteHistory] = useState<MarketQuoteHistoryEntry[]>([]);
+  const [marketHistoryError, setMarketHistoryError] = useState<string | null>(null);
   const marketHistoryAssetKey = `${holding.chain}:${holding.isNative ? 'native' : holding.address.trim().toLowerCase()}`;
 
   useEffect(() => {
     setMarketQuoteHistory(loadMarketQuoteHistory(marketHistoryAssetKey));
+    setMarketHistoryError(null);
   }, [marketHistoryAssetKey]);
 
+  const saveMarketQuoteObservation = (entry: MarketQuoteHistoryEntry) => {
+    try {
+      setMarketQuoteHistory(recordMarketQuoteHistory(entry));
+      setMarketHistoryError(null);
+    } catch (error) {
+      setMarketHistoryError(error instanceof Error ? error.message : 'Historique local indisponible.');
+    }
+  };
 
   // Fetch DexScreener + GeckoTerminal combined metrics
   useEffect(() => {
@@ -349,13 +359,13 @@ export function TokenDetailPage({
         symbol: holding.symbol, name: holding.name, address: holding.address, isNative: holding.isNative,
       });
       if (matchingQuote) {
-        setMarketQuoteHistory(recordMarketQuoteHistory({
+        saveMarketQuoteObservation({
           assetKey: marketHistoryAssetKey,
           provider: 'CoinStats',
           priceUsd: matchingQuote.priceUsd,
           fetchedAt: Date.now(),
           marketUpdatedAt: null,
-        }));
+        });
       }
       if (quotes.length === 0) setCoinStatsError(`CoinStats ne retourne aucun actif pour ${holding.symbol}.`);
     } catch (error: any) {
@@ -372,13 +382,13 @@ export function TokenDetailPage({
     try {
       const quote = await fetchCoinMarketCapQuote(holding.symbol, holding.name, holding.isNative ? undefined : holding.address);
       setCmcQuote(quote);
-      setMarketQuoteHistory(recordMarketQuoteHistory({
+      saveMarketQuoteObservation({
         assetKey: marketHistoryAssetKey,
         provider: 'CoinMarketCap',
         priceUsd: quote.priceUsd,
         fetchedAt: Date.now(),
         marketUpdatedAt: quote.lastUpdated,
-      }));
+      });
     } catch (error: any) {
       setCmcError(error?.message || 'Erreur CoinMarketCap.');
       setCmcQuote(null);
@@ -399,13 +409,13 @@ export function TokenDetailPage({
         isNative: holding.isNative,
       });
       setCoinGeckoQuote(quote);
-      setMarketQuoteHistory(recordMarketQuoteHistory({
+      saveMarketQuoteObservation({
         assetKey: marketHistoryAssetKey,
         provider: 'CoinGecko',
         priceUsd: quote.priceUsd,
         fetchedAt: Date.now(),
         marketUpdatedAt: quote.lastUpdated,
-      }));
+      });
     } catch (error: any) {
       setCoinGeckoError(error?.message || 'Erreur CoinGecko.');
       setCoinGeckoQuote(null);
@@ -825,12 +835,18 @@ export function TokenDetailPage({
                 <p className="text-[10px] text-slate-500 dark:text-slate-400">
                   {marketQuoteHistory.length} observation(s) conservée(s) sur cet appareil, maximum 120 par actif.
                 </p>
+                {marketHistoryError && <p role="alert" className="mt-1 text-[10px] text-rose-600 dark:text-rose-400">{marketHistoryError}</p>}
               </div>
               <button
                 type="button"
                 onClick={() => {
-                  clearMarketQuoteHistory(marketHistoryAssetKey);
-                  setMarketQuoteHistory([]);
+                  try {
+                    clearMarketQuoteHistory(marketHistoryAssetKey);
+                    setMarketQuoteHistory([]);
+                    setMarketHistoryError(null);
+                  } catch (error) {
+                    setMarketHistoryError(error instanceof Error ? error.message : 'Impossible d’effacer l’historique local.');
+                  }
                 }}
                 disabled={marketQuoteHistory.length === 0}
                 className="text-[10px] text-slate-500 hover:text-rose-600 disabled:opacity-40"
