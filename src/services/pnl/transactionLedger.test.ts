@@ -1,0 +1,128 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { calculateTransactionLedger, type LedgerEvent } from './transactionLedger';
+
+const walletA = '0x0000000000000000000000000000000000000001';
+const walletB = '0x0000000000000000000000000000000000000002';
+const token = '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd';
+
+function event(overrides: Partial<LedgerEvent> & Pick<LedgerEvent, 'id' | 'type'>): LedgerEvent {
+  return {
+    id: overrides.id,
+    type: overrides.type,
+    timestamp: overrides.timestamp ?? 1,
+    chain: overrides.chain ?? 'base',
+    walletAddress: overrides.walletAddress ?? walletA,
+    tokenAddress: overrides.tokenAddress ?? token,
+    amount: overrides.amount ?? 1,
+    valueUsd: overrides.valueUsd,
+    transferId: overrides.transferId,
+  };
+}
+
+test('weighted average cost updates after multiple buys and calculates realized PnL', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 'buy-1', type: 'buy', amount: 2, valueUsd: 20 }),
+    event({ id: 'buy-2', type: 'buy', timestamp: 2, amount: 2, valueUsd: 40 }),
+    event({ id: 'sell-1', type: 'sell', timestamp: 3, amount: 1, valueUsd: 20 }),
+  ]);
+
+  assert.equal(result.complete, true);
+  assert.equal(result.positions[0].balance, 3);
+  assert.equal(result.positions[0].costBasisUsd, 45);
+  assert.equal(result.positions[0].averageCostUsd, 15);
+  assert.equal(result.realizedPnlUsd, 5);
+});
+
+test('internal wallet transfer carries the original cost basis without realizing PnL', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 'buy', type: 'buy', amount: 5, valueUsd: 50 }),
+    event({ id: 'out', type: 'transfer_out', timestamp: 2, amount: 2, transferId: 'move-1' }),
+    event({
+      id: 'in',
+      type: 'transfer_in',
+      timestamp: 3,
+      walletAddress: walletB,
+      amount: 2,
+      transferId: 'move-1',
+    }),
+  ]);
+
+  assert.equal(result.complete, true);
+  assert.equal(result.realizedPnlUsd, 0);
+  assert.equal(result.totalCostBasisUsd, 50);
+  assert.equal(result.positions.find((p) => p.walletAddress === walletA)?.costBasisUsd, 30);
+  assert.equal(result.positions.find((p) => p.walletAddress === walletB)?.costBasisUsd, 20);
+});
+
+test('airdrop increases units without being misclassified as a purchase', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 'buy', type: 'buy', amount: 2, valueUsd: 20 }),
+    event({ id: 'airdrop', type: 'airdrop', timestamp: 2, amount: 3 }),
+  ]);
+
+  assert.equal(result.positions[0].balance, 5);
+  assert.equal(result.positions[0].costBasisUsd, 20);
+  assert.equal(result.positions[0].averageCostUsd, 4);
+});
+
+test('unclassified events make the ledger incomplete instead of changing cost basis', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 'unknown', type: 'unknown', amount: 5 }),
+  ]);
+
+  assert.equal(result.complete, false);
+  assert.equal(result.totalCostBasisUsd, 0);
+  assert.match(result.issues[0], /non classifié/);
+});
+
+test('unmatched transfers and oversold balances are flagged as incomplete', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 'out', type: 'transfer_out', transferId: 'missing', amount: 1 }),
+    event({ id: 'sell', type: 'sell', timestamp: 2, amount: 1, valueUsd: 10 }),
+  ]);
+
+  assert.equal(result.complete, false);
+  assert.ok(result.issues.some((issue) => issue.includes('Solde insuffisant')));
+  assert.ok(result.issues.some((issue) => issue.includes('non rapproché')));
+});
+
+test('EVM addresses are case-insensitive while Solana addresses remain case-sensitive', () => {
+  const evm = calculateTransactionLedger([
+    event({ id: 'buy', type: 'buy', amount: 1, valueUsd: 10, walletAddress: walletA }),
+    event({
+      id: 'sell',
+      type: 'sell',
+      timestamp: 2,
+      amount: 1,
+      valueUsd: 12,
+      walletAddress: walletA.toUpperCase().replace('0X', '0x'),
+    }),
+  ]);
+  assert.equal(evm.complete, true);
+  assert.equal(evm.realizedPnlUsd, 2);
+
+  const solana = calculateTransactionLedger([
+    event({
+      id: 'sol-buy',
+      type: 'buy',
+      chain: 'solana',
+      walletAddress: 'Abcdefghijklmnopqrstuvwxyz123456789',
+      tokenAddress: 'So11111111111111111111111111111111111111112',
+      amount: 1,
+      valueUsd: 10,
+    }),
+    event({
+      id: 'sol-sell',
+      type: 'sell',
+      chain: 'solana',
+      timestamp: 2,
+      walletAddress: 'abcdefghijklmnopqrstuvwxyz123456789',
+      tokenAddress: 'So11111111111111111111111111111111111111112',
+      amount: 1,
+      valueUsd: 12,
+    }),
+  ]);
+  assert.equal(solana.complete, false);
+  assert.ok(solana.issues.some((issue) => issue.includes('Solde insuffisant')));
+});
