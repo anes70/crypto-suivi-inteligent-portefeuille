@@ -81,3 +81,51 @@ test('does not mix same-address assets across different chains', () => {
   const result = calculatePortfolioFit(input(300, { allHoldings: [otherChain] }));
   assert.equal(result.currentWeightPct, 0);
 });
+
+
+test('suggests taking 25% of the current position when taking profits', () => {
+  const result = calculatePortfolioFit(input(300, { decision: 'PRENDRE PROFITS' }));
+  assert.equal(result.suggestedSellPct, 25);
+  assert.equal(result.currentPositionUsd, 300);
+  assert.equal(result.suggestedSellAmountUsd, 75);
+  assert.equal(result.suggestedBuyPct, 0);
+});
+
+test('suggests a larger partial exit when profit-taking risk is high', () => {
+  const result = calculatePortfolioFit(input(300, {
+    decision: 'PRENDRE PROFITS',
+    riskScore: 80,
+  }));
+  assert.equal(result.suggestedSellPct, 50);
+  assert.equal(result.suggestedSellAmountUsd, 150);
+});
+
+test('suggests a full exit only for a high-risk sell signal with strong confidence', () => {
+  const result = calculatePortfolioFit(input(300, {
+    decision: 'VENDRE',
+    riskScore: 85,
+    confidenceScore: 80,
+  }));
+  assert.equal(result.suggestedSellPct, 100);
+  assert.equal(result.suggestedSellAmountUsd, 300);
+});
+
+test('keeps a sell suggestion partial when confidence or risk is below the full-exit threshold', () => {
+  const result = calculatePortfolioFit(input(300, {
+    decision: 'VENDRE',
+    riskScore: 70,
+    confidenceScore: 65,
+  }));
+  assert.equal(result.suggestedSellPct, 50);
+  assert.equal(result.suggestedSellAmountUsd, 150);
+});
+
+test('does not suggest selling when confidence is too low', () => {
+  const result = calculatePortfolioFit(input(300, {
+    decision: 'VENDRE',
+    riskScore: 95,
+    confidenceScore: 55,
+  }));
+  assert.equal(result.suggestedSellPct, 0);
+  assert.equal(result.suggestedSellAmountUsd, 0);
+});
