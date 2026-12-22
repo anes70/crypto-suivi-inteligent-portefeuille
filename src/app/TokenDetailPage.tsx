@@ -73,11 +73,16 @@ interface TokenDetailPageProps {
   onSaveCostBasis: (
     chain: TokenHolding['chain'],
     tokenAddress: string,
+    walletAddress: string,
     avgPriceUsd: number,
     source: 'manual' | 'onchain-import',
     txCount?: number
   ) => void;
-  onDeleteCostBasis: (chain: TokenHolding['chain'], tokenAddress: string) => void;
+  onDeleteCostBasis: (
+    chain: TokenHolding['chain'],
+    tokenAddress: string,
+    walletAddress: string
+  ) => void;
   onCreateAlert: (input: CreateAlertInput) => void;
   onToggleAlert: (id: string) => void;
   onRearmAlert: (id: string) => void;
@@ -170,6 +175,7 @@ export function TokenDetailPage({
     const poolAddr = metrics?.poolAddress;
     if (!poolAddr) {
       setCandles([]);
+      setCandlesLoading(false);
       return;
     }
     let active = true;
@@ -273,7 +279,9 @@ export function TokenDetailPage({
     [portfolio, snapshots, costBasisMap]
   );
 
-  const costBasisEntry = costBasisMap[makeCostBasisKey(holding.chain, holding.address)];
+  const costBasisEntry =
+    costBasisMap[makeCostBasisKey(holding.chain, holding.address, holding.walletAddress)] ??
+    costBasisMap[makeCostBasisKey(holding.chain, holding.address)];
   const metaKey = makeTokenMetadataKey(holding.chain, holding.address);
   const isFavorite = metadataMap[metaKey]?.isFavorite ?? false;
   const portfolioWeight =
@@ -597,6 +605,8 @@ export function TokenDetailPage({
         <AiQuantPanel
           holding={holding}
           totalPortfolioUsd={totalPortfolioUsd}
+          allHoldings={allHoldings}
+          portfolioDataComplete={portfolio.portfolioDataComplete}
           livePriceUsd={livePrice ?? 0}
           metrics={metrics}
           classification={classification}
@@ -604,6 +614,7 @@ export function TokenDetailPage({
           portfolioPnl={portfolioPnl}
           technicalAnalysis={technicalAnalysis}
           timeframe={timeframe}
+          isDataLoading={metricsLoading || candlesLoading || socialLoading}
           socialPayload={socialPulse?.payload ?? null}
           socialAnalysis={socialPulse?.analysis ?? null}
           apiConfig={apiConfig}
@@ -627,10 +638,10 @@ export function TokenDetailPage({
               pnl={pnl}
               costBasisEntry={costBasisEntry}
               onSaveCostBasis={(avg, src, txCount) =>
-                onSaveCostBasis(holding.chain, holding.address, avg, src, txCount)
+                onSaveCostBasis(holding.chain, holding.address, holding.walletAddress, avg, src, txCount)
               }
               onDeleteCostBasis={() =>
-                onDeleteCostBasis(holding.chain, holding.address)
+                onDeleteCostBasis(holding.chain, holding.address, holding.walletAddress)
               }
               onGoToConfig={onGoToConfig}
             />
@@ -761,13 +772,15 @@ export function TokenDetailPage({
                 <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                   <div
                     className={`h-full transition-all ${
-                      classification.liquidityScore >= 70
-                        ? 'bg-emerald-500'
-                        : classification.liquidityScore >= 40
-                          ? 'bg-amber-500'
-                          : 'bg-rose-500'
+                      classification.liquidityScore === null
+                        ? 'bg-slate-400 dark:bg-slate-600'
+                        : classification.liquidityScore >= 70
+                          ? 'bg-emerald-500'
+                          : classification.liquidityScore >= 40
+                            ? 'bg-amber-500'
+                            : 'bg-rose-500'
                     }`}
-                    style={{ width: `${classification.liquidityScore}%` }}
+                    style={{ width: `${classification.liquidityScore ?? 0}%` }}
                   />
                 </div>
                 <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
@@ -785,7 +798,7 @@ export function TokenDetailPage({
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500 dark:text-slate-400">Profil de risque</span>
+                  <span className="text-slate-500 dark:text-slate-400">Risque de liquidité</span>
                   <span
                     className={`inline-flex items-center gap-1 font-medium ${
                       classification.riskLevel === 'Faible'

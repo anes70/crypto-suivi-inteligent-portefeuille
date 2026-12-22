@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, X } from 'lucide-react';
 import { AlertsPage } from './app/AlertsPage';
 import { ChainsPage } from './app/ChainsPage';
 import { DashboardPage } from './app/DashboardPage';
 import { SettingsPage } from './app/SettingsPage';
-import { TokenDetailPage } from './app/TokenDetailPage';
+import { LegalPage } from './app/LegalPage';
 import { WalletsPage } from './app/WalletsPage';
+
 import { AddWalletModal } from './components/AddWalletModal';
 import { Sidebar, type NavSection } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -60,11 +61,18 @@ import {
   saveTrackedWallets,
 } from './utils/storage';
 
+const TokenDetailPage = lazy(() =>
+  import('./app/TokenDetailPage').then((module) => ({ default: module.TokenDetailPage }))
+);
+
 const EMPTY_PORTFOLIO: PortfolioSummary = {
   totalValueUsd: 0,
   change24hUsd: 0,
   change24hPercent: 0,
+  change24hCoveragePercent: 0,
   holdings: [],
+  unpricedTokenCount: 0,
+  portfolioDataComplete: true,
   allocations: [
     {
       chain: 'base',
@@ -291,15 +299,36 @@ export default function App() {
   const handleSaveCostBasis = (
     chain: ActiveChainId,
     tokenAddress: string,
+    walletAddress: string,
     avgPriceUsd: number,
     source: 'manual' | 'onchain-import',
     txCount?: number
   ) => {
-    setCostBasisMap(saveCostBasisEntry(chain, tokenAddress, avgPriceUsd, source, txCount));
+    setCostBasisMap(
+      saveCostBasisEntry(chain, tokenAddress, avgPriceUsd, source, txCount, walletAddress)
+    );
   };
 
-  const handleDeleteCostBasis = (chain: ActiveChainId, tokenAddress: string) => {
-    setCostBasisMap(deleteCostBasisEntry(chain, tokenAddress));
+  const handleDeleteCostBasis = (
+    chain: ActiveChainId,
+    tokenAddress: string,
+    walletAddress: string
+  ) => {
+    setCostBasisMap(
+      deleteCostBasisEntry(
+        chain,
+        tokenAddress,
+        walletAddress,
+        wallets
+          .filter((wallet) =>
+            wallet.chain === chain &&
+            (chain === 'solana'
+              ? wallet.address !== walletAddress
+              : wallet.address.toLowerCase() !== walletAddress.toLowerCase())
+          )
+          .map((wallet) => wallet.address)
+      )
+    );
   };
 
   const handleCreateAlert = (input: CreateAlertInput) => {
@@ -385,6 +414,14 @@ export default function App() {
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto space-y-5">
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <p className="text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+              <strong>Meridian est un outil informatif, pas un conseiller financier.</strong> Ses scores, analyses et propositions d’achat ou de vente sont indicatifs, expérimentaux et peuvent être erronés. Ils ne constituent pas des conseils en investissement ni des instructions. Tu prends tes décisions sous ta seule responsabilité.
+            </p>
+            <button type="button" onClick={() => { setSelectedTokenId(null); setActiveSection('legal'); }} className="text-xs font-semibold text-amber-900 dark:text-amber-200 underline underline-offset-2 whitespace-nowrap">
+              Lire les mentions légales
+            </button>
+          </div>
           {/* In-app live alert notification banner */}
           {bannerAlerts.length > 0 && (
             <div className="space-y-2">
@@ -425,34 +462,42 @@ export default function App() {
           )}
 
           {activeSection === 'dashboard' && selectedHolding && (
-            <TokenDetailPage
-              holding={selectedHolding}
-              allHoldings={portfolio.holdings}
-              portfolio={portfolio}
-              snapshots={snapshots}
-              apiConfig={apiConfig}
-              totalPortfolioUsd={portfolio.totalValueUsd}
-              theme={preferences.theme}
-              costBasisMap={costBasisMap}
-              alerts={alerts}
-              metadataMap={metadataMap}
-              onSaveCostBasis={handleSaveCostBasis}
-              onDeleteCostBasis={handleDeleteCostBasis}
-              onCreateAlert={handleCreateAlert}
-              onToggleAlert={handleToggleAlert}
-              onRearmAlert={handleRearmAlert}
-              onDeleteAlert={handleDeleteAlert}
-              onAcknowledgeAlert={handleAcknowledgeAlert}
-              onToggleFavorite={handleToggleFavorite}
-              onSaveTags={handleSaveTags}
-              onSaveNote={handleSaveNote}
-              onEvaluateTokenAlerts={handleEvaluateTokenAlerts}
-              onBack={() => setSelectedTokenId(null)}
-              onGoToConfig={() => {
-                setSelectedTokenId(null);
-                setActiveSection('config');
-              }}
-            />
+            <Suspense
+              fallback={
+                <div className="glass-panel rounded-xl p-6 text-sm text-slate-500">
+                  Chargement des détails du token…
+                </div>
+              }
+            >
+              <TokenDetailPage
+                holding={selectedHolding}
+                allHoldings={portfolio.holdings}
+                portfolio={portfolio}
+                snapshots={snapshots}
+                apiConfig={apiConfig}
+                totalPortfolioUsd={portfolio.totalValueUsd}
+                theme={preferences.theme}
+                costBasisMap={costBasisMap}
+                alerts={alerts}
+                metadataMap={metadataMap}
+                onSaveCostBasis={handleSaveCostBasis}
+                onDeleteCostBasis={handleDeleteCostBasis}
+                onCreateAlert={handleCreateAlert}
+                onToggleAlert={handleToggleAlert}
+                onRearmAlert={handleRearmAlert}
+                onDeleteAlert={handleDeleteAlert}
+                onAcknowledgeAlert={handleAcknowledgeAlert}
+                onToggleFavorite={handleToggleFavorite}
+                onSaveTags={handleSaveTags}
+                onSaveNote={handleSaveNote}
+                onEvaluateTokenAlerts={handleEvaluateTokenAlerts}
+                onBack={() => setSelectedTokenId(null)}
+                onGoToConfig={() => {
+                  setSelectedTokenId(null);
+                  setActiveSection('config');
+                }}
+                />
+            </Suspense>
           )}
 
           {activeSection === 'dashboard' && !selectedHolding && (
@@ -522,6 +567,8 @@ export default function App() {
               snapshotCount={snapshots.length}
             />
           )}
+
+          {activeSection === 'legal' && <LegalPage />}
         </main>
       </div>
 

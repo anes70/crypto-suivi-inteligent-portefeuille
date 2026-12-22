@@ -332,8 +332,14 @@ export function TokenTable({
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70 text-sm">
               {filteredHoldings.map((token) => {
+                const hasPrice =
+                  token.priceUsd !== null &&
+                  Number.isFinite(token.priceUsd) &&
+                  token.priceUsd > 0;
                 const weightPct =
-                  totalPortfolioUsd > 0 ? (token.valueUsd / totalPortfolioUsd) * 100 : 0;
+                  hasPrice && totalPortfolioUsd > 0
+                    ? (token.valueUsd / totalPortfolioUsd) * 100
+                    : null;
                 const isUp = (token.priceChange24h ?? 0) >= 0;
                 const pnl = computeTokenPnl(token, costBasisMap);
                 const isPnlUp = (pnl.unrealizedPnlUsd ?? 0) >= 0;
@@ -462,19 +468,25 @@ export function TokenTable({
 
                     <td className="py-3 px-3 text-right whitespace-nowrap">
                       <div className="font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                        {formatUsd(token.valueUsd)}
+                        {hasPrice ? formatUsd(token.valueUsd) : 'Cours indisponible'}
                       </div>
-                      <div className="mt-0.5 flex items-center justify-end gap-1.5">
-                        <div className="w-12 h-1 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                          <div
-                            className="h-full bg-blue-500"
-                            style={{ width: `${Math.min(100, Math.max(2, weightPct))}%` }}
-                          />
+                      {weightPct !== null ? (
+                        <div className="mt-0.5 flex items-center justify-end gap-1.5">
+                          <div className="w-12 h-1 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full bg-blue-500"
+                              style={{ width: `${Math.min(100, Math.max(2, weightPct))}%` }}
+                            />
+                          </div>
+                          <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+                            {weightPct.toFixed(1)}%
+                          </span>
                         </div>
-                        <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
-                          {weightPct.toFixed(1)}%
-                        </span>
-                      </div>
+                      ) : (
+                        <div className="mt-0.5 text-[10px] text-amber-600 dark:text-amber-400">
+                          Valeur non comptabilisée
+                        </div>
+                      )}
                     </td>
 
                     <td className="py-3 px-3 text-right hidden lg:table-cell whitespace-nowrap">

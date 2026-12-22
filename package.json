@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "start": "node server.ts",
+    "start": "tsx server.ts",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx --test src/utils/format.test.ts src/utils/indicators.test.ts src/utils/units.test.ts src/utils/storage.test.ts src/services/onchain/marketMetrics.test.ts src/services/social/sentimentEngine.test.ts src/services/portfolio/aggregator.test.ts src/services/portfolio/chainDataValidation.test.ts src/services/portfolio/dexscreener.test.ts src/services/portfolio/dexscreenerPairSelection.test.ts src/services/portfolio/dustFilter.test.ts src/services/pnl/costBasis.test.ts src/services/pnl/transactionLedger.test.ts src/services/pnl/historicalPrice.test.ts src/services/pnl/inboundCostBasis.test.ts src/services/pnl/transferClassification.test.ts src/services/pnl/pnlEngine.test.ts server/analyzeRoute.test.ts src/services/portfolio/portfolioFit.test.ts src/services/portfolio/compositeScore.test.ts src/services/ai/analysisFreshness.test.ts src/services/portfolio/decisionAudit.test.ts src/services/portfolio/backtestEngine.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -22,7 +23,8 @@
     "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "vite": "^8.3.0"
+    "vite": "^8.3.0",
+    "tsx": "^4.21.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
@@ -31,7 +33,6 @@
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
     "tailwindcss": "^4.3.3",
-    "tsx": "^4.21.0",
     "typescript": "^7.0.2",
     "@types/express": "^4.17.21"
   }

@@ -44,6 +44,7 @@ export interface AiTokenAnalysis {
   model: string;
   generatedAt: number;
   priceAtAnalysisUsd: number;
+  dataQualityWarnings?: string[];
 }
 
 export interface AnalyzeTokenPayload {
@@ -81,11 +82,11 @@ export interface AnalyzeTokenPayload {
     sells24h: number | null;
     buyPressurePct: number | null;
     poolAgeLabel: string;
-    poolCount: number;
+    poolCount: number | null;
     dexId: string | null;
     sector: string;
     riskLevel: string;
-    liquidityScore: number;
+    liquidityScore: number | null;
   };
   technical: {
     timeframe: string;
@@ -120,8 +121,8 @@ export interface AnalyzeTokenPayload {
     dominantNarrative: string | null;
     githubStars: number | null;
     commits4Weeks: number | null;
-    newsCount: number;
-    redditCount: number;
+    newsCount: number | null;
+    redditCount: number | null;
     recentHeadlines: string[];
   };
 }

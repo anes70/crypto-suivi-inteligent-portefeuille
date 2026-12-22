@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { ArrowRight, KeyRound, TrendingDown, TrendingUp } from 'lucide-react';
 import { ApiKeyRequiredCard } from '../components/ApiKeyRequiredCard';
 import { ChainAllocationCard } from '../components/ChainAllocationCard';
-import { PortfolioHistoryChart } from '../components/PortfolioHistoryChart';
+const PortfolioHistoryChart = lazy(() => import('../components/PortfolioHistoryChart').then((module) => ({ default: module.PortfolioHistoryChart })));
 import { TokenTable } from '../components/TokenTable';
 import { classifyTokenMetrics } from '../services/onchain/marketMetrics';
 import { computePortfolioPnlSummary } from '../services/pnl/pnlEngine';
@@ -161,32 +161,57 @@ export function DashboardPage({
                   {formatUsd(portfolio.totalValueUsd)}
                 </h1>
               )}
+              {portfolio.unpricedTokenCount > 0 && (
+                <p className="mt-2 text-xs leading-relaxed text-amber-600 dark:text-amber-400">
+                  {portfolio.unpricedTokenCount} actif(s) sans cours fiable : leur valeur est exclue du total. La valeur affichée peut donc être sous-estimée.
+                </p>
+              )}
+
+              {!portfolio.portfolioDataComplete && (
+                <p className="mt-2 text-xs leading-relaxed text-amber-600 dark:text-amber-400">
+                  Données incomplètes : au moins un portefeuille ou un cours n’a pas pu être vérifié. Le total et les performances historiques peuvent être sous-estimés ; les nouveaux instantanés et calculs PnL périodiques sont suspendus.
+                </p>
+              )}
 
               {portfolio.totalValueUsd > 0 && (
                 <div
                   className={`inline-flex items-center gap-1.5 text-xs font-mono font-medium tabular-nums ${
-                    isUp
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-rose-600 dark:text-rose-400'
+                    portfolio.change24hCoveragePercent <= 0
+                      ? 'text-slate-500 dark:text-slate-400'
+                      : isUp
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
                   }`}
                 >
-                  {isUp ? (
-                    <TrendingUp className="w-3.5 h-3.5" />
+                  {portfolio.change24hCoveragePercent > 0 ? (
+                    <>
+                      {isUp ? (
+                        <TrendingUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <TrendingDown className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isUp ? '+' : ''}
+                        {formatUsd(portfolio.change24hUsd)} ({formatPercent(portfolio.change24hPercent)})
+                      </span>
+                      <span className="text-slate-400 dark:text-slate-500 font-sans">
+                        24h{portfolio.change24hCoveragePercent < 99.9
+                          ? ` · ${portfolio.change24hCoveragePercent.toFixed(0)}% valeur couverte`
+                          : ''}
+                      </span>
+                    </>
                   ) : (
-                    <TrendingDown className="w-3.5 h-3.5" />
+                    <span>Variation 24h indisponible</span>
                   )}
-                  <span>
-                    {isUp ? '+' : ''}
-                    {formatUsd(portfolio.change24hUsd)} ({formatPercent(portfolio.change24hPercent)})
-                  </span>
-                  <span className="text-slate-400 dark:text-slate-500 font-sans">24h</span>
                 </div>
               )}
             </div>
           </div>
 
           <div className="mt-5">
-            <PortfolioHistoryChart snapshots={snapshots} theme={theme} />
+            <Suspense fallback={<div className="h-[170px] rounded-lg border border-dashed border-slate-200 dark:border-slate-800" aria-label="Chargement du graphique historique" />}>
+              <PortfolioHistoryChart snapshots={snapshots} theme={theme} />
+            </Suspense>
           </div>
         </section>
 

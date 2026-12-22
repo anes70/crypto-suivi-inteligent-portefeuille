@@ -3,9 +3,10 @@ import type { ActiveChainId } from './chain';
 export type CostBasisSource = 'manual' | 'onchain-import';
 
 export interface CostBasisEntry {
-  key: string; // `${chain}:${tokenAddress.toLowerCase()}`
+  key: string; // Chain + token address, optionally scoped to a wallet.
   chain: ActiveChainId;
   tokenAddress: string;
+  walletAddress?: string;
   avgBuyPriceUsd: number;
   source: CostBasisSource;
   updatedAt: number;
@@ -15,7 +16,7 @@ export interface CostBasisEntry {
 export interface TokenPnlResult {
   avgBuyPriceUsd: number | null;
   costBasisUsd: number | null;
-  currentValueUsd: number;
+  currentValueUsd: number | null;
   unrealizedPnlUsd: number | null;
   roiPercent: number | null;
   source: CostBasisSource | null;
@@ -48,6 +49,13 @@ export interface OnChainCostBasisResponse {
   error?: string;
   avgBuyPriceUsd: number | null;
   transactionsAnalyzed?: number;
+  transactionsPriced?: number;
+  totalInboundAmount?: number | null;
+  pricedInboundAmount?: number | null;
+  amountCoveragePercent?: number | null;
+  estimatedCostBasisUsd?: number | null;
+  historyMayBeIncomplete?: boolean;
+  historyLimit?: number;
   transactions?: Array<{
     hash: string;
     timestamp: number;

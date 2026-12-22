@@ -2,6 +2,7 @@ import {
   Bell,
   Layers,
   LayoutDashboard,
+  FileText,
   Moon,
   Settings,
   ShieldCheck,
@@ -11,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { ThemeMode } from '../types/config';
 
-export type NavSection = 'dashboard' | 'wallets' | 'alerts' | 'chains' | 'config';
+export type NavSection = 'dashboard' | 'wallets' | 'alerts' | 'chains' | 'config' | 'legal';
 
 interface SidebarProps {
   activeSection: NavSection;
@@ -35,6 +36,7 @@ const NAV_ITEMS: Array<{
   { id: 'alerts', label: 'Alertes & Exports', icon: Bell },
   { id: 'chains', label: 'Blockchains', icon: Layers },
   { id: 'config', label: 'Configuration', icon: Settings },
+  { id: 'legal', label: 'Mentions légales', icon: FileText },
 ];
 
 export function Sidebar({
@@ -60,29 +62,14 @@ export function Sidebar({
             }}
             className="flex items-center gap-2.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-lg"
           >
-            <svg
-              width="28"
-              height="28"
-              viewBox="0 0 28 28"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
+            <img
+              src="/meridian-mark.svg"
+              alt=""
               aria-hidden="true"
+              width="32"
+              height="32"
               className="shrink-0"
-            >
-              <rect
-                width="28"
-                height="28"
-                rx="7"
-                className="fill-slate-900 dark:fill-blue-600"
-              />
-              <path
-                d="M7 19.5V8.5L14 14.5L21 8.5V19.5"
-                stroke="white"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            />
             <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
               Meridian
             </span>

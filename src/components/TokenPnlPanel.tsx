@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Download, RotateCcw, Save, TrendingDown, TrendingUp } from 'lucide-react';
 import { importOnChainCostBasis } from '../services/pnl/pnlEngine';
 import type { CostBasisEntry, TokenPnlResult } from '../types/pnl';
@@ -32,6 +32,15 @@ export function TokenPnlPanel({
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
   const [missingApiKey, setMissingApiKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // TokenDetailPage stays mounted when the selected token changes. Keep the
+  // editable PMA field and transient feedback scoped to the current holding.
+  useEffect(() => {
+    setInputPrice(pnl.avgBuyPriceUsd !== null ? String(pnl.avgBuyPriceUsd) : '');
+    setImportFeedback(null);
+    setMissingApiKey(null);
+    setError(null);
+  }, [holding.chain, holding.address, holding.walletAddress]);
 
   const handleSaveManual = (e: FormEvent) => {
     e.preventDefault();
@@ -71,20 +80,17 @@ export function TokenPnlPanel({
       }
 
       if (res.avgBuyPriceUsd !== null && res.avgBuyPriceUsd > 0) {
-        setInputPrice(String(Number(res.avgBuyPriceUsd.toFixed(6))));
-        onSaveCostBasis(
-          res.avgBuyPriceUsd,
-          'onchain-import',
-          res.transactionsAnalyzed
-        );
+        // Preserve the full round-trippable number: fixed 6-decimal rounding
+        // turns legitimate low-priced tokens (for example 0.0000004 USD) into zero.
+        setInputPrice(String(res.avgBuyPriceUsd));
         setImportFeedback(
-          `${res.transactionsAnalyzed || 0} transaction(s) entrante(s) analysée(s) via ${
+          `Estimation : ${formatTokenPrice(res.avgBuyPriceUsd)} par token. ${res.transactionsPriced ?? 0} transfert(s) valorisé(s) sur ${res.transactionsAnalyzed || 0} détecté(s) (couverture des quantités : ${res.amountCoveragePercent !== null && res.amountCoveragePercent !== undefined && Number.isFinite(res.amountCoveragePercent) ? `${res.amountCoveragePercent.toFixed(1)}%` : 'indisponible'} ; le PMA est calculé uniquement sur cette part couverte), via ${
             res.source === 'helius'
               ? 'Helius'
               : holding.chain === 'robinhood'
                 ? 'Alchemy Robinhood'
                 : 'BaseScan / Blockscout'
-          }.`
+          }. ${res.historyMayBeIncomplete ? `Attention : la source a atteint sa limite de ${res.historyLimit ?? 'transactions'} mouvements ; l’historique peut être incomplet et le PMA sous-estimé ou faussé. ` : ''}Vérifiez cette estimation : les airdrops, bridges et transferts internes peuvent fausser le PMA. Cliquez sur « Enregistrer PMA » uniquement si elle correspond à vos achats.`
         );
       } else {
         setError(
@@ -115,6 +121,9 @@ export function TokenPnlPanel({
                 ? 'Alchemy Robinhood'
                 : 'Helius API'}
             ).
+          </p>
+          <p className="mt-1 text-[11px] leading-relaxed text-amber-600 dark:text-amber-400">
+            L’import repère des transferts entrants et leur associe un cours historique : il ne distingue pas automatiquement un achat d’un airdrop, d’un bridge ou d’un transfert entre wallets. Vérifiez le PMA estimé avant de l’utiliser.
           </p>
         </div>
 

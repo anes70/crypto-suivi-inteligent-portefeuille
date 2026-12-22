@@ -10,14 +10,121 @@ import { savePortfolioSnapshot } from '../../utils/storage';
 import { isEvmChain } from '../../utils/validators';
 import { ACTIVE_ADAPTERS, ALL_CHAINS } from '../chains/registry';
 import { fetchDexScreenerPrices } from './dexscreener';
+import { sanitizeChainFetchResult } from './chainDataValidation';
 import { filterZeroAndDustTokens } from './dustFilter';
 
 const ACTIVE_CHAIN_ORDER: ActiveChainId[] = ['base', 'solana', 'robinhood'];
 
+export function isPortfolioDataComplete(
+  results: Pick<ChainFetchResult, 'source' | 'error' | 'apiKeyMissing'>[],
+  unpricedTokenCount: number
+): boolean {
+  return (
+    unpricedTokenCount === 0 &&
+    results.every((result) => result.source !== 'unavailable' && !result.error && !result.apiKeyMissing)
+  );
+}
+
+export function calculatePortfolio24hChange(
+  holdings: Pick<TokenHolding, 'priceUsd' | 'priceChange24h' | 'valueUsd'>[]
+): { change24hUsd: number; change24hPercent: number; coveragePercent: number } {
+  let totalPricedValueUsd = 0;
+  let coveredCurrentValueUsd = 0;
+  let coveredPreviousValueUsd = 0;
+
+  for (const holding of holdings) {
+    if (Number.isFinite(holding.valueUsd) && holding.valueUsd > 0) {
+      const nextTotal = totalPricedValueUsd + holding.valueUsd;
+      if (Number.isFinite(nextTotal)) totalPricedValueUsd = nextTotal;
+    }
+    if (
+      holding.priceUsd === null ||
+      !Number.isFinite(holding.priceUsd) ||
+      holding.priceUsd <= 0 ||
+      holding.priceChange24h === null ||
+      !Number.isFinite(holding.priceChange24h) ||
+      holding.priceChange24h <= -99.9 ||
+      !Number.isFinite(holding.valueUsd) ||
+      holding.valueUsd < 0
+    ) {
+      continue;
+    }
+
+    const previousValue = holding.valueUsd / (1 + holding.priceChange24h / 100);
+    const nextCurrent = coveredCurrentValueUsd + holding.valueUsd;
+    const nextPrevious = coveredPreviousValueUsd + previousValue;
+    if (
+      !Number.isFinite(previousValue) ||
+      !Number.isFinite(nextCurrent) ||
+      !Number.isFinite(nextPrevious)
+    ) {
+      continue;
+    }
+    coveredCurrentValueUsd = nextCurrent;
+    coveredPreviousValueUsd = nextPrevious;
+  }
+
+  const rawChange24hUsd = coveredCurrentValueUsd - coveredPreviousValueUsd;
+  const rawChange24hPercent =
+    coveredPreviousValueUsd > 0 ? (rawChange24hUsd / coveredPreviousValueUsd) * 100 : 0;
+  const change24hUsd = Number.isFinite(rawChange24hUsd) ? rawChange24hUsd : 0;
+  return {
+    change24hUsd,
+    change24hPercent: Number.isFinite(rawChange24hPercent) ? rawChange24hPercent : 0,
+    coveragePercent:
+      totalPricedValueUsd > 0 ? (coveredCurrentValueUsd / totalPricedValueUsd) * 100 : 0,
+  };
+}
+
+function walletIdentity(wallet: Pick<TrackedWallet, 'chain' | 'address'>): string {
+  const address = wallet.chain === 'solana' ? wallet.address.trim() : wallet.address.trim().toLowerCase();
+  return `${wallet.chain}:${address}`;
+}
+
+/**
+ * A wallet can accidentally be saved twice with different IDs or labels.
+ * It must only be fetched and counted once per chain/address pair.
+ */
+export function deduplicateActiveWallets(wallets: TrackedWallet[]): TrackedWallet[] {
+  const seen = new Set<string>();
+  const unique: TrackedWallet[] = [];
+
+  for (const wallet of wallets) {
+    // localStorage is untrusted: ignore malformed entries rather than crashing refresh.
+    if (
+      !wallet ||
+      typeof wallet !== 'object' ||
+      wallet.enabled !== true ||
+      !ACTIVE_CHAIN_ORDER.includes(wallet.chain) ||
+      typeof wallet.address !== 'string' ||
+      wallet.address.trim().length === 0
+    ) {
+      continue;
+    }
+    const identity = walletIdentity(wallet);
+    if (seen.has(identity)) continue;
+    seen.add(identity);
+    unique.push(wallet);
+  }
+
+  return unique;
+}
+
+export function buildHoldingId(
+  chain: ActiveChainId,
+  tokenAddress: string,
+  walletAddress: string,
+  isNative: boolean
+): string {
+  const tokenKey = isEvmChain(chain) ? tokenAddress.toLowerCase() : tokenAddress;
+  const walletKey = chain === 'solana' ? walletAddress : walletAddress.toLowerCase();
+  // Native SOL and wrapped SOL can share a mint-like address but are distinct holdings.
+  return `${chain}:${tokenKey}:${walletKey}:${isNative ? 'native' : 'token'}`;
+}
+
 export function buildWalletSignature(wallets: TrackedWallet[]): string {
-  return wallets
-    .filter((w) => w.enabled)
-    .map((w) => `${w.chain}:${w.address.toLowerCase()}`)
+  return deduplicateActiveWallets(wallets)
+    .map(walletIdentity)
     .sort()
     .join('|');
 }
@@ -30,14 +137,17 @@ export async function aggregatePortfolio(
     forceRefresh?: boolean;
   }
 ): Promise<PortfolioSummary> {
-  const activeWallets = wallets.filter((w) => w.enabled);
+  const activeWallets = deduplicateActiveWallets(wallets);
 
   if (activeWallets.length === 0) {
     return {
       totalValueUsd: 0,
       change24hUsd: 0,
       change24hPercent: 0,
+      change24hCoveragePercent: 0,
       holdings: [],
+      unpricedTokenCount: 0,
+      portfolioDataComplete: true,
       allocations: ACTIVE_CHAIN_ORDER.map((chain) => ({
         chain,
         name: ALL_CHAINS[chain].name,
@@ -57,18 +167,31 @@ export async function aggregatePortfolio(
     };
   }
 
-  // 1. Fetch on-chain balances in parallel across all active wallets
+  // Fetch balances independently: a single wallet failure must not discard the others.
   const fetchJobs = activeWallets.map(async (wallet) => {
     const adapter = ACTIVE_ADAPTERS[wallet.chain];
-    const result = await adapter.fetchBalances(wallet.address, {
-      customTokens: isEvmChain(wallet.chain) ? options?.customBaseTokens : undefined,
-    });
-    return { wallet, result };
+    try {
+      const rawResult = await adapter.fetchBalances(wallet.address, {
+        customTokens: isEvmChain(wallet.chain) ? options?.customBaseTokens : undefined,
+      });
+      const result = sanitizeChainFetchResult(wallet.chain, wallet.address, rawResult);
+      return { wallet, result };
+    } catch (error) {
+      const result: ChainFetchResult = {
+        chain: wallet.chain,
+        address: wallet.address,
+        source: 'unavailable',
+        apiKeyMissing: false,
+        apiKeyName: null,
+        error: error instanceof Error ? error.message : 'Erreur réseau inconnue.',
+        tokens: [],
+      };
+      return { wallet, result };
+    }
   });
 
   const chainResults = await Promise.all(fetchJobs);
 
-  // 2. Collect unique token contract addresses per chain for DexScreener pricing
   const addressesByChain: Record<ActiveChainId, Set<string>> = {
     base: new Set<string>(),
     solana: new Set<string>(),
@@ -77,9 +200,7 @@ export async function aggregatePortfolio(
 
   for (const { result } of chainResults) {
     for (const token of result.tokens) {
-      if (token.balance > 0) {
-        addressesByChain[result.chain].add(token.address);
-      }
+      if (token.balance > 0) addressesByChain[result.chain].add(token.address);
     }
   }
 
@@ -95,7 +216,6 @@ export async function aggregatePortfolio(
     robinhood: robinhoodPrices,
   };
 
-  // 3. Build raw holdings enriched with DexScreener data
   const rawHoldings: TokenHolding[] = [];
   const chainStatusTracker: Record<
     ActiveChainId,
@@ -116,28 +236,40 @@ export async function aggregatePortfolio(
     const chain = result.chain;
     const tracker = chainStatusTracker[chain];
     tracker.hasWallet = true;
-    tracker.source = result.source;
+    if (tracker.source === 'idle' || result.source === 'unavailable') {
+      tracker.source = result.source;
+    } else if (tracker.source !== 'unavailable' && result.source === 'public-rpc') {
+      tracker.source = 'public-rpc';
+    }
     tracker.apiKeyMissing = tracker.apiKeyMissing || result.apiKeyMissing;
     tracker.apiKeyName = tracker.apiKeyName || result.apiKeyName;
-    if (result.error && !tracker.error) {
-      tracker.error = result.error;
+    if (result.error) {
+      const existingErrors = tracker.error ? tracker.error.split(' | ') : [];
+      if (!existingErrors.includes(result.error)) {
+        tracker.error = [...existingErrors, result.error].filter(Boolean).join(' | ');
+      }
     }
 
     const chainPriceMap = pricesByChain[chain];
-
     for (const token of result.tokens) {
       const lookupKey = isEvmChain(chain) ? token.address.toLowerCase() : token.address;
       const dex = chainPriceMap[lookupKey];
-      const priceUsd = dex?.priceUsd ?? null;
-      const priceChange24h = dex?.priceChange24h ?? null;
-      const valueUsd = priceUsd !== null ? token.balance * priceUsd : 0;
+      const candidatePriceUsd = dex?.priceUsd ?? null;
+      const candidateValueUsd =
+        candidatePriceUsd !== null ? token.balance * candidatePriceUsd : 0;
+      const valuationValid =
+        candidatePriceUsd !== null &&
+        Number.isFinite(candidateValueUsd) &&
+        candidateValueUsd >= 0;
+      const priceUsd = valuationValid ? candidatePriceUsd : null;
+      const priceChange24h = priceUsd !== null ? dex?.priceChange24h ?? null : null;
+      const valueUsd = valuationValid ? candidateValueUsd : 0;
 
       const resolvedSymbol = token.isNative
         ? token.symbol
         : dex?.symbol && (!token.symbol || token.symbol.includes('…'))
           ? dex.symbol
           : token.symbol;
-
       const resolvedName = token.isNative
         ? token.name
         : dex?.name && (!token.name || token.name.startsWith('SPL '))
@@ -145,7 +277,7 @@ export async function aggregatePortfolio(
           : token.name;
 
       rawHoldings.push({
-        id: `${chain}:${lookupKey}:${wallet.address.toLowerCase()}`,
+        id: buildHoldingId(chain, token.address, wallet.address, token.isNative),
         chain,
         address: token.address,
         symbol: resolvedSymbol,
@@ -167,15 +299,17 @@ export async function aggregatePortfolio(
     }
   }
 
-  // 4. Strictly filter zero-balance and < $0.01 dust tokens
   const { visible: holdings, stats: dustStats } = filterZeroAndDustTokens(
     rawHoldings,
     options?.dustThresholdUsd
   );
+  let unpricedTokenCount = holdings.filter((holding) => holding.priceUsd === null).length;
+  let portfolioDataComplete = isPortfolioDataComplete(
+    chainResults.map(({ result }) => result),
+    unpricedTokenCount
+  );
 
-  // 5. Compute totals & chain allocations
   let totalValueUsd = 0;
-  let weightedPrevValueUsd = 0;
   const valueByChain: Record<ActiveChainId, number> = {
     base: 0,
     solana: 0,
@@ -187,21 +321,27 @@ export async function aggregatePortfolio(
     robinhood: 0,
   };
 
-  for (const h of holdings) {
-    totalValueUsd += h.valueUsd;
-    valueByChain[h.chain] += h.valueUsd;
-    countByChain[h.chain] += 1;
-
-    if (h.priceChange24h !== null && h.priceChange24h > -99.9) {
-      weightedPrevValueUsd += h.valueUsd / (1 + h.priceChange24h / 100);
-    } else {
-      weightedPrevValueUsd += h.valueUsd;
+  for (const holding of holdings) {
+    const nextTotal = totalValueUsd + holding.valueUsd;
+    const nextChainTotal = valueByChain[holding.chain] + holding.valueUsd;
+    if (!Number.isFinite(nextTotal) || !Number.isFinite(nextChainTotal)) {
+      // Never let one extreme or corrupted valuation poison the entire portfolio total.
+      holding.priceUsd = null;
+      holding.priceChange24h = null;
+      holding.valueUsd = 0;
+      unpricedTokenCount += 1;
+      portfolioDataComplete = false;
+      continue;
     }
+    totalValueUsd = nextTotal;
+    valueByChain[holding.chain] = nextChainTotal;
+    countByChain[holding.chain] += 1;
   }
 
-  const change24hUsd = totalValueUsd - weightedPrevValueUsd;
-  const change24hPercent =
-    weightedPrevValueUsd > 0 ? (change24hUsd / weightedPrevValueUsd) * 100 : 0;
+  const performance24h = calculatePortfolio24hChange(holdings);
+  const change24hUsd = performance24h.change24hUsd;
+  const change24hPercent = performance24h.change24hPercent;
+  const change24hCoveragePercent = performance24h.coveragePercent;
 
   const allocations: ChainAllocation[] = ACTIVE_CHAIN_ORDER.map((chain) => {
     const val = valueByChain[chain];
@@ -221,7 +361,7 @@ export async function aggregatePortfolio(
 
   const now = Date.now();
   const signature = buildWalletSignature(activeWallets);
-  if (signature && totalValueUsd > 0) {
+  if (signature && portfolioDataComplete) {
     const snapshot: PortfolioSnapshot = {
       timestamp: now,
       totalValueUsd,
@@ -237,7 +377,10 @@ export async function aggregatePortfolio(
     totalValueUsd,
     change24hUsd,
     change24hPercent,
+    change24hCoveragePercent,
     holdings,
+    unpricedTokenCount,
+    portfolioDataComplete,
     allocations,
     dustStats,
     lastUpdatedAt: now,

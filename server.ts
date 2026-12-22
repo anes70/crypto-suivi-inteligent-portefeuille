@@ -3,6 +3,13 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
+import { isValidEvmAddress, isValidSolanaAddress } from './src/utils/validators';
+import { normalizeOhlcvRows } from './src/utils/ohlcv';
+import { formatUnits, parseRawTokenAmount } from './src/utils/units';
+import { findPreviousCompletedDailyClose } from './src/services/pnl/historicalPrice';
+import { calculateInboundCostBasisEstimate } from './src/services/pnl/inboundCostBasis';
+import { isExternalInboundTransfer } from './src/services/pnl/transferClassification';
+import { getUsableDexPairPrice, selectBestDexPairs } from './src/services/portfolio/dexscreenerPairSelection';
 import {
   getGeminiApiKey,
   getGroqApiKey,
@@ -14,7 +21,7 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number.parseInt(process.env.PORT || '3000', 10) || 3000;
 const BASE_PUBLIC_RPC = 'https://mainnet.base.org';
 const SOLANA_PUBLIC_RPC = 'https://api.mainnet-beta.solana.com';
 const ROBINHOOD_ALCHEMY_BASE_URL = (
@@ -97,9 +104,10 @@ function getHeliusKey(): string {
 }
 
 function normalizeActiveChain(raw: unknown): 'base' | 'solana' | 'robinhood' {
+  if (raw === 'base') return 'base';
   if (raw === 'solana') return 'solana';
   if (raw === 'robinhood') return 'robinhood';
-  return 'base';
+  throw new Error('Réseau non pris en charge.');
 }
 
 const socialCache = new Map<string, { timestamp: number; data: any }>();
@@ -369,14 +377,6 @@ async function fetchCryptoCompareNews(params: {
   return finalArticles;
 }
 
-function isValidEvmAddress(address: string): boolean {
-  return /^0x[a-fA-F0-9]{40}$/.test(address.trim());
-}
-
-function isValidSolanaAddress(address: string): boolean {
-  return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address.trim());
-}
-
 function encodeErc20BalanceOf(address: string): string {
   const cleanAddr = address.toLowerCase().replace(/^0x/, '').padStart(64, '0');
   return `0x70a08231${cleanAddr}`;
@@ -411,13 +411,55 @@ function decodeAbiString(hex: string | undefined | null): string {
   }
 }
 
-function formatUnits(raw: bigint, decimals: number): number {
-  if (raw === 0n) return 0;
-  const divisor = 10n ** BigInt(decimals);
-  const whole = raw / divisor;
-  const frac = raw % divisor;
-  const fracStr = frac.toString().padStart(decimals, '0').slice(0, 12);
-  return Number(`${whole.toString()}.${fracStr}`);
+async function fetchAlchemyTokenMetadata(
+  rpcUrl: string,
+  contractAddresses: string[]
+): Promise<Map<string, { decimals: number; symbol?: string; name?: string; logo?: string }>> {
+  const metadata = new Map<string, { decimals: number; symbol?: string; name?: string; logo?: string }>();
+  const chunkSize = 50;
+
+  for (let offset = 0; offset < contractAddresses.length; offset += chunkSize) {
+    const chunk = contractAddresses.slice(offset, offset + chunkSize);
+    const requests = chunk.map((address, index) => ({
+      jsonrpc: '2.0',
+      id: index + 1,
+      method: 'alchemy_getTokenMetadata',
+      params: [address],
+    }));
+
+    try {
+      const response = await rpcFetch(rpcUrl, requests);
+      if (!Array.isArray(response)) continue;
+      const byId = new Map<number, any>(
+        response.filter((item: any) => Number.isInteger(item?.id)).map((item: any): [number, any] => [item.id, item])
+      );
+
+      chunk.forEach((address, index) => {
+        const item = byId.get(index + 1);
+        const result = item?.result;
+        const decimals = result?.decimals;
+        if (
+          item?.error ||
+          !Number.isInteger(decimals) ||
+          decimals < 0 ||
+          decimals > 36
+        ) {
+          return;
+        }
+
+        metadata.set(address.toLowerCase(), {
+          decimals,
+          symbol: typeof result.symbol === 'string' ? result.symbol : undefined,
+          name: typeof result.name === 'string' ? result.name : undefined,
+          logo: typeof result.logo === 'string' ? result.logo : undefined,
+        });
+      });
+    } catch {
+      // A failed metadata batch is reported to the caller; never guess token decimals.
+    }
+  }
+
+  return metadata;
 }
 
 async function rpcFetch(url: string, payload: unknown, timeoutMs = 12_000) {
@@ -440,11 +482,17 @@ async function rpcFetch(url: string, payload: unknown, timeoutMs = 12_000) {
   }
 }
 
+interface DexPriceFetchResult {
+  prices: Record<string, DexPriceResult>;
+  fetchedAt: number;
+  cacheHit: boolean;
+}
+
 async function fetchDexScreenerPrices(
   chain: 'base' | 'solana' | 'robinhood',
   addresses: string[],
   force = false
-): Promise<Record<string, DexPriceResult>> {
+): Promise<DexPriceFetchResult> {
   const isEvm = chain !== 'solana';
   const uniqueAddresses = Array.from(
     new Set(
@@ -454,13 +502,15 @@ async function fetchDexScreenerPrices(
     )
   );
 
-  if (uniqueAddresses.length === 0) return {};
+  if (uniqueAddresses.length === 0) {
+    return { prices: {}, fetchedAt: Date.now(), cacheHit: false };
+  }
 
   const cacheKey = `${chain}:${uniqueAddresses.slice().sort().join(',')}`;
   if (!force) {
     const cached = priceCache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < PRICE_CACHE_TTL_MS) {
-      return cached.data;
+      return { prices: cached.data, fetchedAt: cached.timestamp, cacheHit: true };
     }
   }
 
@@ -504,43 +554,51 @@ async function fetchDexScreenerPrices(
       }
     }
 
-    // Group pairs by baseToken address matching requested chain
-    const bestPairByAddress = new Map<string, any>();
-    for (const pair of pairs) {
-      if (!pair || pair.chainId !== chain || !pair.baseToken?.address) continue;
-      const addrKey = isEvm ? pair.baseToken.address.toLowerCase() : pair.baseToken.address;
-      const liq = Number(pair.liquidity?.usd ?? 0);
-      const existing = bestPairByAddress.get(addrKey);
-      const existingLiq = existing ? Number(existing.liquidity?.usd ?? 0) : -1;
-      if (!existing || liq > existingLiq) {
-        bestPairByAddress.set(addrKey, pair);
-      }
-    }
+    // DexScreener's priceUsd is the base-token price, not the quote-token price.
+    // Select the deepest valid market, and never trust a price from a zero-liquidity pool.
+    const bestPairByAddress = selectBestDexPairs(chain, chunk, pairs);
 
     for (const addr of chunk) {
       const pair = bestPairByAddress.get(addr);
       if (pair) {
-        const parsedPrice = pair.priceUsd !== undefined ? Number(pair.priceUsd) : null;
+        const parsedPrice = getUsableDexPairPrice(pair);
+        const parsedChange = Number((pair as any).priceChange?.h24);
+        const rawLiquidity = (pair as any).liquidity?.usd;
+        const parsedLiquidity = Number(rawLiquidity);
+        const rawFdv = (pair as any).fdv;
+        const parsedFdv = Number(rawFdv);
         results[addr] = {
           address: addr,
-          priceUsd: parsedPrice !== null && Number.isFinite(parsedPrice) ? parsedPrice : null,
+          priceUsd: parsedPrice,
           priceChange24h:
-            pair.priceChange?.h24 !== undefined && Number.isFinite(Number(pair.priceChange.h24))
-              ? Number(pair.priceChange.h24)
+            (pair as any).priceChange?.h24 !== undefined &&
+            (pair as any).priceChange?.h24 !== null &&
+            (pair as any).priceChange?.h24 !== '' &&
+            Number.isFinite(parsedChange) &&
+            parsedChange > -100
+              ? parsedChange
               : null,
           liquidityUsd:
-            pair.liquidity?.usd !== undefined && Number.isFinite(Number(pair.liquidity.usd))
-              ? Number(pair.liquidity.usd)
+            rawLiquidity !== undefined &&
+            rawLiquidity !== null &&
+            rawLiquidity !== '' &&
+            Number.isFinite(parsedLiquidity) &&
+            parsedLiquidity >= 0
+              ? parsedLiquidity
               : null,
           fdv:
-            pair.fdv !== undefined && Number.isFinite(Number(pair.fdv))
-              ? Number(pair.fdv)
+            rawFdv !== undefined &&
+            rawFdv !== null &&
+            rawFdv !== '' &&
+            Number.isFinite(parsedFdv) &&
+            parsedFdv >= 0
+              ? parsedFdv
               : null,
-          symbol: pair.baseToken?.symbol || undefined,
-          name: pair.baseToken?.name || undefined,
-          imageUrl: pair.info?.imageUrl || undefined,
-          pairUrl: pair.url || undefined,
-          dexId: pair.dexId || undefined,
+          symbol: typeof pair.baseToken?.symbol === 'string' ? pair.baseToken.symbol : undefined,
+          name: typeof pair.baseToken?.name === 'string' ? pair.baseToken.name : undefined,
+          imageUrl: typeof pair.info?.imageUrl === 'string' ? pair.info.imageUrl : undefined,
+          pairUrl: typeof pair.url === 'string' ? pair.url : undefined,
+          dexId: typeof pair.dexId === 'string' ? pair.dexId : undefined,
         };
       } else {
         results[addr] = {
@@ -563,12 +621,17 @@ async function fetchDexScreenerPrices(
   ) {
     try {
       const ethRef = await fetchDexScreenerPrices('base', [wethLower], force);
-      if (ethRef[wethLower]?.priceUsd !== null) {
+      const referencePrice = ethRef.prices[wethLower]?.priceUsd;
+      if (typeof referencePrice === 'number' && Number.isFinite(referencePrice) && referencePrice > 0) {
         results[wethLower] = {
-          ...ethRef[wethLower],
           address: wethLower,
           symbol: 'ETH',
-          name: 'Ether (Robinhood)',
+          name: 'Ether (Robinhood, prix de référence Base)',
+          priceUsd: referencePrice,
+          priceChange24h: ethRef.prices[wethLower]?.priceChange24h ?? null,
+          // Base liquidity/FDV do not describe a Robinhood Chain pool.
+          liquidityUsd: null,
+          fdv: null,
         };
       }
     } catch {
@@ -576,8 +639,9 @@ async function fetchDexScreenerPrices(
     }
   }
 
-  priceCache.set(cacheKey, { timestamp: Date.now(), data: results });
-  return results;
+  const fetchedAt = Date.now();
+  priceCache.set(cacheKey, { timestamp: fetchedAt, data: results });
+  return { prices: results, fetchedAt, cacheHit: false };
 }
 
 async function startServer() {
@@ -607,6 +671,7 @@ async function startServer() {
 
   app.post('/api/chains/base/balances', async (req, res) => {
     try {
+      let missingMetadataCount = 0;
       const address = String(req.body?.address || '').trim();
       const customTokens: string[] = Array.isArray(req.body?.customTokens)
         ? req.body.customTokens.filter((t: unknown) => typeof t === 'string' && isValidEvmAddress(t))
@@ -631,7 +696,10 @@ async function startServer() {
         params: [address, 'latest'],
       });
 
-      const nativeRaw = decodeUint256Hex(ethBalanceRes?.result);
+      if (ethBalanceRes?.error || typeof ethBalanceRes?.result !== 'string') {
+        throw new Error(ethBalanceRes?.error?.message || 'Réponse RPC Base invalide pour le solde ETH.');
+      }
+      const nativeRaw = decodeUint256Hex(ethBalanceRes.result);
       const nativeBalance = formatUnits(nativeRaw, 18);
 
       const tokens: Array<{
@@ -666,42 +734,43 @@ async function startServer() {
           params: [address, 'erc20'],
         });
 
+        if (tokenBalancesRes?.error || !Array.isArray(tokenBalancesRes?.result?.tokenBalances)) {
+          throw new Error(
+            tokenBalancesRes?.error?.message || 'Réponse Alchemy invalide pour la découverte des tokens ERC-20.'
+          );
+        }
         const rawList: Array<{ contractAddress: string; tokenBalance: string }> =
-          tokenBalancesRes?.result?.tokenBalances || [];
+          tokenBalancesRes.result.tokenBalances;
 
-        const nonZeroContracts = rawList
-          .filter((item) => decodeUint256Hex(item.tokenBalance) > 0n)
-          .slice(0, 80);
+        const nonZeroContracts = rawList.filter(
+          (item) => decodeUint256Hex(item.tokenBalance) > 0n
+        );
+        const metadataByAddress = await fetchAlchemyTokenMetadata(
+          rpcUrl,
+          nonZeroContracts.map((item) => item.contractAddress)
+        );
+        for (const item of nonZeroContracts) {
+          const addressKey = item.contractAddress.toLowerCase();
+          const meta = metadataByAddress.get(addressKey);
+          if (!meta) {
+            // Without decimals, converting raw token units would fabricate a balance.
+            missingMetadataCount += 1;
+            continue;
+          }
 
-        if (nonZeroContracts.length > 0) {
-          const metadataBatch = nonZeroContracts.map((item, idx) => ({
-            jsonrpc: '2.0',
-            id: 100 + idx,
-            method: 'alchemy_getTokenMetadata',
-            params: [item.contractAddress],
-          }));
-
-          const metaResults = await rpcFetch(rpcUrl, metadataBatch);
-          const metaArray = Array.isArray(metaResults) ? metaResults : [];
-
-          for (let i = 0; i < nonZeroContracts.length; i++) {
-            const item = nonZeroContracts[i];
-            const meta = metaArray[i]?.result || {};
-            const decimals = typeof meta.decimals === 'number' ? meta.decimals : 18;
-            const raw = decodeUint256Hex(item.tokenBalance);
-            const balance = formatUnits(raw, decimals);
-            if (balance > 0) {
-              tokens.push({
-                address: item.contractAddress.toLowerCase(),
-                symbol: meta.symbol || 'ERC20',
-                name: meta.name || 'Unknown Token',
-                decimals,
-                balance,
-                rawBalance: raw.toString(),
-                isNative: false,
-                logoUrl: meta.logo || undefined,
-              });
-            }
+          const raw = decodeUint256Hex(item.tokenBalance);
+          const balance = formatUnits(raw, meta.decimals);
+          if (balance > 0) {
+            tokens.push({
+              address: addressKey,
+              symbol: meta.symbol || 'ERC20',
+              name: meta.name || 'Unknown Token',
+              decimals: meta.decimals,
+              balance,
+              rawBalance: raw.toString(),
+              isNative: false,
+              logoUrl: meta.logo,
+            });
           }
         }
       } else {
@@ -776,8 +845,15 @@ async function startServer() {
             const decHex = metaArr.find((r: any) => r.id === baseId)?.result;
             const symHex = metaArr.find((r: any) => r.id === baseId + 1)?.result;
             const nameHex = metaArr.find((r: any) => r.id === baseId + 2)?.result;
-            const decimalsNum = Number(decodeUint256Hex(decHex));
-            const decimals = decimalsNum > 0 && decimalsNum <= 36 ? decimalsNum : 18;
+            const decimalsNum =
+              typeof decHex === 'string' && /^0x[0-9a-f]+$/i.test(decHex)
+                ? Number(decodeUint256Hex(decHex))
+                : Number.NaN;
+            if (!Number.isInteger(decimalsNum) || decimalsNum < 0 || decimalsNum > 36) {
+              missingMetadataCount += 1;
+              return;
+            }
+            const decimals = decimalsNum;
             const raw = customRawBalances.get(t.address.toLowerCase()) || 0n;
             const balance = formatUnits(raw, decimals);
             if (balance > 0) {
@@ -802,6 +878,9 @@ async function startServer() {
         apiKeyMissing: !usingAlchemy,
         apiKeyName: !usingAlchemy ? 'NEXT_PUBLIC_ALCHEMY_API_KEY' : null,
         tokens,
+        ...(missingMetadataCount > 0
+          ? { error: `${missingMetadataCount} token(s) ignoré(s) : métadonnées/decimals Alchemy indisponibles.` }
+          : {}),
       });
     } catch (error: any) {
       res.status(502).json({
@@ -879,6 +958,7 @@ async function startServer() {
 
       // 2. Discover ERC-20 tokens via Alchemy Token API
       let alchemyTokenSuccess = false;
+      let missingMetadataCount = 0;
       try {
         const tokenBalancesRes = await rpcFetch(rpcUrl, {
           jsonrpc: '2.0',
@@ -892,39 +972,35 @@ async function startServer() {
           const rawList: Array<{ contractAddress: string; tokenBalance: string }> =
             tokenBalancesRes.result.tokenBalances;
 
-          const nonZeroContracts = rawList
-            .filter((item) => decodeUint256Hex(item.tokenBalance) > 0n)
-            .slice(0, 80);
+          const nonZeroContracts = rawList.filter(
+            (item) => decodeUint256Hex(item.tokenBalance) > 0n
+          );
+          const metadataByAddress = await fetchAlchemyTokenMetadata(
+            rpcUrl,
+            nonZeroContracts.map((item) => item.contractAddress)
+          );
 
-          if (nonZeroContracts.length > 0) {
-            const metadataBatch = nonZeroContracts.map((item, idx) => ({
-              jsonrpc: '2.0',
-              id: 100 + idx,
-              method: 'alchemy_getTokenMetadata',
-              params: [item.contractAddress],
-            }));
+          for (const item of nonZeroContracts) {
+            const addressKey = item.contractAddress.toLowerCase();
+            const meta = metadataByAddress.get(addressKey);
+            if (!meta) {
+              missingMetadataCount += 1;
+              continue;
+            }
 
-            const metaResults = await rpcFetch(rpcUrl, metadataBatch).catch(() => []);
-            const metaArray = Array.isArray(metaResults) ? metaResults : [];
-
-            for (let i = 0; i < nonZeroContracts.length; i++) {
-              const item = nonZeroContracts[i];
-              const meta = metaArray[i]?.result || {};
-              const decimals = typeof meta.decimals === 'number' ? meta.decimals : 18;
-              const raw = decodeUint256Hex(item.tokenBalance);
-              const balance = formatUnits(raw, decimals);
-              if (balance > 0) {
-                tokens.push({
-                  address: item.contractAddress.toLowerCase(),
-                  symbol: meta.symbol || 'ERC20',
-                  name: meta.name || 'Robinhood Token',
-                  decimals,
-                  balance,
-                  rawBalance: raw.toString(),
-                  isNative: false,
-                  logoUrl: meta.logo || undefined,
-                });
-              }
+            const raw = decodeUint256Hex(item.tokenBalance);
+            const balance = formatUnits(raw, meta.decimals);
+            if (balance > 0) {
+              tokens.push({
+                address: addressKey,
+                symbol: meta.symbol || 'ERC20',
+                name: meta.name || 'Robinhood Token',
+                decimals: meta.decimals,
+                balance,
+                rawBalance: raw.toString(),
+                isNative: false,
+                logoUrl: meta.logo,
+              });
             }
           }
         }
@@ -968,8 +1044,15 @@ async function startServer() {
             const decHex = metaArr.find((r: any) => r.id === baseId)?.result;
             const symHex = metaArr.find((r: any) => r.id === baseId + 1)?.result;
             const nameHex = metaArr.find((r: any) => r.id === baseId + 2)?.result;
-            const decNum = Number(decodeUint256Hex(decHex));
-            const decimals = decNum > 0 && decNum <= 36 ? decNum : 18;
+            const decNum =
+              typeof decHex === 'string' && /^0x[0-9a-f]+$/i.test(decHex)
+                ? Number(decodeUint256Hex(decHex))
+                : Number.NaN;
+            if (!Number.isInteger(decNum) || decNum < 0 || decNum > 36) {
+              missingMetadataCount += 1;
+              return;
+            }
+            const decimals = decNum;
             const balance = formatUnits(t.raw, decimals);
             if (balance > 0) {
               tokens.push({
@@ -993,6 +1076,9 @@ async function startServer() {
         apiKeyMissing: false,
         apiKeyName: null,
         tokens,
+        ...(missingMetadataCount > 0
+          ? { error: `${missingMetadataCount} token(s) ignoré(s) : métadonnées/decimals Alchemy indisponibles.` }
+          : {}),
       });
     } catch (error: any) {
       res.status(502).json({
@@ -1221,27 +1307,60 @@ async function startServer() {
         isNative: boolean;
         logoUrl?: string;
       }> = [];
+      let heliusDasWarning: string | null = null;
 
       if (usingHelius) {
         try {
-          const dasRes = await rpcFetch(rpcUrl, {
-            jsonrpc: '2.0',
-            id: 1,
-            method: 'getAssetsByOwner',
-            params: {
-              ownerAddress: address,
-              page: 1,
-              limit: 200,
-              displayOptions: {
-                showFungible: true,
-                showNativeBalance: true,
-              },
-            },
-          });
+          const itemsById = new Map<string, any>();
+          let page = 1;
+          let nativeBalanceLamports = 0n;
+          let paginationWarning: string | null = null;
+          let invalidTokenMetadataCount = 0;
 
-          const result = dasRes?.result;
-          const lamports = BigInt(result?.nativeBalance?.lamports ?? 0);
-          const solBalance = formatUnits(lamports, 9);
+          while (true) {
+            const dasRes = await rpcFetch(rpcUrl, {
+              jsonrpc: '2.0',
+              id: page,
+              method: 'getAssetsByOwner',
+              params: {
+                ownerAddress: address,
+                page,
+                limit: 200,
+                displayOptions: {
+                  showFungible: true,
+                  showNativeBalance: page === 1,
+                },
+              },
+            });
+
+            if (dasRes?.error) {
+              throw new Error(dasRes.error.message || 'Erreur Helius DAS.');
+            }
+            const result = dasRes?.result;
+            if (!result || !Array.isArray(result.items)) {
+              throw new Error('Réponse Helius DAS invalide ou incomplète.');
+            }
+
+            if (page === 1) {
+              nativeBalanceLamports = BigInt(result?.nativeBalance?.lamports ?? 0);
+            }
+
+            let addedOnPage = 0;
+            for (const item of result.items) {
+              if (typeof item?.id !== 'string' || itemsById.has(item.id)) continue;
+              itemsById.set(item.id, item);
+              addedOnPage += 1;
+            }
+
+            if (result.items.length < 200) break;
+            if (addedOnPage === 0) {
+              paginationWarning = 'La pagination Helius n’a pas progressé : certains actifs peuvent manquer.';
+              break;
+            }
+            page += 1;
+          }
+
+          const solBalance = formatUnits(nativeBalanceLamports, 9);
           if (solBalance > 0) {
             tokens.push({
               address: WSOL_MINT,
@@ -1249,18 +1368,33 @@ async function startServer() {
               name: 'Solana',
               decimals: 9,
               balance: solBalance,
-              rawBalance: lamports.toString(),
+              rawBalance: nativeBalanceLamports.toString(),
               isNative: true,
             });
           }
 
-          const items: any[] = Array.isArray(result?.items) ? result.items : [];
+          const items: any[] = Array.from(itemsById.values());
           for (const item of items) {
             if (item.interface !== 'FungibleToken' && item.interface !== 'FungibleAsset') continue;
             const tokenInfo = item.token_info;
-            if (!tokenInfo || !tokenInfo.balance) continue;
-            const decimals = typeof tokenInfo.decimals === 'number' ? tokenInfo.decimals : 0;
-            const raw = BigInt(tokenInfo.balance);
+            if (!tokenInfo || tokenInfo.balance === null || tokenInfo.balance === undefined) continue;
+            const decimals = tokenInfo.decimals;
+            const rawBalanceText =
+              typeof tokenInfo.balance === 'string'
+                ? tokenInfo.balance
+                : Number.isSafeInteger(tokenInfo.balance)
+                  ? String(tokenInfo.balance)
+                  : '';
+            if (
+              !Number.isInteger(decimals) ||
+              decimals < 0 ||
+              decimals > 255 ||
+              !/^\\d+$/.test(rawBalanceText)
+            ) {
+              invalidTokenMetadataCount += 1;
+              continue;
+            }
+            const raw = BigInt(rawBalanceText);
             const balance = formatUnits(raw, decimals);
             if (balance <= 0) continue;
 
@@ -1282,10 +1416,18 @@ async function startServer() {
             source: 'helius',
             apiKeyMissing: false,
             apiKeyName: null,
+            ...([paginationWarning, invalidTokenMetadataCount > 0
+              ? `${invalidTokenMetadataCount} actif(s) ignoré(s) : solde brut ou décimales Helius invalides.`
+              : null].filter(Boolean).length > 0
+              ? { error: [paginationWarning, invalidTokenMetadataCount > 0
+                  ? `${invalidTokenMetadataCount} actif(s) ignoré(s) : solde brut ou décimales Helius invalides.`
+                  : null].filter(Boolean).join(' ') }
+              : {}),
             tokens,
           });
           return;
-        } catch {
+        } catch (error: any) {
+          heliusDasWarning = error?.message || 'Helius DAS indisponible ; repli RPC standard.';
           // Fall through to standard JSON-RPC on Helius URL
         }
       }
@@ -1307,7 +1449,10 @@ async function startServer() {
             { programId: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA' },
             { encoding: 'jsonParsed' },
           ],
-        }),
+        }).catch((error: any) => ({
+          result: { value: [] },
+          error: { message: error?.message || 'Échec du programme SPL Token.' },
+        })),
         rpcFetch(rpcUrl, {
           jsonrpc: '2.0',
           id: 3,
@@ -1317,13 +1462,21 @@ async function startServer() {
             { programId: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' },
             { encoding: 'jsonParsed' },
           ],
-        }).catch(() => ({ result: { value: [] } })),
+        }).catch((error: any) => ({
+          result: { value: [] },
+          error: { message: error?.message || 'Échec du programme Token-2022.' },
+        })),
       ]);
 
       if (balRes?.error) {
         throw new Error(balRes.error.message || 'Erreur RPC Solana');
       }
 
+      if (splRes?.error && token2022Res?.error) {
+        throw new Error('Impossible de lire les comptes SPL Token et Token-2022.');
+      }
+      const tokenReadWarnings = [heliusDasWarning, splRes?.error?.message, token2022Res?.error?.message]
+        .filter((message): message is string => typeof message === 'string' && message.length > 0);
       const lamports = BigInt(balRes?.result?.value ?? 0);
       const solBalance = formatUnits(lamports, 9);
       if (solBalance > 0) {
@@ -1339,25 +1492,43 @@ async function startServer() {
       }
 
       const allAccounts = [
-        ...(splRes?.result?.value || []),
-        ...(token2022Res?.result?.value || []),
+        ...(Array.isArray(splRes?.result?.value) ? splRes.result.value : []),
+        ...(Array.isArray(token2022Res?.result?.value) ? token2022Res.result.value : []),
       ];
 
       // Aggregate by mint in case multiple token accounts exist for the same mint
       const mintAgg = new Map<string, { raw: bigint; decimals: number }>();
+      const invalidMints = new Set<string>();
       for (const acc of allAccounts) {
         const parsed = acc?.account?.data?.parsed?.info;
         const mint = parsed?.mint;
         const tokenAmount = parsed?.tokenAmount;
         if (!mint || !tokenAmount) continue;
-        const raw = BigInt(tokenAmount.amount || '0');
-        const decimals = Number(tokenAmount.decimals ?? 0);
+        const rawAmount = tokenAmount.amount;
+        const decimals = Number(tokenAmount.decimals);
+        if (
+          typeof rawAmount !== 'string' ||
+          !/^\\d+$/.test(rawAmount) ||
+          !Number.isInteger(decimals) ||
+          decimals < 0 ||
+          decimals > 255
+        ) {
+          tokenReadWarnings.push(`Métadonnées de solde invalides pour le mint ${mint}.`);
+          continue;
+        }
+        const raw = BigInt(rawAmount);
         if (raw <= 0n) continue;
 
         const existing = mintAgg.get(mint);
         if (existing) {
+          if (existing.decimals !== decimals) {
+            mintAgg.delete(mint);
+            invalidMints.add(mint);
+            tokenReadWarnings.push(`Décimales incohérentes pour le mint ${mint}.`);
+            continue;
+          }
           existing.raw += raw;
-        } else {
+        } else if (!invalidMints.has(mint)) {
           mintAgg.set(mint, { raw, decimals });
         }
       }
@@ -1383,6 +1554,9 @@ async function startServer() {
         source: usingHelius ? 'helius' : 'public-rpc',
         apiKeyMissing: !usingHelius,
         apiKeyName: !usingHelius ? 'NEXT_PUBLIC_HELIUS_API_KEY' : null,
+        ...(tokenReadWarnings.length > 0
+          ? { error: `Lecture Solana partielle : ${tokenReadWarnings.join(' ; ')}` }
+          : {}),
         tokens,
       });
     } catch (error: any) {
@@ -1403,12 +1577,44 @@ async function startServer() {
 
   app.post('/api/prices/dexscreener', async (req, res) => {
     try {
-      const chain = normalizeActiveChain(req.body?.chain);
-      const addresses: string[] = Array.isArray(req.body?.addresses) ? req.body.addresses : [];
-      const force = Boolean(req.body?.force);
+      const rawChain = req.body?.chain;
+      if (rawChain !== 'base' && rawChain !== 'solana' && rawChain !== 'robinhood') {
+        res.status(400).json({ error: 'Réseau non pris en charge.' });
+        return;
+      }
+      const chain = normalizeActiveChain(rawChain);
+      const rawAddresses = req.body?.addresses ?? [];
+      if (
+        !Array.isArray(rawAddresses) ||
+        rawAddresses.some((address: unknown) => typeof address !== 'string' || address.trim().length === 0)
+      ) {
+        res.status(400).json({ error: 'La liste des adresses de tokens est invalide.' });
+        return;
+      }
 
-      const prices = await fetchDexScreenerPrices(chain, addresses, force);
-      res.json({ chain, prices, fetchedAt: Date.now() });
+      const addresses = rawAddresses.map((address: string) => address.trim());
+      const invalidAddress = addresses.find((address: string) =>
+        chain === 'solana' ? !isValidSolanaAddress(address) : !isValidEvmAddress(address)
+      );
+      if (invalidAddress) {
+        res.status(400).json({ error: 'Une ou plusieurs adresses de tokens sont invalides pour ce réseau.' });
+        return;
+      }
+
+      if (req.body?.force !== undefined && typeof req.body.force !== 'boolean') {
+        res.status(400).json({ error: 'Le paramètre force doit être un booléen.' });
+        return;
+      }
+      const force = req.body?.force === true;
+
+      const result = await fetchDexScreenerPrices(chain, addresses, force);
+      res.json({
+        chain,
+        prices: result.prices,
+        fetchedAt: result.fetchedAt,
+        cacheHit: result.cacheHit,
+        ageMs: Math.max(0, Date.now() - result.fetchedAt),
+      });
     } catch (error: any) {
       res.status(502).json({
         error: error?.message || 'Impossible de joindre DexScreener.',
@@ -1418,12 +1624,20 @@ async function startServer() {
 
   app.post('/api/onchain/token-metrics', async (req, res) => {
     try {
-      const chain = normalizeActiveChain(req.body?.chain);
+      const rawChain = req.body?.chain;
+      if (rawChain !== 'base' && rawChain !== 'solana' && rawChain !== 'robinhood') {
+        res.status(400).json({ error: 'Réseau non pris en charge.' });
+        return;
+      }
+      const chain = normalizeActiveChain(rawChain);
       const rawAddress = String(req.body?.address || '').trim();
       const address = chain !== 'solana' ? rawAddress.toLowerCase() : rawAddress;
 
-      if (!address) {
-        res.status(400).json({ error: 'Adresse du contrat manquante.' });
+      const validAddress = chain === 'solana'
+        ? isValidSolanaAddress(address)
+        : isValidEvmAddress(address);
+      if (!validAddress) {
+        res.status(400).json({ error: 'Adresse de token invalide pour ce réseau.' });
         return;
       }
 
@@ -1439,6 +1653,13 @@ async function startServer() {
         ).then(async (r) => (r.ok ? r.json() : null)),
       ]);
 
+      const parseNum = (v: unknown): number | null => {
+        if (typeof v !== 'number' && typeof v !== 'string') return null;
+        if (typeof v === 'string' && v.trim() === '') return null;
+        const n = Number(v);
+        return Number.isFinite(n) ? n : null;
+      };
+
       // Parse DexScreener pairs
       let dexPairs: any[] = [];
       if (dexResult.status === 'fulfilled' && dexResult.value) {
@@ -1447,7 +1668,7 @@ async function startServer() {
       }
       dexPairs = dexPairs
         .filter((p) => p && p.chainId === chain)
-        .sort((a, b) => Number(b?.liquidity?.usd ?? 0) - Number(a?.liquidity?.usd ?? 0));
+        .sort((a, b) => (parseNum(b?.liquidity?.usd) ?? -1) - (parseNum(a?.liquidity?.usd) ?? -1));
       const topDexPair = dexPairs[0] || null;
 
       // Parse GeckoTerminal pools
@@ -1455,22 +1676,18 @@ async function startServer() {
       if (geckoResult.status === 'fulfilled' && geckoResult.value?.data) {
         geckoPools = Array.isArray(geckoResult.value.data) ? geckoResult.value.data : [];
       }
-      const topGeckoPool =
-        geckoPools.find(
-          (p) =>
-            topDexPair?.pairAddress &&
-            p?.attributes?.address?.toLowerCase() === topDexPair.pairAddress.toLowerCase()
-        ) ||
-        geckoPools[0] ||
-        null;
+      // If DexScreener selected a specific pair, only combine GeckoTerminal
+      // metrics from that exact pool. Falling back to geckoPools[0] here can mix
+      // liquidity/volume/transaction data from a different pool.
+      const topGeckoPool = topDexPair?.pairAddress
+        ? geckoPools.find(
+            (p) =>
+              typeof p?.attributes?.address === 'string' &&
+              p.attributes.address.toLowerCase() === topDexPair.pairAddress.toLowerCase()
+          ) || null
+        : geckoPools[0] || null;
 
       const gAttr = topGeckoPool?.attributes || null;
-
-      const parseNum = (v: unknown): number | null => {
-        if (v === null || v === undefined || v === '') return null;
-        const n = Number(v);
-        return Number.isFinite(n) ? n : null;
-      };
 
       const poolAddress =
         topGeckoPool?.attributes?.address || topDexPair?.pairAddress || null;
@@ -1521,8 +1738,11 @@ async function startServer() {
         geckoTerminalUrl: poolAddress
           ? `https://www.geckoterminal.com/${geckoNetwork}/pools/${poolAddress}`
           : `https://www.geckoterminal.com/${geckoNetwork}/tokens/${address}`,
+        // A pool with measured zero liquidity cannot provide an executable market price.
         priceUsd:
-          parseNum(topDexPair?.priceUsd) ?? parseNum(gAttr?.base_token_price_usd),
+          liquidityUsd === 0
+            ? null
+            : parseNum(topDexPair?.priceUsd) ?? parseNum(gAttr?.base_token_price_usd),
         priceChange1h:
           parseNum(topDexPair?.priceChange?.h1) ??
           parseNum(gAttr?.price_change_percentage?.h1),
@@ -1563,17 +1783,39 @@ async function startServer() {
 
   app.post('/api/onchain/ohlcv', async (req, res) => {
     try {
-      const chain = normalizeActiveChain(req.body?.chain);
+      const rawChain = req.body?.chain;
+      if (rawChain !== 'base' && rawChain !== 'solana' && rawChain !== 'robinhood') {
+        res.status(400).json({ error: 'Réseau non pris en charge.' });
+        return;
+      }
+      const chain = normalizeActiveChain(rawChain);
       const poolAddress = String(req.body?.poolAddress || '').trim();
+      const rawTimeframe = req.body?.timeframe ?? 'hour';
       const timeframe =
-        req.body?.timeframe === 'day' || req.body?.timeframe === 'minute'
-          ? req.body.timeframe
-          : 'hour';
-      const aggregate = Number(req.body?.aggregate || 1);
-      const limit = Math.min(300, Math.max(30, Number(req.body?.limit || 220)));
+        rawTimeframe === 'day' || rawTimeframe === 'minute' || rawTimeframe === 'hour'
+          ? rawTimeframe
+          : null;
+      const aggregate = Number(req.body?.aggregate ?? 1);
+      const requestedLimit = Number(req.body?.limit ?? 220);
+      const limit = Math.min(300, Math.max(30, requestedLimit));
+      const validPoolAddress = chain === 'solana'
+        ? isValidSolanaAddress(poolAddress)
+        : isValidEvmAddress(poolAddress);
 
-      if (!poolAddress) {
-        res.status(400).json({ error: 'Adresse de pool requise pour les bougies OHLCV.' });
+      if (!validPoolAddress) {
+        res.status(400).json({ error: 'Adresse de pool invalide pour ce réseau.' });
+        return;
+      }
+      if (!timeframe) {
+        res.status(400).json({ error: 'Unité OHLCV invalide.' });
+        return;
+      }
+      if (!Number.isInteger(aggregate) || aggregate < 1 || aggregate > 60) {
+        res.status(400).json({ error: 'Agrégation OHLCV invalide (entier entre 1 et 60 attendu).' });
+        return;
+      }
+      if (!Number.isInteger(requestedLimit)) {
+        res.status(400).json({ error: 'Limite OHLCV invalide.' });
         return;
       }
 
@@ -1592,27 +1834,8 @@ async function startServer() {
       }
 
       const payload = await gtRes.json();
-      const rawList: any[] = payload?.data?.attributes?.ohlcv_list || [];
-
-      // GeckoTerminal returns newest-first [timestampSec, open, high, low, close, volume]
-      const candles = rawList
-        .map((row) => ({
-          time: Number(row[0]),
-          open: Number(row[1]),
-          high: Number(row[2]),
-          low: Number(row[3]),
-          close: Number(row[4]),
-          volume: Number(row[5]),
-        }))
-        .filter(
-          (c) =>
-            Number.isFinite(c.time) &&
-            Number.isFinite(c.open) &&
-            Number.isFinite(c.high) &&
-            Number.isFinite(c.low) &&
-            Number.isFinite(c.close)
-        )
-        .sort((a, b) => a.time - b.time);
+      const rawList: unknown = payload?.data?.attributes?.ohlcv_list;
+      const candles = normalizeOhlcvRows(rawList);
 
       res.json({
         chain,
@@ -1630,14 +1853,28 @@ async function startServer() {
 
   app.post('/api/pnl/cost-basis', async (req, res) => {
     try {
-      const chain = normalizeActiveChain(req.body?.chain);
+      const rawChain = req.body?.chain;
+      if (rawChain !== 'base' && rawChain !== 'solana' && rawChain !== 'robinhood') {
+        res.status(400).json({ error: 'Réseau non pris en charge.' });
+        return;
+      }
+      const chain = normalizeActiveChain(rawChain);
       const walletAddress = String(req.body?.walletAddress || '').trim();
       const tokenAddress = String(req.body?.tokenAddress || '').trim();
       const poolAddress = String(req.body?.poolAddress || '').trim();
-      const isNative = Boolean(req.body?.isNative);
+      if (typeof req.body?.isNative !== 'boolean') {
+        res.status(400).json({ error: 'Le champ isNative doit être un booléen.' });
+        return;
+      }
+      const isNative = req.body.isNative;
+      const validateAddress = chain === 'solana' ? isValidSolanaAddress : isValidEvmAddress;
 
-      if (!walletAddress || !tokenAddress) {
-        res.status(400).json({ error: 'Adresse wallet et contrat token requis.' });
+      if (!validateAddress(walletAddress) || !validateAddress(tokenAddress)) {
+        res.status(400).json({ error: 'Adresse wallet ou token invalide pour ce réseau.' });
+        return;
+      }
+      if (poolAddress && !validateAddress(poolAddress)) {
+        res.status(400).json({ error: 'Adresse de pool invalide pour ce réseau.' });
         return;
       }
 
@@ -1667,19 +1904,8 @@ async function startServer() {
         }
       }
 
-      const findHistoricalPrice = (timestampSec: number): number | null => {
-        if (historicalCandles.length === 0) return null;
-        let closest = historicalCandles[0];
-        let minDiff = Math.abs(timestampSec - closest.time);
-        for (const c of historicalCandles) {
-          const diff = Math.abs(timestampSec - c.time);
-          if (diff < minDiff) {
-            minDiff = diff;
-            closest = c;
-          }
-        }
-        return closest.close;
-      };
+      const findHistoricalPrice = (timestampSec: number): number | null =>
+        findPreviousCompletedDailyClose(historicalCandles, timestampSec);
 
       const inboundEvents: Array<{
         hash: string;
@@ -1687,6 +1913,7 @@ async function startServer() {
         amount: number;
         estimatedPriceUsd: number | null;
       }> = [];
+      let historyMayBeIncomplete = false;
 
       if (chain === 'base') {
         if (!isValidEvmAddress(walletAddress)) {
@@ -1705,12 +1932,12 @@ async function startServer() {
               const bsJson = await bsRes.json();
               if (Array.isArray(bsJson?.result)) {
                 fetchedViaBasescan = true;
+                historyMayBeIncomplete = bsJson.result.length >= 50;
                 for (const tx of bsJson.result) {
-                  if (String(tx.to || '').toLowerCase() !== walletAddress.toLowerCase()) continue;
-                  const dec = Number(tx.tokenDecimal || 18);
-                  const amount = Number(tx.value || 0) / 10 ** dec;
+                  if (!isExternalInboundTransfer(chain, walletAddress, tx.from, tx.to)) continue;
+                  const amount = parseRawTokenAmount(tx.value, tx.tokenDecimal);
                   const ts = Number(tx.timeStamp || 0);
-                  if (amount > 0 && ts > 0) {
+                  if (amount !== null && amount > 0 && ts > 0) {
                     inboundEvents.push({
                       hash: tx.hash,
                       timestamp: ts,
@@ -1731,15 +1958,16 @@ async function startServer() {
           if (isNative) {
             const blkUrl = `https://base.blockscout.com/api/v2/addresses/${walletAddress}/transactions`;
             const blkRes = await fetch(blkUrl, { headers: { Accept: 'application/json' } });
-            if (blkRes.ok) {
+            if (!blkRes.ok) throw new Error(`Blockscout a répondu HTTP ${blkRes.status}.`);
+            {
               const blkJson = await blkRes.json();
               const items: any[] = Array.isArray(blkJson?.items) ? blkJson.items : [];
+              historyMayBeIncomplete = items.length >= 50 || Boolean(blkJson?.next_page_params);
               for (const tx of items) {
                 if (String(tx?.to?.hash || '').toLowerCase() !== walletAddress.toLowerCase()) continue;
-                const valWei = Number(tx?.value || 0);
-                const amount = valWei / 1e18;
+                const amount = parseRawTokenAmount(tx?.value, 18);
                 const ts = tx?.timestamp ? Math.floor(Date.parse(tx.timestamp) / 1000) : 0;
-                if (amount > 0 && ts > 0) {
+                if (amount !== null && amount > 0 && ts > 0) {
                   inboundEvents.push({
                     hash: tx.hash,
                     timestamp: ts,
@@ -1752,16 +1980,19 @@ async function startServer() {
           } else {
             const blkUrl = `https://base.blockscout.com/api/v2/addresses/${walletAddress}/token-transfers?type=ERC-20&token=${tokenAddress}`;
             const blkRes = await fetch(blkUrl, { headers: { Accept: 'application/json' } });
-            if (blkRes.ok) {
+            if (!blkRes.ok) throw new Error(`Blockscout a répondu HTTP ${blkRes.status}.`);
+            {
               const blkJson = await blkRes.json();
               const items: any[] = Array.isArray(blkJson?.items) ? blkJson.items : [];
+              historyMayBeIncomplete = items.length >= 50 || Boolean(blkJson?.next_page_params);
               for (const item of items) {
-                if (String(item?.to?.hash || '').toLowerCase() !== walletAddress.toLowerCase()) continue;
-                const dec = Number(item?.total?.decimals ?? item?.token?.decimals ?? 18);
-                const rawVal = Number(item?.total?.value ?? 0);
-                const amount = rawVal / 10 ** dec;
+                if (!isExternalInboundTransfer(chain, walletAddress, item?.from?.hash, item?.to?.hash)) continue;
+                const amount = parseRawTokenAmount(
+                  item?.total?.value,
+                  item?.total?.decimals ?? item?.token?.decimals
+                );
                 const ts = item?.timestamp ? Math.floor(Date.parse(item.timestamp) / 1000) : 0;
-                if (amount > 0 && ts > 0) {
+                if (amount !== null && amount > 0 && ts > 0) {
                   inboundEvents.push({
                     hash: item.transaction_hash,
                     timestamp: ts,
@@ -1816,16 +2047,26 @@ async function startServer() {
             method: 'alchemy_getAssetTransfers',
             params: [transferParams],
           });
-          const transfers: any[] = Array.isArray(trRes?.result?.transfers)
-            ? trRes.result.transfers
-            : [];
+          if (trRes?.error) {
+            throw new Error(trRes.error.message || 'Erreur RPC Alchemy lors de la lecture des transferts.');
+          }
+          if (!Array.isArray(trRes?.result?.transfers)) {
+            throw new Error('Réponse Alchemy invalide : liste de transferts absente.');
+          }
+          const transfers: any[] = trRes.result.transfers;
+          historyMayBeIncomplete = transfers.length >= 50 || Boolean(trRes?.result?.pageKey);
           for (const tr of transfers) {
             const amount = Number(tr?.value || 0);
             const tsMs = tr?.metadata?.blockTimestamp
               ? Date.parse(tr.metadata.blockTimestamp)
               : NaN;
             const ts = Number.isFinite(tsMs) ? Math.floor(tsMs / 1000) : 0;
-            if (amount > 0 && ts > 0 && tr?.hash) {
+            if (
+              amount > 0 &&
+              ts > 0 &&
+              tr?.hash &&
+              isExternalInboundTransfer(chain, walletAddress, tr?.from, tr?.to)
+            ) {
               inboundEvents.push({
                 hash: String(tr.hash),
                 timestamp: ts,
@@ -1834,8 +2075,8 @@ async function startServer() {
               });
             }
           }
-        } catch {
-          // ignore Alchemy transfers failure
+        } catch (error: any) {
+          throw new Error(error?.message || 'Échec de récupération de l’historique Alchemy Robinhood.');
         }
       } else {
         // Solana historical scan via Helius Enhanced Transactions API
@@ -1855,9 +2096,14 @@ async function startServer() {
 
         const heliusTxUrl = `https://api.helius.xyz/v0/addresses/${walletAddress}/transactions?api-key=${heliusKey}&limit=40`;
         const hRes = await fetch(heliusTxUrl);
-        if (hRes.ok) {
-          const txList: any[] = await hRes.json();
-          if (Array.isArray(txList)) {
+        if (!hRes.ok) throw new Error(`Helius a répondu HTTP ${hRes.status}.`);
+        {
+          const txList: any = await hRes.json();
+          if (!Array.isArray(txList)) {
+            throw new Error('Réponse Helius invalide : liste de transactions absente.');
+          }
+          {
+            historyMayBeIncomplete = txList.length >= 40;
             for (const tx of txList) {
               const ts = Number(tx?.timestamp || 0);
               if (isNative) {
@@ -1865,7 +2111,10 @@ async function startServer() {
                   ? tx.nativeTransfers
                   : [];
                 for (const nt of nativeTransfers) {
-                  if (nt.toUserAccount === walletAddress && Number(nt.amount) > 0) {
+                  if (
+                    isExternalInboundTransfer(chain, walletAddress, nt.fromUserAccount, nt.toUserAccount) &&
+                    Number(nt.amount) > 0
+                  ) {
                     const solAmt = Number(nt.amount) / 1e9;
                     inboundEvents.push({
                       hash: tx.signature,
@@ -1882,7 +2131,7 @@ async function startServer() {
                 for (const tt of tokenTransfers) {
                   if (
                     tt.mint === tokenAddress &&
-                    tt.toUserAccount === walletAddress &&
+                    isExternalInboundTransfer(chain, walletAddress, tt.fromUserAccount, tt.toUserAccount) &&
                     Number(tt.tokenAmount) > 0
                   ) {
                     inboundEvents.push({
@@ -1899,18 +2148,9 @@ async function startServer() {
         }
       }
 
-      // Compute weighted average entry price across transactions that have historical price coverage
-      let totalAmtWithPrice = 0;
-      let totalCostUsd = 0;
-      for (const ev of inboundEvents) {
-        if (ev.estimatedPriceUsd !== null && ev.estimatedPriceUsd > 0) {
-          totalAmtWithPrice += ev.amount;
-          totalCostUsd += ev.amount * ev.estimatedPriceUsd;
-        }
-      }
-
-      const avgBuyPriceUsd =
-        totalAmtWithPrice > 0 ? totalCostUsd / totalAmtWithPrice : null;
+      // Keep the weighted estimate and report historical-price coverage by token quantity.
+      const estimate = calculateInboundCostBasisEstimate(inboundEvents);
+      const avgBuyPriceUsd = estimate.avgBuyPriceUsd;
 
       res.json({
         chain,
@@ -1923,7 +2163,14 @@ async function startServer() {
         apiKeyMissing: false,
         apiKeyName: null,
         avgBuyPriceUsd,
-        transactionsAnalyzed: inboundEvents.length,
+        transactionsAnalyzed: estimate.transactionsAnalyzed,
+        transactionsPriced: estimate.transactionsPriced,
+        totalInboundAmount: estimate.totalInboundAmount,
+        pricedInboundAmount: estimate.pricedInboundAmount,
+        amountCoveragePercent: estimate.amountCoveragePercent,
+        estimatedCostBasisUsd: estimate.estimatedCostBasisUsd,
+        historyMayBeIncomplete,
+        historyLimit: chain === 'solana' ? 40 : 50,
         transactions: inboundEvents.slice(0, 15),
       });
     } catch (error: any) {
@@ -1992,7 +2239,12 @@ async function startServer() {
 
   app.post('/api/social/token-pulse', async (req, res) => {
     try {
-      const chain = normalizeActiveChain(req.body?.chain);
+      const rawChain = req.body?.chain;
+      if (rawChain !== 'base' && rawChain !== 'solana' && rawChain !== 'robinhood') {
+        res.status(400).json({ error: 'Réseau non pris en charge.' });
+        return;
+      }
+      const chain = normalizeActiveChain(rawChain);
       const rawAddress = String(req.body?.address || '').trim();
       const address = chain !== 'solana' ? rawAddress.toLowerCase() : rawAddress;
       const symbol = String(req.body?.symbol || '').trim();

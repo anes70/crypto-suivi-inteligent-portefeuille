@@ -7,7 +7,8 @@ import type {
 
 export function calculateSMA(values: number[], period: number): (number | null)[] {
   const result: (number | null)[] = new Array(values.length).fill(null);
-  if (period <= 0 || values.length < period) return result;
+  if (!Number.isInteger(period) || period <= 0 || values.length < period) return result;
+  if (values.some((value) => !Number.isFinite(value))) return result;
 
   let sum = 0;
   for (let i = 0; i < values.length; i++) {
@@ -24,7 +25,8 @@ export function calculateSMA(values: number[], period: number): (number | null)[
 
 export function calculateEMA(values: number[], period: number): (number | null)[] {
   const result: (number | null)[] = new Array(values.length).fill(null);
-  if (period <= 0 || values.length < period) return result;
+  if (!Number.isInteger(period) || period <= 0 || values.length < period) return result;
+  if (values.some((value) => !Number.isFinite(value))) return result;
 
   const k = 2 / (period + 1);
   let seed = 0;
@@ -43,7 +45,8 @@ export function calculateEMA(values: number[], period: number): (number | null)[
 
 export function calculateRSI(values: number[], period = 14): (number | null)[] {
   const result: (number | null)[] = new Array(values.length).fill(null);
-  if (values.length <= period) return result;
+  if (!Number.isInteger(period) || period <= 0 || values.length <= period) return result;
+  if (values.some((value) => !Number.isFinite(value))) return result;
 
   let gainSum = 0;
   let lossSum = 0;
@@ -56,7 +59,9 @@ export function calculateRSI(values: number[], period = 14): (number | null)[] {
   let avgGain = gainSum / period;
   let avgLoss = lossSum / period;
 
-  result[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+  result[period] = avgLoss === 0
+    ? (avgGain === 0 ? 50 : 100)
+    : 100 - 100 / (1 + avgGain / avgLoss);
 
   for (let i = period + 1; i < values.length; i++) {
     const diff = values[i] - values[i - 1];
@@ -64,7 +69,9 @@ export function calculateRSI(values: number[], period = 14): (number | null)[] {
     const loss = diff < 0 ? Math.abs(diff) : 0;
     avgGain = (avgGain * (period - 1) + gain) / period;
     avgLoss = (avgLoss * (period - 1) + loss) / period;
-    result[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    result[i] = avgLoss === 0
+      ? (avgGain === 0 ? 50 : 100)
+      : 100 - 100 / (1 + avgGain / avgLoss);
   }
 
   return result;
@@ -116,6 +123,9 @@ export function calculateBollingerBands(
   const middle = calculateSMA(values, period);
   const upper: (number | null)[] = new Array(values.length).fill(null);
   const lower: (number | null)[] = new Array(values.length).fill(null);
+  if (!Number.isInteger(period) || period <= 0 || !Number.isFinite(stdMultiplier) || stdMultiplier < 0) {
+    return { upper, middle, lower };
+  }
 
   for (let i = period - 1; i < values.length; i++) {
     const mean = middle[i];
@@ -135,7 +145,14 @@ export function calculateBollingerBands(
 
 export function calculateATR(candles: OhlcvCandle[], period = 14): (number | null)[] {
   const result: (number | null)[] = new Array(candles.length).fill(null);
-  if (candles.length <= period) return result;
+  if (!Number.isInteger(period) || period <= 0 || candles.length < period) return result;
+  if (candles.some((c) =>
+    !Number.isFinite(c.high) || c.high <= 0 ||
+    !Number.isFinite(c.low) || c.low <= 0 ||
+    !Number.isFinite(c.close) || c.close <= 0 ||
+    c.high < Math.max(c.low, c.close) ||
+    c.low > Math.min(c.high, c.close)
+  )) return result;
 
   const trueRanges: number[] = [candles[0].high - candles[0].low];
   for (let i = 1; i < candles.length; i++) {
@@ -149,14 +166,15 @@ export function calculateATR(candles: OhlcvCandle[], period = 14): (number | nul
     trueRanges.push(tr);
   }
 
+  // Seed Wilder's ATR with the first period true ranges, including candle 0.
   let atr = 0;
-  for (let i = 1; i <= period; i++) {
+  for (let i = 0; i < period; i++) {
     atr += trueRanges[i];
   }
   atr /= period;
-  result[period] = atr;
+  result[period - 1] = atr;
 
-  for (let i = period + 1; i < candles.length; i++) {
+  for (let i = period; i < candles.length; i++) {
     atr = (atr * (period - 1) + trueRanges[i]) / period;
     result[i] = atr;
   }
@@ -168,11 +186,31 @@ export function findSupportResistance(
   candles: OhlcvCandle[],
   lookback = 4
 ): { supports: TechnicalLevel[]; resistances: TechnicalLevel[] } {
-  if (candles.length < lookback * 2 + 1) {
+  if (
+    !Number.isInteger(lookback) ||
+    lookback <= 0 ||
+    candles.length < lookback * 2 + 1 ||
+    candles.some(
+      (candle) =>
+        !Number.isFinite(candle.open) ||
+        candle.open <= 0 ||
+        !Number.isFinite(candle.high) ||
+        candle.high <= 0 ||
+        !Number.isFinite(candle.low) ||
+        candle.low <= 0 ||
+        !Number.isFinite(candle.close) ||
+        candle.close <= 0 ||
+        candle.high < Math.max(candle.open, candle.close, candle.low) ||
+        candle.low > Math.min(candle.open, candle.close, candle.high)
+    )
+  ) {
     return { supports: [], resistances: [] };
   }
 
   const latestClose = candles[candles.length - 1].close;
+  if (latestClose <= 0) {
+    return { supports: [], resistances: [] };
+  }
   const rawSwings: Array<{ price: number; type: 'support' | 'resistance' }> = [];
 
   for (let i = lookback; i < candles.length - lookback; i++) {
@@ -251,6 +289,13 @@ function getLatestValue(series: (number | null)[]): number | null {
   return null;
 }
 
+function compareWithTolerance(a: number, b: number): -1 | 0 | 1 {
+  const tolerance = Math.max(1, Math.abs(a), Math.abs(b)) * 1e-10;
+  if (a > b + tolerance) return 1;
+  if (a < b - tolerance) return -1;
+  return 0;
+}
+
 export function analyzeTechnicalIndicators(
   candles: OhlcvCandle[]
 ): TechnicalAnalysisResult {
@@ -302,59 +347,75 @@ export function analyzeTechnicalIndicators(
 
   // Composite trend score based on transparent mathematical rules
   let score = 0;
+  let directionalTrendSignals = 0;
   const trendReasons: string[] = [];
 
   if (latestEma20 !== null && latestClose > 0) {
-    if (latestClose > latestEma20) {
+    const comparison = compareWithTolerance(latestClose, latestEma20);
+    if (comparison > 0) {
       score += 1;
+      directionalTrendSignals += 1;
       trendReasons.push('Prix au-dessus de l’EMA 20');
-    } else {
+    } else if (comparison < 0) {
       score -= 1;
+      directionalTrendSignals += 1;
       trendReasons.push('Prix sous l’EMA 20');
     }
   }
 
   if (latestEma20 !== null && latestEma50 !== null) {
-    if (latestEma20 > latestEma50) {
+    const comparison = compareWithTolerance(latestEma20, latestEma50);
+    if (comparison > 0) {
       score += 1;
+      directionalTrendSignals += 1;
       trendReasons.push('EMA 20 > EMA 50 (structure haussière)');
-    } else {
+    } else if (comparison < 0) {
       score -= 1;
+      directionalTrendSignals += 1;
       trendReasons.push('EMA 20 < EMA 50 (pression baissière)');
     }
   }
 
   if (latestEma200 !== null && latestClose > 0) {
-    if (latestClose > latestEma200) {
+    const comparison = compareWithTolerance(latestClose, latestEma200);
+    if (comparison > 0) {
       score += 1;
+      directionalTrendSignals += 1;
       trendReasons.push('Prix au-dessus de l’EMA 200 long terme');
-    } else {
+    } else if (comparison < 0) {
       score -= 1;
+      directionalTrendSignals += 1;
       trendReasons.push('Prix sous l’EMA 200 long terme');
     }
   }
 
   if (macdBias === 'Haussier') {
     score += 1;
+    directionalTrendSignals += 1;
     trendReasons.push('MACD au-dessus de sa ligne de signal');
   } else if (macdBias === 'Baissier') {
     score -= 1;
+    directionalTrendSignals += 1;
     trendReasons.push('MACD sous sa ligne de signal');
   }
 
   if (latestRsi14 !== null) {
     if (latestRsi14 > 55 && latestRsi14 < 70) {
       score += 1;
+      directionalTrendSignals += 1;
       trendReasons.push(`Momentum RSI positif (${latestRsi14.toFixed(1)})`);
     } else if (latestRsi14 < 45 && latestRsi14 > 30) {
       score -= 1;
+      directionalTrendSignals += 1;
       trendReasons.push(`Momentum RSI faible (${latestRsi14.toFixed(1)})`);
     }
   }
 
   let globalTrend: GlobalTrend = 'Neutre';
-  if (score >= 2) globalTrend = 'Haussier';
-  else if (score <= -2) globalTrend = 'Baissier';
+  // Neutral/equal readings must not count as bearish votes or inflate confidence.
+  // Require at least three actual directional confirmations before assigning a trend.
+  if (directionalTrendSignals >= 3 && score >= 2) globalTrend = 'Haussier';
+  else if (directionalTrendSignals >= 3 && score <= -2) globalTrend = 'Baissier';
 
   return {
     candleCount: candles.length,

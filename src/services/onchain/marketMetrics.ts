@@ -67,8 +67,20 @@ export function classifyTokenMetrics(
   metrics?: OnChainTokenMetrics | null
 ): TokenClassification {
   const sym = holding.symbol.toUpperCase();
-  const liq = metrics?.liquidityUsd ?? holding.liquidityUsd ?? 0;
-  const fdv = metrics?.fdv ?? holding.fdv ?? 0;
+  const liquidityValue = metrics?.liquidityUsd ?? holding.liquidityUsd;
+  const liquidityKnown =
+    liquidityValue !== null &&
+    liquidityValue !== undefined &&
+    Number.isFinite(liquidityValue) &&
+    liquidityValue >= 0;
+  const liq = liquidityKnown ? liquidityValue : 0;
+  const fdvValue = metrics?.fdv ?? holding.fdv;
+  const fdvKnown =
+    fdvValue !== null &&
+    fdvValue !== undefined &&
+    Number.isFinite(fdvValue) &&
+    fdvValue >= 0;
+  const fdv = fdvKnown ? fdvValue : 0;
 
   let sector: TokenSector = 'Écosystème / Mid-Cap';
   if (STABLE_SYMBOLS.has(sym)) {
@@ -77,7 +89,7 @@ export function classifyTokenMetrics(
     sector = 'Actif Majeur / L1-L2';
   } else if (DEFI_SYMBOLS.has(sym)) {
     sector = 'DeFi / DEX';
-  } else if (liq < 150_000 || (fdv > 0 && fdv < 10_000_000)) {
+  } else if ((liquidityKnown && liq < 150_000) || (fdvKnown && fdv > 0 && fdv < 10_000_000)) {
     sector = 'Micro-Cap / Volatil';
   }
 
@@ -89,34 +101,47 @@ export function classifyTokenMetrics(
   else if (liq >= 50_000) liquidityScore = 42;
   else if (liq > 0) liquidityScore = 18;
 
+  // This is a liquidity-risk label only, not a global token safety score.
+  // Never infer low overall risk from a symbol such as USDC or ETH.
   let riskLevel: RiskLevel = 'Modéré';
-  if (sector === 'Stablecoin' || (sector === 'Actif Majeur / L1-L2' && liq >= 500_000)) {
-    riskLevel = 'Faible';
-  } else if (liq < 100_000 || sector === 'Micro-Cap / Volatil') {
+  if (!liquidityKnown) {
+    // Missing liquidity data is not proof of critically low liquidity.
+    riskLevel = 'Modéré';
+  } else if (liq < 100_000) {
     riskLevel = 'Élevé';
+  } else if (liq >= 500_000) {
+    riskLevel = 'Faible';
   }
 
-  const liquidityLabel =
-    liq >= 1_000_000
+  const liquidityLabel = !liquidityKnown
+    ? 'Non mesurée'
+    : liq >= 1_000_000
       ? 'Liquidité profonde'
       : liq >= 100_000
         ? 'Liquidité correcte'
         : liq > 0
           ? 'Liquidité faible'
-          : 'Non mesurée';
+          : 'Liquidité nulle';
 
   let buyPressurePercent: number | null = null;
   if (metrics?.txns24h) {
-    const totalTx = metrics.txns24h.buys + metrics.txns24h.sells;
-    if (totalTx > 0) {
-      buyPressurePercent = (metrics.txns24h.buys / totalTx) * 100;
+    const { buys, sells } = metrics.txns24h;
+    const totalTx = buys + sells;
+    if (
+      Number.isFinite(buys) &&
+      Number.isFinite(sells) &&
+      buys >= 0 &&
+      sells >= 0 &&
+      totalTx > 0
+    ) {
+      buyPressurePercent = (buys / totalTx) * 100;
     }
   }
 
   return {
     sector,
     riskLevel,
-    liquidityScore,
+    liquidityScore: liquidityKnown ? liquidityScore : null,
     liquidityLabel,
     buyPressurePercent,
     poolAgeLabel: formatPoolAge(metrics?.poolCreatedAt ?? null),

@@ -13,7 +13,9 @@ export function filterZeroAndDustTokens(
   visible: TokenHolding[];
   stats: DustFilterStats;
 } {
-  const effectiveThreshold = Math.max(0.01, thresholdUsd);
+  const effectiveThreshold = Number.isFinite(thresholdUsd)
+    ? Math.max(0.01, thresholdUsd)
+    : DEFAULT_DUST_THRESHOLD_USD;
   const visible: TokenHolding[] = [];
 
   for (const token of holdings) {
@@ -21,8 +23,10 @@ export function filterZeroAndDustTokens(
       continue;
     }
 
-    if (token.priceUsd === null || !Number.isFinite(token.valueUsd) || token.valueUsd < effectiveThreshold) {
-      continue;
+    // Keep holdings whose price is unavailable: hiding them makes the wallet look
+    // incomplete and incorrectly classifies them as dust.
+    if (token.priceUsd !== null) {
+      if (!Number.isFinite(token.valueUsd) || token.valueUsd < effectiveThreshold) continue;
     }
 
     visible.push(token);

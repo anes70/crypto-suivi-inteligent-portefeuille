@@ -22,6 +22,7 @@ const SECTION_LABELS: Record<NavSection, string> = {
   alerts: 'Alertes & Exports',
   chains: 'Architecture Blockchains',
   config: 'Configuration & Clés API',
+  legal: 'Mentions légales',
 };
 
 export function TopBar({
