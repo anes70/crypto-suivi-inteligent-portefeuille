@@ -122,7 +122,7 @@ function validateInputs(candles: BacktestCandle[], options: BacktestOptions): vo
       !allowedDecisions.has(signal.decision) ||
       !Number.isFinite(signal.generatedAtMs) ||
       signal.generatedAtMs < candles[index].closeTimeMs ||
-      signal.generatedAtMs > candles[index + 1].openTimeMs ||
+      signal.generatedAtMs >= candles[index + 1].openTimeMs ||
       !Number.isFinite(signal.suggestedBuyPortfolioPct) ||
       signal.suggestedBuyPortfolioPct < 0 ||
       signal.suggestedBuyPortfolioPct > 100 ||
