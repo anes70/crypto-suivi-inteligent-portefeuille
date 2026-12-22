@@ -247,7 +247,11 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
     }
 
     if (event.type === 'airdrop') {
-      // Airdrops add units without inventing an acquisition cost.
+      // The ledger cannot infer the acquisition/tax basis of an airdrop from
+      // the token quantity alone. Keep the units visible, but mark the result
+      // incomplete so downstream UI cannot present the zero-cost assumption
+      // as a verified PnL figure.
+      issues.push(`Airdrop sans coût d’acquisition vérifié : ${event.id}. Vérifiez sa valeur de référence avant d’utiliser le PnL.`);
       const nextBalance = position.balance + event.amount;
       if (!Number.isFinite(nextBalance)) {
         issues.push(`Dépassement numérique sur le dépôt : ${event.id}.`);
