@@ -108,17 +108,8 @@ export function calculateCompositeScore(input: CompositeScoreInput): CompositeSc
     marketSignals.push(clamp(50 + input.market.priceChange24hPct * 1.25));
   }
   if (validPct(input.market.buyPressurePct)) marketSignals.push(input.market.buyPressurePct);
-  if (
-    input.market.volume24hUsd !== null &&
-    Number.isFinite(input.market.volume24hUsd) &&
-    input.market.volume24hUsd >= 0 &&
-    input.market.liquidityUsd !== null &&
-    Number.isFinite(input.market.liquidityUsd) &&
-    input.market.liquidityUsd > 0
-  ) {
-    const turnover = input.market.volume24hUsd / input.market.liquidityUsd;
-    if (Number.isFinite(turnover)) marketSignals.push(clamp(50 + Math.log1p(turnover) * 15));
-  }
+  // Volume/TVL ratio measures activity, not direction. It is intentionally
+  // excluded from the bullish/bearish score to avoid treating wash volume as positive.
   const market = marketSignals.length >= 2 ? average(marketSignals) : null;
 
   const riskSignals: number[] = [];
