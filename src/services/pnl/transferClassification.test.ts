@@ -18,7 +18,7 @@ test('rejects self-transfers and transfers addressed elsewhere', () => {
 test('compares EVM addresses case-insensitively', () => {
   assert.equal(
     isExternalInboundTransfer('base', wallet.toUpperCase().replace('0X', '0x'), sender.toUpperCase().replace('0X', '0x'), wallet),
-    false
+    true
   );
 });
 
