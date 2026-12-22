@@ -56,6 +56,7 @@ interface AiQuantPanelProps {
   portfolioPnl: PortfolioPnlSummary;
   technicalAnalysis: TechnicalAnalysisResult | null;
   timeframe: string;
+  technicalLastCandleAt: number | null;
   isDataLoading: boolean;
   socialPayload: SocialPulsePayload | null;
   socialAnalysis: SocialPulseAnalysis | null;
@@ -164,6 +165,7 @@ export function AiQuantPanel({
   portfolioPnl,
   technicalAnalysis,
   timeframe,
+  technicalLastCandleAt,
   isDataLoading,
   socialPayload,
   socialAnalysis,
@@ -200,6 +202,11 @@ export function AiQuantPanel({
 
     return {
       preferredProvider,
+      dataFreshness: {
+        onchainFetchedAt: metrics?.fetchedAt ?? null,
+        technicalLastCandleAt,
+        socialFetchedAt: socialPayload?.fetchedAt ?? null,
+      },
       token: {
         chain: holding.chain,
         address: holding.address,
