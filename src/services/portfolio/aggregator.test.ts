@@ -133,3 +133,15 @@ test('holding IDs normalize EVM casing but preserve Solana address casing', () =
     buildHoldingId('solana', 'abcdefghijklmnopqrstuvwxyz123456789', '11111111111111111111111111111111', false)
   );
 });
+
+
+test('malformed persisted wallet entries are ignored safely', () => {
+  const valid = wallet('base', '0xABCDEFabcdefABCDEFabcdefABCDEFabcdefABCD');
+  const malformed = [
+    null,
+    {},
+    { chain: 'unknown', address: 'abc', enabled: true },
+    { chain: 'base', address: '', enabled: true },
+  ] as unknown as TrackedWallet[];
+  assert.equal(deduplicateActiveWallets([...malformed, valid]).length, 1);
+});
