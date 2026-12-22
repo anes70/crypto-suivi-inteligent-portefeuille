@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { calculatePortfolioFit } from './portfolioFit';
+
+const btc = {
+  id: 'base:btc:wallet-1',
+  chain: 'base' as const,
+  address: '0x0000000000000000000000000000000000000001',
+  symbol: 'BTC',
+  name: 'Bitcoin',
+  decimals: 8,
+  balance: 1,
+  priceUsd: 100,
+  priceChange24h: -20,
+  valueUsd: 300,
+  liquidityUsd: 1_000_000,
+  fdv: null,
+  isNative: false,
+  walletAddress: 'wallet-1',
+};
+
+function input(weightValue: number, overrides: Record<string, unknown> = {}) {
+  const holding = { ...btc, valueUsd: weightValue };
+  return {
+    holding,
+    allHoldings: [holding],
+    totalPortfolioUsd: 1_000,
+    portfolioDataComplete: true,
+    decision: 'RENFORCER',
+    potentialScore: 80,
+    riskScore: 30,
+    confidenceScore: 75,
+    ...overrides,
+  };
+}
+
+test('blocks a reinforcement when BTC already represents 80% of the portfolio', () => {
+  const result = calculatePortfolioFit(input(800));
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.currentWeightPct, 80);
+  assert.equal(result.suggestedBuyPct, 0);
+});
+
+test('suggests 1% of the portfolio when BTC is 30% and signals are favorable', () => {
+  const result = calculatePortfolioFit(input(300));
+  assert.equal(result.status, 'eligible');
+  assert.equal(result.currentWeightPct, 30);
+  assert.equal(result.suggestedBuyPct, 1);
+  assert.equal(result.suggestedAmountUsd, 10);
+});
+
+test('aggregates the same asset held in multiple wallets', () => {
+  const first = { ...btc, valueUsd: 150 };
+  const second = { ...btc, id: 'base:btc:wallet-2', walletAddress: 'wallet-2', valueUsd: 150 };
+  const result = calculatePortfolioFit(input(0, { allHoldings: [first, second] }));
+  assert.equal(result.currentWeightPct, 30);
+  assert.equal(result.suggestedAmountUsd, 10);
+});
+
+test('does not suggest a purchase when the asset decision is not RENFORCER', () => {
+  const result = calculatePortfolioFit(input(300, { decision: 'ATTENDRE' }));
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.suggestedBuyPct, 0);
+});
+
+test('blocks when portfolio data is incomplete', () => {
+  const result = calculatePortfolioFit(input(300, { portfolioDataComplete: false }));
+  assert.equal(result.status, 'unavailable');
+  assert.equal(result.suggestedBuyPct, 0);
+});
+
+test('reduces the suggested allocation as risk approaches the rejection threshold', () => {
+  const result = calculatePortfolioFit(input(300, { riskScore: 55 }));
+  assert.equal(result.status, 'eligible');
+  assert.equal(result.suggestedBuyPct, 0.5);
+  assert.equal(result.suggestedAmountUsd, 5);
+});
+
+test('does not mix same-address assets across different chains', () => {
+  const otherChain = { ...btc, chain: 'robinhood' as const, valueUsd: 500 };
+  const result = calculatePortfolioFit(input(300, { allHoldings: [otherChain] }));
+  assert.equal(result.currentWeightPct, 0);
+});
