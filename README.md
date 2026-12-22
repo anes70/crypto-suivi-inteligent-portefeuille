@@ -33,6 +33,7 @@
   - Synthèse structurée en JSON strict via **Groq (`llama-3.3-70b-versatile`)** ou **Google Gemini (`gemini-2.5-flash`)** : décision (`CONSERVER`, `RENFORCER`, `VENDRE`, `PRENDRE PROFITS`, `ATTENDRE`, `ÉVITER`), scores sur 100, niveaux cibles / TP / SL / zone d'achat / danger, et historique local des décisions.
   - Contrôle de fraîcheur par source : métriques on-chain (15 min), bougies techniques (2,5 fois l'intervalle choisi) et données sociales (6 h). Les sources périmées sont exclues de la couverture et plafonnent la confiance ; les horodatages absents restent explicitement inconnus.
   - Audit indépendant du verdict et copie immuable des indicateurs utilisés à la génération : la consultation d'une ancienne décision ne la recalcule jamais avec les données actuelles. Les anciens enregistrements sans copie d'audit sont identifiés comme tels.
+  - Suivi post-décision par observations de cours horodatées : l'utilisateur peut enregistrer le prix observé après une analyse, comparer la variation au prix initial et vérifier le sens du mouvement pour les décisions directionnelles. Aucun historique de prix absent n'est inventé ; ce suivi n'est pas un backtest ni un PnL de portefeuille.
 - **Comparaison multi-fournisseurs & historique des cours (`src/services/market/`)** :
   - Comparaisons manuelles CoinMarketCap, CoinStats et CoinGecko, avec rapprochement par identité de l'actif et contrat lorsque disponible.
   - Contrôle de cohérence qui écarte les données périmées, non horodatées ou ambiguës au lieu de leur attribuer une fiabilité artificielle.
