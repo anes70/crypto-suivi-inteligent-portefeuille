@@ -1939,7 +1939,8 @@ async function startServer() {
           if (isNative) {
             const blkUrl = `https://base.blockscout.com/api/v2/addresses/${walletAddress}/transactions`;
             const blkRes = await fetch(blkUrl, { headers: { Accept: 'application/json' } });
-            if (blkRes.ok) {
+            if (!blkRes.ok) throw new Error(`Blockscout a répondu HTTP ${blkRes.status}.`);
+            {
               const blkJson = await blkRes.json();
               const items: any[] = Array.isArray(blkJson?.items) ? blkJson.items : [];
               historyMayBeIncomplete = items.length >= 50 || Boolean(blkJson?.next_page_params);
@@ -1960,7 +1961,8 @@ async function startServer() {
           } else {
             const blkUrl = `https://base.blockscout.com/api/v2/addresses/${walletAddress}/token-transfers?type=ERC-20&token=${tokenAddress}`;
             const blkRes = await fetch(blkUrl, { headers: { Accept: 'application/json' } });
-            if (blkRes.ok) {
+            if (!blkRes.ok) throw new Error(`Blockscout a répondu HTTP ${blkRes.status}.`);
+            {
               const blkJson = await blkRes.json();
               const items: any[] = Array.isArray(blkJson?.items) ? blkJson.items : [];
               historyMayBeIncomplete = items.length >= 50 || Boolean(blkJson?.next_page_params);
@@ -2045,8 +2047,8 @@ async function startServer() {
               });
             }
           }
-        } catch {
-          // ignore Alchemy transfers failure
+        } catch (error: any) {
+          throw new Error(error?.message || 'Échec de récupération de l’historique Alchemy Robinhood.');
         }
       } else {
         // Solana historical scan via Helius Enhanced Transactions API
@@ -2066,7 +2068,8 @@ async function startServer() {
 
         const heliusTxUrl = `https://api.helius.xyz/v0/addresses/${walletAddress}/transactions?api-key=${heliusKey}&limit=40`;
         const hRes = await fetch(heliusTxUrl);
-        if (hRes.ok) {
+        if (!hRes.ok) throw new Error(`Helius a répondu HTTP ${hRes.status}.`);
+        {
           const txList: any[] = await hRes.json();
           if (Array.isArray(txList)) {
             historyMayBeIncomplete = txList.length >= 40;
