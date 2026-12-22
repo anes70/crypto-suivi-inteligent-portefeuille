@@ -67,13 +67,14 @@ function sameOrigin(req: ApiRequest): boolean {
   try { return new URL(origin).host === host; } catch { return false; }
 }
 function setCookie(res: ApiResponse, name: string, value: string) {
-  res.setHeader('Set-Cookie', name + '=' + encodeURIComponent(value) + '; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=' + MAX_AGE);
+  res.setHeader('Set-Cookie', name + '=' + encodeURIComponent(value) + '; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=' + MAX_AGE);
 }
 function clearCookie(res: ApiResponse, name: string) {
   res.setHeader('Set-Cookie', name + '=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0');
 }
 export default function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader('Cache-Control', 'no-store, private');
+  res.setHeader('Vary', 'Cookie');
   const key = getEncryptionKey();
   if (!key) return sendJson(res, 503, { error: 'Le stockage sécurisé du serveur n’est pas configuré.' });
   if (!hasAccessSession(req)) return sendJson(res, 401, { error: 'Connexion Meridian requise.' });
