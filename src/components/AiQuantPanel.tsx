@@ -497,6 +497,21 @@ export function AiQuantPanel({
                 Estimations du modèle IA (/ 100)
               </h3>
               <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Les scores de confiance et de potentiel sont des estimations générées par le modèle IA, pas des probabilités validées statistiquement. Les niveaux de prix doivent être vérifiés avant toute décision.</p>
+              {activeAnalysis.dataQualityWarnings && activeAnalysis.dataQualityWarnings.length > 0 && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-1.5">
+                  <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                    Analyse réalisée avec des données partielles
+                  </p>
+                  <ul className="list-disc pl-4 space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                    {activeAnalysis.dataQualityWarnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Le score de confiance a été plafonné automatiquement selon les données disponibles.
+                  </p>
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <ScoreGauge
                   label="Confiance estimée par l’IA"
