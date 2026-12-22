@@ -50,7 +50,7 @@ function getProviderHttpStatus(error: any): number | null {
   return Number.isInteger(value) && value >= 100 && value <= 599 ? value : null;
 }
 
-function sanitizeGeminiError(error: any): Error {
+export function sanitizeGeminiError(error: any): Error {
   const status = getProviderHttpStatus(error);
   if (status === 401 || status === 403) {
     return new Error('Clé Gemini refusée : vérifiez la clé API enregistrée et ses autorisations.');
