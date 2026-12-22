@@ -414,6 +414,57 @@ function formatUnits(raw: bigint, decimals: number): number {
   return Number(`${whole.toString()}.${fracStr}`);
 }
 
+async function fetchAlchemyTokenMetadata(
+  rpcUrl: string,
+  contractAddresses: string[]
+): Promise<Map<string, { decimals: number; symbol?: string; name?: string; logo?: string }>> {
+  const metadata = new Map<string, { decimals: number; symbol?: string; name?: string; logo?: string }>();
+  const chunkSize = 50;
+
+  for (let offset = 0; offset < contractAddresses.length; offset += chunkSize) {
+    const chunk = contractAddresses.slice(offset, offset + chunkSize);
+    const requests = chunk.map((address, index) => ({
+      jsonrpc: '2.0',
+      id: index + 1,
+      method: 'alchemy_getTokenMetadata',
+      params: [address],
+    }));
+
+    try {
+      const response = await rpcFetch(rpcUrl, requests);
+      if (!Array.isArray(response)) continue;
+      const byId = new Map<number, any>(
+        response.filter((item: any) => Number.isInteger(item?.id)).map((item: any) => [item.id, item])
+      );
+
+      chunk.forEach((address, index) => {
+        const item = byId.get(index + 1);
+        const result = item?.result;
+        const decimals = result?.decimals;
+        if (
+          item?.error ||
+          !Number.isInteger(decimals) ||
+          decimals < 0 ||
+          decimals > 36
+        ) {
+          return;
+        }
+
+        metadata.set(address.toLowerCase(), {
+          decimals,
+          symbol: typeof result.symbol === 'string' ? result.symbol : undefined,
+          name: typeof result.name === 'string' ? result.name : undefined,
+          logo: typeof result.logo === 'string' ? result.logo : undefined,
+        });
+      });
+    } catch {
+      // A failed metadata batch is reported to the caller; never guess token decimals.
+    }
+  }
+
+  return metadata;
+}
+
 async function rpcFetch(url: string, payload: unknown, timeoutMs = 12_000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -663,40 +714,42 @@ async function startServer() {
         const rawList: Array<{ contractAddress: string; tokenBalance: string }> =
           tokenBalancesRes?.result?.tokenBalances || [];
 
-        const nonZeroContracts = rawList
-          .filter((item) => decodeUint256Hex(item.tokenBalance) > 0n)
-          .slice(0, 80);
+        const nonZeroContracts = rawList.filter(
+          (item) => decodeUint256Hex(item.tokenBalance) > 0n
+        );
+        const metadataByAddress = await fetchAlchemyTokenMetadata(
+          rpcUrl,
+          nonZeroContracts.map((item) => item.contractAddress)
+        );
+        let missingMetadataCount = 0;
 
-        if (nonZeroContracts.length > 0) {
-          const metadataBatch = nonZeroContracts.map((item, idx) => ({
-            jsonrpc: '2.0',
-            id: 100 + idx,
-            method: 'alchemy_getTokenMetadata',
-            params: [item.contractAddress],
-          }));
-
-          const metaResults = await rpcFetch(rpcUrl, metadataBatch);
-          const metaArray = Array.isArray(metaResults) ? metaResults : [];
-
-          for (let i = 0; i < nonZeroContracts.length; i++) {
-            const item = nonZeroContracts[i];
-            const meta = metaArray[i]?.result || {};
-            const decimals = typeof meta.decimals === 'number' ? meta.decimals : 18;
-            const raw = decodeUint256Hex(item.tokenBalance);
-            const balance = formatUnits(raw, decimals);
-            if (balance > 0) {
-              tokens.push({
-                address: item.contractAddress.toLowerCase(),
-                symbol: meta.symbol || 'ERC20',
-                name: meta.name || 'Unknown Token',
-                decimals,
-                balance,
-                rawBalance: raw.toString(),
-                isNative: false,
-                logoUrl: meta.logo || undefined,
-              });
-            }
+        for (const item of nonZeroContracts) {
+          const addressKey = item.contractAddress.toLowerCase();
+          const meta = metadataByAddress.get(addressKey);
+          if (!meta) {
+            // Without decimals, converting raw token units would fabricate a balance.
+            missingMetadataCount += 1;
+            continue;
           }
+
+          const raw = decodeUint256Hex(item.tokenBalance);
+          const balance = formatUnits(raw, meta.decimals);
+          if (balance > 0) {
+            tokens.push({
+              address: addressKey,
+              symbol: meta.symbol || 'ERC20',
+              name: meta.name || 'Unknown Token',
+              decimals: meta.decimals,
+              balance,
+              rawBalance: raw.toString(),
+              isNative: false,
+              logoUrl: meta.logo,
+            });
+          }
+        }
+        if (missingMetadataCount > 0) {
+          (req as any).tokenMetadataWarning =
+            `${missingMetadataCount} token(s) ignoré(s) : métadonnées/decimals Alchemy indisponibles.`;
         }
       } else {
         // Fallback: Public Base RPC (https://mainnet.base.org) for core Base tokens + user custom tokens
@@ -796,6 +849,7 @@ async function startServer() {
         apiKeyMissing: !usingAlchemy,
         apiKeyName: !usingAlchemy ? 'NEXT_PUBLIC_ALCHEMY_API_KEY' : null,
         tokens,
+        ...((req as any).tokenMetadataWarning ? { error: (req as any).tokenMetadataWarning } : {}),
       });
     } catch (error: any) {
       res.status(502).json({
@@ -873,6 +927,7 @@ async function startServer() {
 
       // 2. Discover ERC-20 tokens via Alchemy Token API
       let alchemyTokenSuccess = false;
+      let missingMetadataCount = 0;
       try {
         const tokenBalancesRes = await rpcFetch(rpcUrl, {
           jsonrpc: '2.0',
@@ -886,39 +941,35 @@ async function startServer() {
           const rawList: Array<{ contractAddress: string; tokenBalance: string }> =
             tokenBalancesRes.result.tokenBalances;
 
-          const nonZeroContracts = rawList
-            .filter((item) => decodeUint256Hex(item.tokenBalance) > 0n)
-            .slice(0, 80);
+          const nonZeroContracts = rawList.filter(
+            (item) => decodeUint256Hex(item.tokenBalance) > 0n
+          );
+          const metadataByAddress = await fetchAlchemyTokenMetadata(
+            rpcUrl,
+            nonZeroContracts.map((item) => item.contractAddress)
+          );
 
-          if (nonZeroContracts.length > 0) {
-            const metadataBatch = nonZeroContracts.map((item, idx) => ({
-              jsonrpc: '2.0',
-              id: 100 + idx,
-              method: 'alchemy_getTokenMetadata',
-              params: [item.contractAddress],
-            }));
+          for (const item of nonZeroContracts) {
+            const addressKey = item.contractAddress.toLowerCase();
+            const meta = metadataByAddress.get(addressKey);
+            if (!meta) {
+              missingMetadataCount += 1;
+              continue;
+            }
 
-            const metaResults = await rpcFetch(rpcUrl, metadataBatch).catch(() => []);
-            const metaArray = Array.isArray(metaResults) ? metaResults : [];
-
-            for (let i = 0; i < nonZeroContracts.length; i++) {
-              const item = nonZeroContracts[i];
-              const meta = metaArray[i]?.result || {};
-              const decimals = typeof meta.decimals === 'number' ? meta.decimals : 18;
-              const raw = decodeUint256Hex(item.tokenBalance);
-              const balance = formatUnits(raw, decimals);
-              if (balance > 0) {
-                tokens.push({
-                  address: item.contractAddress.toLowerCase(),
-                  symbol: meta.symbol || 'ERC20',
-                  name: meta.name || 'Robinhood Token',
-                  decimals,
-                  balance,
-                  rawBalance: raw.toString(),
-                  isNative: false,
-                  logoUrl: meta.logo || undefined,
-                });
-              }
+            const raw = decodeUint256Hex(item.tokenBalance);
+            const balance = formatUnits(raw, meta.decimals);
+            if (balance > 0) {
+              tokens.push({
+                address: addressKey,
+                symbol: meta.symbol || 'ERC20',
+                name: meta.name || 'Robinhood Token',
+                decimals: meta.decimals,
+                balance,
+                rawBalance: raw.toString(),
+                isNative: false,
+                logoUrl: meta.logo,
+              });
             }
           }
         }
@@ -987,6 +1038,9 @@ async function startServer() {
         apiKeyMissing: false,
         apiKeyName: null,
         tokens,
+        ...(missingMetadataCount > 0
+          ? { error: `${missingMetadataCount} token(s) ignoré(s) : métadonnées/decimals Alchemy indisponibles.` }
+          : {}),
       });
     } catch (error: any) {
       res.status(502).json({
