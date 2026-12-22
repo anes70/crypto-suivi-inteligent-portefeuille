@@ -217,7 +217,7 @@ test('rejects a backup belonging to another token without changing local history
 test('rejects restored checkpoints with an incorrect target or an observation outside its horizon tolerance', () => {
   storage.clear();
   saveTokenAiAnalysis('base', '0xabc', analysis('keep-me', 1_000));
-  const base = analysis('import-me');
+  const base = analysis('import-me', 2_000);
 
   const invalidBackups = [
     {
