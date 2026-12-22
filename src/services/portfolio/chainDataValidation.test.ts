@@ -175,3 +175,52 @@ test('rejects a Solana mint when duplicate token accounts disagree on decimals',
   assert.equal(result.tokens.length, 0);
   assert.match(result.error || '', /actif/);
 });
+
+
+test('duplicate invalidation cannot corrupt later token groups when array positions shift', () => {
+  const tokenA = {
+    address: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    decimals: 18,
+    rawBalance: '100',
+    isNative: false,
+  };
+  const tokenB = {
+    address: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+    decimals: 18,
+    rawBalance: '200',
+    isNative: false,
+  };
+
+  const result = sanitizeChainFetchResult('base', evmWallet, response({
+    tokens: [
+      tokenA,
+      tokenB,
+      { ...tokenA, rawBalance: '300' },
+      { ...tokenB, rawBalance: '400' },
+    ],
+  }));
+
+  assert.equal(result.tokens.length, 0);
+  assert.match(result.error || '', /4 actif/);
+});
+
+test('a duplicate Solana decimal conflict does not remove a neighboring valid mint', () => {
+  const mintA = 'So11111111111111111111111111111111111111112';
+  const mintB = 'SysvarRent111111111111111111111111111111111';
+  const result = sanitizeChainFetchResult('solana', solanaWallet, {
+    chain: 'solana',
+    address: solanaWallet,
+    source: 'helius',
+    apiKeyMissing: false,
+    tokens: [
+      { address: mintA, decimals: 9, rawBalance: '100', isNative: false },
+      { address: mintB, decimals: 9, rawBalance: '200', isNative: false },
+      { address: mintA, decimals: 6, rawBalance: '300', isNative: false },
+      { address: mintB, decimals: 9, rawBalance: '400', isNative: false },
+    ],
+  });
+
+  assert.equal(result.tokens.length, 1);
+  assert.equal(result.tokens[0].address, mintB);
+  assert.equal(result.tokens[0].rawBalance, '600');
+});
