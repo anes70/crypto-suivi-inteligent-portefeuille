@@ -30,7 +30,7 @@ import { fetchCoinMarketCapQuote, type CoinMarketCapQuote } from '../services/ma
 import { fetchCoinStatsQuotes, type CoinStatsQuote } from '../services/market/coinstats';
 import { fetchCoinGeckoMarketQuote, type CoinGeckoMarketQuote } from '../services/market/coingecko';
 import { calculateProviderPriceDifferencePercent, detectMarketPriceAnomaly, resolveCoinStatsQuoteForAsset, resolveComparableCoinStatsQuote } from '../services/market/quoteComparison';
-import { clearMarketQuoteHistory, loadMarketQuoteHistory, recordMarketQuoteHistory, type MarketQuoteHistoryEntry } from '../services/market/quoteHistory';
+import { clearMarketQuoteHistory, findClosestProviderDifference, loadMarketQuoteHistory, recordMarketQuoteHistory, type MarketQuoteHistoryEntry } from '../services/market/quoteHistory';
 import {
   computePortfolioPnlSummary,
   computeTokenPnl,
@@ -779,6 +779,12 @@ export function TokenDetailPage({
                         Consulté le {new Date(entry.fetchedAt).toLocaleString()}
                         {entry.marketUpdatedAt ? ` · marché : ${new Date(entry.marketUpdatedAt).toLocaleString()}` : ' · horodatage fournisseur indisponible'}
                       </div>
+                      {findClosestProviderDifference(entry, marketQuoteHistory) && (
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                          Écart vs {findClosestProviderDifference(entry, marketQuoteHistory)!.provider} :
+                          {' '}{formatPercent(findClosestProviderDifference(entry, marketQuoteHistory)!.differencePercent)}
+                        </div>
+                      )}
                     </div>
                     <div className="font-mono font-semibold text-slate-900 dark:text-white">{formatTokenPrice(entry.priceUsd)}</div>
                   </div>
