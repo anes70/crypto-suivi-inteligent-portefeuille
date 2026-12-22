@@ -88,3 +88,25 @@ test('requires a positive return before RSI alone can corroborate profit-taking'
     'contradicted'
   );
 });
+
+
+test('does not corroborate coverage-dependent decisions with invalid coverage values', () => {
+  for (const coveragePct of [Number.POSITIVE_INFINITY, 150, -1, Number.NaN]) {
+    assert.equal(
+      auditAiDecision({ ...complete, decision: 'RENFORCER', coveragePct }).status,
+      'insufficient'
+    );
+    assert.equal(
+      auditAiDecision({ ...complete, decision: 'VENDRE', coveragePct }).status,
+      'insufficient'
+    );
+    assert.equal(
+      auditAiDecision({ ...complete, decision: 'ÉVITER', coveragePct }).status,
+      'insufficient'
+    );
+    assert.equal(
+      auditAiDecision({ ...complete, decision: 'ATTENDRE', coveragePct }).status,
+      'insufficient'
+    );
+  }
+});
