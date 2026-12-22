@@ -262,3 +262,34 @@ test('API key endpoint rejects cross-origin save and delete requests', () => {
   assert.equal(removed.statusCode, 403);
   assert.equal(removed.headers['set-cookie'], undefined);
 });
+
+test('auth endpoint rejects cross-origin and origin-less login attempts', () => {
+  setup();
+  const crossOrigin = invoke(authHandler as never, 'POST', { password: PASSWORD }, undefined, 'https://attacker.test');
+  assert.equal(crossOrigin.statusCode, 403);
+  const missingOrigin = invoke(authHandler as never, 'POST', { password: PASSWORD }, undefined, '');
+  assert.equal(missingOrigin.statusCode, 403);
+});
+
+test('API key endpoint rejects cross-origin writes even with a valid session', () => {
+  setup();
+  const login = invoke(authHandler as never, 'POST', { password: PASSWORD });
+  const sessionCookie = cookieFrom(login);
+  const crossOriginSave = invoke(
+    keysHandler as never,
+    'POST',
+    { provider: 'coinstats', apiKey: 'secret-api-key-123' },
+    sessionCookie,
+    'https://attacker.test'
+  );
+  assert.equal(crossOriginSave.statusCode, 403);
+
+  const missingOriginDelete = invoke(
+    keysHandler as never,
+    'DELETE',
+    { provider: 'coinstats' },
+    sessionCookie,
+    ''
+  );
+  assert.equal(missingOriginDelete.statusCode, 403);
+});
