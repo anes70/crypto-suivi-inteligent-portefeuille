@@ -35,43 +35,52 @@ export function getGeminiApiKey(): string {
   return (process.env.GEMINI_API_KEY || '').trim();
 }
 
-function clampScore(value: unknown, fallback = 50): number {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return fallback;
-  return Math.max(0, Math.min(100, Math.round(num)));
+function requireScore(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) {
+    throw new Error(`Réponse IA invalide : score ${field} absent ou hors limites (0-100).`);
+  }
+  return Math.round(value);
 }
 
-function toPositivePrice(value: unknown, fallback: number): number {
-  const num = Number(value);
-  if (!Number.isFinite(num) || num <= 0) return fallback;
-  return num;
+function requirePositivePrice(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw new Error(`Réponse IA invalide : niveau de prix ${field} absent ou non positif.`);
+  }
+  return value;
 }
 
 function normalizeDecision(raw: unknown): AiDecision {
-  const upper = String(raw || '')
-    .trim()
-    .toUpperCase()
-    .replace(/_/g, ' ');
+  if (typeof raw !== 'string') {
+    throw new Error('Réponse IA invalide : décision absente.');
+  }
+  const upper = raw.trim().toUpperCase().replace(/_/g, ' ');
   if (upper === 'EVITER') return 'ÉVITER';
-  const match = VALID_DECISIONS.find((d) => d === upper);
-  return match ?? 'ATTENDRE';
+  const match = VALID_DECISIONS.find((decision) => decision === upper);
+  if (!match) {
+    throw new Error('Réponse IA invalide : décision non reconnue.');
+  }
+  return match;
 }
 
 function normalizeHorizon(raw: unknown): AiHorizon {
-  const lower = String(raw || '').trim().toLowerCase();
-  if (lower.includes('court')) return 'Court terme';
-  if (lower.includes('long')) return 'Long terme';
-  if (lower.includes('moyen')) return 'Moyen terme';
-  const exact = VALID_HORIZONS.find((h) => h.toLowerCase() === lower);
-  return exact ?? 'Moyen terme';
+  if (typeof raw !== 'string') {
+    throw new Error('Réponse IA invalide : horizon absent.');
+  }
+  const match = VALID_HORIZONS.find(
+    (horizon) => horizon.toLowerCase() === raw.trim().toLowerCase()
+  );
+  if (!match) {
+    throw new Error('Réponse IA invalide : horizon non reconnu.');
+  }
+  return match;
 }
 
 function extractJsonObject(rawText: string): any {
   const trimmed = rawText.trim();
   const unfenced = trimmed
-    .replace(/^```json\s*/i, '')
-    .replace(/^```\s*/i, '')
-    .replace(/\s*```$/i, '')
+    .replace(/^\`\`\`json\\s*/i, '')
+    .replace(/^\`\`\`\\s*/i, '')
+    .replace(/\\s*\`\`\`$/i, '')
     .trim();
 
   try {
@@ -92,67 +101,48 @@ function normalizeAiOutput(
   provider: AiProvider,
   model: string
 ): AiTokenAnalysis {
-  const safePrice = currentPriceUsd > 0 ? currentPriceUsd : 1;
+  if (!Number.isFinite(currentPriceUsd) || currentPriceUsd <= 0) {
+    throw new Error('Prix de référence invalide : impossible de valider les niveaux stratégiques.');
+  }
 
-  const rawBuyMin = toPositivePrice(
-    parsed?.priceLevels?.idealBuyZone?.minUsd,
-    safePrice * 0.9
-  );
-  const rawBuyMax = toPositivePrice(
-    parsed?.priceLevels?.idealBuyZone?.maxUsd,
-    safePrice * 0.96
-  );
+  const targetPriceUsd = requirePositivePrice(parsed?.priceLevels?.targetPriceUsd, 'cible');
+  const takeProfitUsd = requirePositivePrice(parsed?.priceLevels?.takeProfitUsd, 'take-profit');
+  const stopLossUsd = requirePositivePrice(parsed?.priceLevels?.stopLossUsd, 'stop-loss');
+  const rawBuyMin = requirePositivePrice(parsed?.priceLevels?.idealBuyZone?.minUsd, 'zone d’achat minimale');
+  const rawBuyMax = requirePositivePrice(parsed?.priceLevels?.idealBuyZone?.maxUsd, 'zone d’achat maximale');
+  const rawDangerMin = requirePositivePrice(parsed?.priceLevels?.dangerZone?.minUsd, 'zone de danger minimale');
+  const rawDangerMax = requirePositivePrice(parsed?.priceLevels?.dangerZone?.maxUsd, 'zone de danger maximale');
 
-  const rawDangerMin = toPositivePrice(
-    parsed?.priceLevels?.dangerZone?.minUsd,
-    safePrice * 0.78
-  );
-  const rawDangerMax = toPositivePrice(
-    parsed?.priceLevels?.dangerZone?.maxUsd,
-    safePrice * 0.85
-  );
-
-  const reasoningRaw: unknown[] = Array.isArray(parsed?.reasoning)
-    ? parsed.reasoning
-    : [];
+  const reasoningRaw: unknown[] = Array.isArray(parsed?.reasoning) ? parsed.reasoning : [];
   const reasoning = reasoningRaw
-    .map((item) => String(item || '').trim())
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
     .filter((item) => item.length > 0)
     .slice(0, 5);
 
   if (reasoning.length < 3) {
-    throw new Error(
-      'Le moteur IA a renvoyé moins de 3 points de raisonnement factuels.'
-    );
+    throw new Error('Le moteur IA a renvoyé moins de 3 points de raisonnement factuels.');
+  }
+
+  if (typeof parsed?.summary !== 'string' || !parsed.summary.trim()) {
+    throw new Error('Réponse IA invalide : synthèse absente.');
   }
 
   return {
     id: randomUUID(),
     decision: normalizeDecision(parsed?.decision),
-    summary: String(parsed?.summary || '').trim(),
+    summary: parsed.summary.trim(),
     scores: {
-      confidence: clampScore(parsed?.scores?.confidence, 50),
-      risk: clampScore(parsed?.scores?.risk, 50),
-      potential: clampScore(parsed?.scores?.potential, 50),
-      reinforcementStrength: clampScore(
-        parsed?.scores?.reinforcementStrength,
-        40
-      ),
+      confidence: requireScore(parsed?.scores?.confidence, 'confidence'),
+      risk: requireScore(parsed?.scores?.risk, 'risk'),
+      potential: requireScore(parsed?.scores?.potential, 'potential'),
+      reinforcementStrength: requireScore(parsed?.scores?.reinforcementStrength, 'renforcement'),
       horizon: normalizeHorizon(parsed?.scores?.horizon),
     },
     priceLevels: {
-      targetPriceUsd: toPositivePrice(
-        parsed?.priceLevels?.targetPriceUsd,
-        safePrice * 1.15
-      ),
-      takeProfitUsd: toPositivePrice(
-        parsed?.priceLevels?.takeProfitUsd,
-        safePrice * 1.2
-      ),
-      stopLossUsd: toPositivePrice(
-        parsed?.priceLevels?.stopLossUsd,
-        safePrice * 0.88
-      ),
+      targetPriceUsd,
+      takeProfitUsd,
+      stopLossUsd,
       idealBuyZone: {
         minUsd: Math.min(rawBuyMin, rawBuyMax),
         maxUsd: Math.max(rawBuyMin, rawBuyMax),
@@ -416,7 +406,15 @@ async function callGeminiAnalyze(
 export async function handleAnalyzeRequest(req: Request, res: Response) {
   try {
     const payload = req.body as AnalyzeTokenPayload;
-    if (!payload?.token?.symbol || !Number.isFinite(payload?.token?.currentPriceUsd)) {
+    if (
+      !payload?.token ||
+      typeof payload.token.symbol !== 'string' ||
+      !payload.token.symbol.trim() ||
+      typeof payload.token.name !== 'string' ||
+      !payload.token.name.trim() ||
+      !Number.isFinite(payload.token.currentPriceUsd) ||
+      payload.token.currentPriceUsd <= 0
+    ) {
       res.status(400).json({
         apiKeyMissing: false,
         error: 'Données token incomplètes pour lancer l’analyse quantitative.',
@@ -437,6 +435,13 @@ export async function handleAnalyzeRequest(req: Request, res: Response) {
     }
 
     const preferred = payload.preferredProvider || 'auto';
+    if (!['auto', 'groq', 'gemini'].includes(preferred)) {
+      res.status(400).json({
+        apiKeyMissing: false,
+        error: 'Fournisseur IA demandé non reconnu.',
+      });
+      return;
+    }
     let analysis: AiTokenAnalysis;
 
     if (preferred === 'groq') {
