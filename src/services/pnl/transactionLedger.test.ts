@@ -181,3 +181,24 @@ test('a transfer cannot move cost basis across chains', () => {
   assert.equal(result.positions.find((p) => p.walletAddress === walletB), undefined);
   assert.ok(result.issues.some((issue) => issue.includes('Réseau, token ou portefeuille incohérent')));
 });
+
+
+test('very small token balances are preserved and checked with relative precision', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 'tiny-buy', type: 'buy', amount: 5e-12, valueUsd: 10 }),
+    event({ id: 'tiny-sell', type: 'sell', timestamp: 2, amount: 1e-12, valueUsd: 3 }),
+  ]);
+
+  assert.equal(result.complete, true);
+  assert.equal(result.positions[0].balance, 4e-12);
+  assert.equal(result.positions[0].costBasisUsd, 8);
+  assert.equal(result.realizedPnlUsd, 1);
+
+  const oversell = calculateTransactionLedger([
+    event({ id: 'tiny-buy-2', type: 'buy', amount: 5e-12, valueUsd: 10 }),
+    event({ id: 'tiny-oversell', type: 'sell', timestamp: 2, amount: 5.1e-12, valueUsd: 3 }),
+  ]);
+  assert.equal(oversell.complete, false);
+  assert.ok(oversell.issues.some((issue) => issue.includes('Solde insuffisant')));
+  assert.equal(oversell.positions[0].balance, 5e-12);
+});
