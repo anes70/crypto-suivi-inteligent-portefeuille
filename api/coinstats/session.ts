@@ -1,5 +1,14 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+
+type ApiRequest = IncomingMessage & {
+  body?: { apiKey?: unknown };
+  method?: string;
+};
+type ApiResponse = ServerResponse & {
+  status(code: number): ApiResponse;
+  json(body: unknown): ApiResponse;
+};
 
 const COOKIE_NAME = 'meridian_coinstats_session';
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
@@ -11,7 +20,7 @@ function encryptionKey(): Buffer | null {
   return createHash('sha256').update(secret, 'utf8').digest();
 }
 
-function readCookie(req: VercelRequest): string | null {
+function readCookie(req: ApiRequest): string | null {
   const raw = req.headers.cookie || '';
   const item = raw.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${COOKIE_NAME}=`));
   return item ? decodeURIComponent(item.slice(COOKIE_NAME.length + 1)) : null;
@@ -40,15 +49,15 @@ function decryptApiKey(value: string, key: Buffer): string | null {
   }
 }
 
-function setSessionCookie(res: VercelResponse, value: string): void {
+function setSessionCookie(res: ApiResponse, value: string): void {
   res.setHeader('Set-Cookie', `${COOKIE_NAME}=${encodeURIComponent(value)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${COOKIE_MAX_AGE}`);
 }
 
-function clearSessionCookie(res: VercelResponse): void {
+function clearSessionCookie(res: ApiResponse): void {
   res.setHeader('Set-Cookie', `${COOKIE_NAME}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`);
 }
 
-function isSameOrigin(req: VercelRequest): boolean {
+function isSameOrigin(req: ApiRequest): boolean {
   const origin = req.headers.origin;
   const host = req.headers.host;
   if (typeof origin !== 'string' || typeof host !== 'string') return false;
@@ -59,7 +68,7 @@ function isSameOrigin(req: VercelRequest): boolean {
   }
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader('Cache-Control', 'no-store, private');
   res.setHeader('Vary', 'Cookie');
 
