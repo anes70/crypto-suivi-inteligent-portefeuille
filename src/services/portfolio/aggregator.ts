@@ -37,6 +37,7 @@ export async function aggregatePortfolio(
       totalValueUsd: 0,
       change24hUsd: 0,
       change24hPercent: 0,
+      change24hCoveragePercent: 0,
       holdings: [],
       unpricedTokenCount: 0,
       allocations: ACTIVE_CHAIN_ORDER.map((chain) => ({
@@ -192,7 +193,8 @@ export async function aggregatePortfolio(
 
   // 5. Compute totals & chain allocations
   let totalValueUsd = 0;
-  let weightedPrevValueUsd = 0;
+  let coveredCurrentValueUsd = 0;
+  let coveredPreviousValueUsd = 0;
   const valueByChain: Record<ActiveChainId, number> = {
     base: 0,
     solana: 0,
@@ -209,16 +211,27 @@ export async function aggregatePortfolio(
     valueByChain[h.chain] += h.valueUsd;
     countByChain[h.chain] += 1;
 
-    if (h.priceChange24h !== null && h.priceChange24h > -99.9) {
-      weightedPrevValueUsd += h.valueUsd / (1 + h.priceChange24h / 100);
-    } else {
-      weightedPrevValueUsd += h.valueUsd;
+    // Do not silently interpret a missing/invalid 24h change as a flat price.
+    if (
+      h.priceUsd !== null &&
+      Number.isFinite(h.priceUsd) &&
+      h.priceUsd > 0 &&
+      h.priceChange24h !== null &&
+      Number.isFinite(h.priceChange24h) &&
+      h.priceChange24h > -99.9
+    ) {
+      coveredCurrentValueUsd += h.valueUsd;
+      coveredPreviousValueUsd += h.valueUsd / (1 + h.priceChange24h / 100);
     }
   }
 
-  const change24hUsd = totalValueUsd - weightedPrevValueUsd;
+  const change24hUsd = coveredCurrentValueUsd - coveredPreviousValueUsd;
   const change24hPercent =
-    weightedPrevValueUsd > 0 ? (change24hUsd / weightedPrevValueUsd) * 100 : 0;
+    coveredPreviousValueUsd > 0
+      ? (change24hUsd / coveredPreviousValueUsd) * 100
+      : 0;
+  const change24hCoveragePercent =
+    totalValueUsd > 0 ? (coveredCurrentValueUsd / totalValueUsd) * 100 : 0;
 
   const allocations: ChainAllocation[] = ACTIVE_CHAIN_ORDER.map((chain) => {
     const val = valueByChain[chain];
@@ -254,6 +267,7 @@ export async function aggregatePortfolio(
     totalValueUsd,
     change24hUsd,
     change24hPercent,
+    change24hCoveragePercent,
     holdings,
     unpricedTokenCount,
     allocations,
