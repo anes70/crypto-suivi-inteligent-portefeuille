@@ -52,7 +52,7 @@ function encrypt(value: string, key: Buffer): string {
 function decrypt(value: string, key: Buffer): string | null {
   try {
     const [iv, tag, data] = value.split('.');
-    if (!iv || !tag || !data) return false;
+    if (!iv || !tag || !data) return null;
     const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64url'));
     decipher.setAuthTag(Buffer.from(tag, 'base64url'));
     const decrypted = Buffer.concat([decipher.update(Buffer.from(data, 'base64url')), decipher.final()]);
