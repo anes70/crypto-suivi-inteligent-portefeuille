@@ -1,12 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 
-type Provider = 'coinstats' | 'gemini' | 'groq' | 'coinmarketcap' | 'coingecko' | 'alchemy' | 'robinhood_alchemy' | 'helius' | 'basescan';
+export type ApiKeyProvider = 'coinstats' | 'gemini' | 'groq' | 'coinmarketcap' | 'coingecko' | 'alchemy' | 'robinhood_alchemy' | 'helius' | 'basescan';
 type ApiRequest = IncomingMessage & { body?: { provider?: unknown; apiKey?: unknown }; method?: string };
 type ApiResponse = ServerResponse;
 
-const PROVIDERS: Provider[] = ['coinstats', 'gemini', 'groq', 'coinmarketcap', 'coingecko', 'alchemy', 'robinhood_alchemy', 'helius', 'basescan'];
+const PROVIDERS: ApiKeyProvider[] = ['coinstats', 'gemini', 'groq', 'coinmarketcap', 'coingecko', 'alchemy', 'robinhood_alchemy', 'helius', 'basescan'];
 const MAX_AGE = 60 * 60 * 24 * 30;
+const MAX_API_KEY_LENGTH = 256;
 
 function sendJson(res: ApiResponse, status: number, body: unknown) {
   res.statusCode = status;
@@ -17,7 +18,7 @@ function getEncryptionKey(): Buffer | null {
   const secret = process.env.COINSTATS_SESSION_SECRET;
   return secret && secret.length >= 32 ? createHash('sha256').update(secret, 'utf8').digest() : null;
 }
-function cookieName(provider: Provider) { return 'meridian_key_' + provider; }
+function cookieName(provider: ApiKeyProvider) { return 'meridian_key_' + provider; }
 function parseCookies(req: Pick<ApiRequest, 'headers'>): Record<string, string> {
   const header = req.headers.cookie;
   const raw = Array.isArray(header) ? header.join(';') : header || '';
@@ -60,14 +61,14 @@ function decrypt(value: string, key: Buffer): string | null {
   } catch { return null; }
 }
 
-export function getDecryptedProviderKey(req: Pick<ApiRequest, 'headers'>, provider: 'gemini' | 'groq'): string | null {
+export function getDecryptedProviderKey(req: Pick<ApiRequest, 'headers'>, provider: ApiKeyProvider): string | null {
   if (!hasAccessSession(req)) return null;
   const key = getEncryptionKey();
   if (!key) return null;
   const encrypted = parseCookies(req)[cookieName(provider)];
   if (!encrypted) return null;
   const value = decrypt(encrypted, key);
-  return value && value.length >= 8 && value.length <= 512 ? value : null;
+  return value && value.length >= 8 && value.length <= MAX_API_KEY_LENGTH ? value : null;
 }
 function sameOrigin(req: ApiRequest): boolean {
   const origin = req.headers.origin;
@@ -102,17 +103,17 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
   if (!sameOrigin(req)) return sendJson(res, 403, { error: 'Origine non autorisée.' });
 
   const provider = req.body?.provider;
-  if (typeof provider !== 'string' || !PROVIDERS.includes(provider as Provider)) {
+  if (typeof provider !== 'string' || !PROVIDERS.includes(provider as ApiKeyProvider)) {
     return sendJson(res, 400, { error: 'Fournisseur API non reconnu.' });
   }
-  const name = cookieName(provider as Provider);
+  const name = cookieName(provider as ApiKeyProvider);
   if (req.method === 'DELETE') {
     clearCookie(res, name);
     return sendJson(res, 200, { configured: false });
   }
 
   const apiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : '';
-  if (apiKey.length < 8 || apiKey.length > 512 || /[\r\n]/.test(apiKey)) {
+  if (apiKey.length < 8 || apiKey.length > MAX_API_KEY_LENGTH || /[\r\n]/.test(apiKey)) {
     return sendJson(res, 400, { error: 'Format de clé API invalide.' });
   }
   setCookie(res, name, encrypt(apiKey, key));
