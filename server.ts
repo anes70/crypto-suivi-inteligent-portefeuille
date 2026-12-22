@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
 import { isValidEvmAddress, isValidSolanaAddress } from './src/utils/validators';
 import { normalizeOhlcvRows } from './src/utils/ohlcv';
+import { formatUnits } from './src/utils/units';
 import {
   getGeminiApiKey,
   getGroqApiKey,
@@ -404,15 +405,6 @@ function decodeAbiString(hex: string | undefined | null): string {
   } catch {
     return '';
   }
-}
-
-function formatUnits(raw: bigint, decimals: number): number {
-  if (raw === 0n) return 0;
-  const divisor = 10n ** BigInt(decimals);
-  const whole = raw / divisor;
-  const frac = raw % divisor;
-  const fracStr = frac.toString().padStart(decimals, '0').slice(0, 12);
-  return Number(`${whole.toString()}.${fracStr}`);
 }
 
 async function fetchAlchemyTokenMetadata(
@@ -854,8 +846,15 @@ async function startServer() {
             const decHex = metaArr.find((r: any) => r.id === baseId)?.result;
             const symHex = metaArr.find((r: any) => r.id === baseId + 1)?.result;
             const nameHex = metaArr.find((r: any) => r.id === baseId + 2)?.result;
-            const decimalsNum = Number(decodeUint256Hex(decHex));
-            const decimals = decimalsNum > 0 && decimalsNum <= 36 ? decimalsNum : 18;
+            const decimalsNum =
+              typeof decHex === 'string' && /^0x[0-9a-f]+$/i.test(decHex)
+                ? Number(decodeUint256Hex(decHex))
+                : Number.NaN;
+            if (!Number.isInteger(decimalsNum) || decimalsNum < 0 || decimalsNum > 36) {
+              missingMetadataCount += 1;
+              return;
+            }
+            const decimals = decimalsNum;
             const raw = customRawBalances.get(t.address.toLowerCase()) || 0n;
             const balance = formatUnits(raw, decimals);
             if (balance > 0) {
@@ -1046,8 +1045,15 @@ async function startServer() {
             const decHex = metaArr.find((r: any) => r.id === baseId)?.result;
             const symHex = metaArr.find((r: any) => r.id === baseId + 1)?.result;
             const nameHex = metaArr.find((r: any) => r.id === baseId + 2)?.result;
-            const decNum = Number(decodeUint256Hex(decHex));
-            const decimals = decNum > 0 && decNum <= 36 ? decNum : 18;
+            const decNum =
+              typeof decHex === 'string' && /^0x[0-9a-f]+$/i.test(decHex)
+                ? Number(decodeUint256Hex(decHex))
+                : Number.NaN;
+            if (!Number.isInteger(decNum) || decNum < 0 || decNum > 36) {
+              missingMetadataCount += 1;
+              return;
+            }
+            const decimals = decNum;
             const balance = formatUnits(t.raw, decimals);
             if (balance > 0) {
               tokens.push({
