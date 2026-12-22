@@ -1643,7 +1643,7 @@ async function startServer() {
       }
       dexPairs = dexPairs
         .filter((p) => p && p.chainId === chain)
-        .sort((a, b) => Number(b?.liquidity?.usd ?? 0) - Number(a?.liquidity?.usd ?? 0));
+        .sort((a, b) => (parseNum(b?.liquidity?.usd) ?? -1) - (parseNum(a?.liquidity?.usd) ?? -1));
       const topDexPair = dexPairs[0] || null;
 
       // Parse GeckoTerminal pools
@@ -1665,7 +1665,8 @@ async function startServer() {
       const gAttr = topGeckoPool?.attributes || null;
 
       const parseNum = (v: unknown): number | null => {
-        if (v === null || v === undefined || v === '') return null;
+        if (typeof v !== 'number' && typeof v !== 'string') return null;
+        if (typeof v === 'string' && v.trim() === '') return null;
         const n = Number(v);
         return Number.isFinite(n) ? n : null;
       };
@@ -1719,8 +1720,11 @@ async function startServer() {
         geckoTerminalUrl: poolAddress
           ? `https://www.geckoterminal.com/${geckoNetwork}/pools/${poolAddress}`
           : `https://www.geckoterminal.com/${geckoNetwork}/tokens/${address}`,
+        // A pool with measured zero liquidity cannot provide an executable market price.
         priceUsd:
-          parseNum(topDexPair?.priceUsd) ?? parseNum(gAttr?.base_token_price_usd),
+          liquidityUsd === 0
+            ? null
+            : parseNum(topDexPair?.priceUsd) ?? parseNum(gAttr?.base_token_price_usd),
         priceChange1h:
           parseNum(topDexPair?.priceChange?.h1) ??
           parseNum(gAttr?.price_change_percentage?.h1),
