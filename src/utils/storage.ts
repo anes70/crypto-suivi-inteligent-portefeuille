@@ -68,17 +68,15 @@ export function savePreferences(prefs: AppPreferences): void {
 export function isValidPortfolioSnapshot(value: unknown): value is PortfolioSnapshot {
   if (!value || typeof value !== 'object') return false;
   const snapshot = value as Partial<PortfolioSnapshot>;
+  const hasValidNumber = (candidate: unknown): candidate is number =>
+    typeof candidate === 'number' && Number.isFinite(candidate) && candidate >= 0;
+
   return (
-    Number.isFinite(snapshot.timestamp) &&
-    Number(snapshot.timestamp) >= 0 &&
-    Number.isFinite(snapshot.totalValueUsd) &&
-    Number(snapshot.totalValueUsd) >= 0 &&
-    Number.isFinite(snapshot.baseValueUsd) &&
-    Number(snapshot.baseValueUsd) >= 0 &&
-    Number.isFinite(snapshot.solanaValueUsd) &&
-    Number(snapshot.solanaValueUsd) >= 0 &&
-    (snapshot.robinhoodValueUsd === undefined ||
-      (Number.isFinite(snapshot.robinhoodValueUsd) && snapshot.robinhoodValueUsd >= 0)) &&
+    hasValidNumber(snapshot.timestamp) &&
+    hasValidNumber(snapshot.totalValueUsd) &&
+    hasValidNumber(snapshot.baseValueUsd) &&
+    hasValidNumber(snapshot.solanaValueUsd) &&
+    (snapshot.robinhoodValueUsd === undefined || hasValidNumber(snapshot.robinhoodValueUsd)) &&
     typeof snapshot.walletSignature === 'string' &&
     snapshot.walletSignature.trim().length > 0
   );
