@@ -60,6 +60,24 @@ export function upsertMarketQuoteHistory(
     .sort((a, b) => a.fetchedAt - b.fetchedAt);
 }
 
+export function findClosestProviderDifference(
+  entry: MarketQuoteHistoryEntry,
+  history: MarketQuoteHistoryEntry[],
+  maxTimeGapMs = 5 * 60_000,
+): { provider: MarketHistoryProvider; differencePercent: number; sampledAt: number } | null {
+  if (!Number.isFinite(maxTimeGapMs) || maxTimeGapMs < 0 || entry.priceUsd <= 0) return null;
+  const candidate = sanitizeMarketQuoteHistory(history)
+    .filter((item) => item.assetKey === entry.assetKey && item.provider !== entry.provider &&
+      item.priceUsd > 0 && Math.abs(item.fetchedAt - entry.fetchedAt) <= maxTimeGapMs)
+    .sort((a, b) => Math.abs(a.fetchedAt - entry.fetchedAt) - Math.abs(b.fetchedAt - entry.fetchedAt))[0];
+  if (!candidate) return null;
+  return {
+    provider: candidate.provider,
+    differencePercent: ((entry.priceUsd - candidate.priceUsd) / candidate.priceUsd) * 100,
+    sampledAt: candidate.fetchedAt,
+  };
+}
+
 export function loadMarketQuoteHistory(assetKey: string): MarketQuoteHistoryEntry[] {
   try {
     const raw = localStorage.getItem(MARKET_QUOTE_HISTORY_STORAGE_KEY);
