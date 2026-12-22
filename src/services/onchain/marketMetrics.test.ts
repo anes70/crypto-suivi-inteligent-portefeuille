@@ -29,3 +29,26 @@ test('known very low liquidity remains a high-risk signal', () => {
   assert.equal(result.riskLevel, 'Élevé');
   assert.equal(result.liquidityLabel, 'Liquidité faible');
 });
+
+test('stablecoins without measured liquidity are not automatically low risk', () => {
+  const result = classifyTokenMetrics({
+    symbol: 'USDC',
+    isNative: false,
+    liquidityUsd: null,
+    fdv: null,
+  });
+
+  assert.equal(result.riskLevel, 'Modéré');
+  assert.equal(result.liquidityLabel, 'Non mesurée');
+});
+
+test('stablecoins with deep measured liquidity can receive a low-risk liquidity label', () => {
+  const result = classifyTokenMetrics({
+    symbol: 'USDC',
+    isNative: false,
+    liquidityUsd: 1_000_000,
+    fdv: 10_000_000,
+  });
+
+  assert.equal(result.riskLevel, 'Faible');
+});
