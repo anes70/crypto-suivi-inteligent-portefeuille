@@ -491,9 +491,10 @@ export function AiQuantPanel({
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                 Scores quantitatifs (/ 100)
               </h3>
+              <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Les scores de confiance et de potentiel sont des estimations générées par le modèle IA, pas des probabilités validées statistiquement. Les niveaux de prix doivent être vérifiés avant toute décision.</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <ScoreGauge
-                  label="Indice de Confiance"
+                  label="Confiance estimée par l’IA"
                   value={activeAnalysis.scores.confidence}
                 />
                 <ScoreGauge
