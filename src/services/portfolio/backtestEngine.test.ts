@@ -191,7 +191,7 @@ test('rejects unknown decision labels instead of silently replaying them', () =>
   } as unknown as NonNullable<BacktestCandle['signal']>;
   assert.throws(
     () => runPortfolioBacktest(
-      [candle(0, 1_000, 100, 100, malformed), candle(1_000, 2_000, 100, 100)],
+      [candle(0, 1_000, 100, 100, malformed), candle(1_001, 2_000, 100, 100)],
       zeroCosts
     ),
     /could not have been known/
