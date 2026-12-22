@@ -98,9 +98,10 @@ function getHeliusKey(): string {
 }
 
 function normalizeActiveChain(raw: unknown): 'base' | 'solana' | 'robinhood' {
+  if (raw === 'base') return 'base';
   if (raw === 'solana') return 'solana';
   if (raw === 'robinhood') return 'robinhood';
-  return 'base';
+  throw new Error('Réseau non pris en charge.');
 }
 
 const socialCache = new Map<string, { timestamp: number; data: any }>();
@@ -1418,7 +1419,12 @@ async function startServer() {
 
   app.post('/api/prices/dexscreener', async (req, res) => {
     try {
-      const chain = normalizeActiveChain(req.body?.chain);
+      const rawChain = req.body?.chain;
+      if (rawChain !== 'base' && rawChain !== 'solana' && rawChain !== 'robinhood') {
+        res.status(400).json({ error: 'Réseau non pris en charge.' });
+        return;
+      }
+      const chain = normalizeActiveChain(rawChain);
       const addresses: string[] = Array.isArray(req.body?.addresses) ? req.body.addresses : [];
       const force = Boolean(req.body?.force);
 
@@ -2049,7 +2055,12 @@ async function startServer() {
 
   app.post('/api/social/token-pulse', async (req, res) => {
     try {
-      const chain = normalizeActiveChain(req.body?.chain);
+      const rawChain = req.body?.chain;
+      if (rawChain !== 'base' && rawChain !== 'solana' && rawChain !== 'robinhood') {
+        res.status(400).json({ error: 'Réseau non pris en charge.' });
+        return;
+      }
+      const chain = normalizeActiveChain(rawChain);
       const rawAddress = String(req.body?.address || '').trim();
       const address = chain !== 'solana' ? rawAddress.toLowerCase() : rawAddress;
       const symbol = String(req.body?.symbol || '').trim();
