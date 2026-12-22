@@ -107,7 +107,7 @@ export function buildMarketQuoteSpreadSeries(
       comparedWith: providerOrder[1],
       differencePercent: canonicalEntryIsFirst
         ? match.differencePercent
-        : ((match.differencePercent === -100) ? 0 : (100 * (entry.priceUsd / (entry.priceUsd - (entry.priceUsd * match.differencePercent / 100)) - 1)),
+        : (-100 * match.differencePercent) / (100 + match.differencePercent),
     });
   }
   return [...points.values()].sort((a, b) => a.fetchedAt - b.fetchedAt);
