@@ -189,6 +189,58 @@ test('a transfer cannot move cost basis to a different token', () => {
   assert.ok(result.issues.some((issue) => issue.includes('non rapproché')));
 });
 
+test('identical transfer IDs are safely scoped to their chain and token', () => {
+  const tokenA = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const tokenB = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  const result = calculateTransactionLedger([
+    event({ id: 'buy-a', type: 'buy', tokenAddress: tokenA, amount: 2, valueUsd: 20 }),
+    event({ id: 'buy-b', type: 'buy', tokenAddress: tokenB, amount: 3, valueUsd: 60 }),
+    event({
+      id: 'out-a',
+      type: 'transfer_out',
+      timestamp: 2,
+      tokenAddress: tokenA,
+      amount: 1,
+      transferId: 'same-transaction-log',
+      counterpartyWalletAddress: walletB,
+    }),
+    event({
+      id: 'out-b',
+      type: 'transfer_out',
+      timestamp: 2,
+      tokenAddress: tokenB,
+      amount: 1,
+      transferId: 'same-transaction-log',
+      counterpartyWalletAddress: walletB,
+    }),
+    event({
+      id: 'in-a',
+      type: 'transfer_in',
+      timestamp: 3,
+      tokenAddress: tokenA,
+      walletAddress: walletB,
+      amount: 1,
+      transferId: 'same-transaction-log',
+      counterpartyWalletAddress: walletA,
+    }),
+    event({
+      id: 'in-b',
+      type: 'transfer_in',
+      timestamp: 3,
+      tokenAddress: tokenB,
+      walletAddress: walletB,
+      amount: 1,
+      transferId: 'same-transaction-log',
+      counterpartyWalletAddress: walletA,
+    }),
+  ]);
+
+  assert.equal(result.complete, true);
+  assert.equal(result.totalCostBasisUsd, 80);
+  assert.equal(result.positions.find((p) => p.walletAddress === walletB && p.tokenAddress === tokenA)?.costBasisUsd, 10);
+  assert.equal(result.positions.find((p) => p.walletAddress === walletB && p.tokenAddress === tokenB)?.costBasisUsd, 20);
+});
+
 test('a transfer cannot move cost basis across chains', () => {
   const result = calculateTransactionLedger([
     event({ id: 'buy', type: 'buy', amount: 2, valueUsd: 20 }),
