@@ -379,3 +379,72 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
     else process.env.ROBINHOOD_RPC_URL = previousRobinhoodRpcUrl;
   }
 });
+
+
+test('local Express server exposes authenticated auth and encrypted API-key routes', async () => {
+  const previousVercel = process.env.VERCEL;
+  const previousSecret = process.env.COINSTATS_SESSION_SECRET;
+  const previousPassword = process.env.MERIDIAN_ACCESS_PASSWORD;
+  process.env.VERCEL = '1';
+  process.env.COINSTATS_SESSION_SECRET = TEST_SECRET;
+  process.env.MERIDIAN_ACCESS_PASSWORD = TEST_PASSWORD;
+
+  let server: ReturnType<typeof createServer> | undefined;
+  try {
+    const { createServerApp } = await import('../server');
+    const app = await createServerApp();
+    server = createServer(app);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    const origin = baseUrl;
+
+    const login = await fetch(`${baseUrl}/api/auth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: origin },
+      body: JSON.stringify({ password: TEST_PASSWORD }),
+    });
+    assert.equal(login.status, 200);
+    assert.deepEqual(await login.json(), { authenticated: true });
+    const sessionCookie = login.headers.get('set-cookie')?.split(';', 1)[0] || '';
+    assert.match(sessionCookie, /^meridian_access=/);
+    assert.match(login.headers.get('set-cookie') || '', /HttpOnly/);
+    assert.match(login.headers.get('set-cookie') || '', /Secure/);
+
+    const saveKey = await fetch(`${baseUrl}/api/keys`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: sessionCookie,
+        Origin: origin,
+      },
+      body: JSON.stringify({ provider: 'coinstats', apiKey: 'local-test-api-key-123456' }),
+    });
+    assert.equal(saveKey.status, 200);
+    assert.deepEqual(await saveKey.json(), { configured: true });
+    const encryptedCookie = saveKey.headers.get('set-cookie') || '';
+    assert.match(encryptedCookie, /^meridian_key_coinstats=/);
+    assert.doesNotMatch(encryptedCookie, /local-test-api-key-123456/);
+
+    const status = await fetch(`${baseUrl}/api/keys`, {
+      headers: { Cookie: `${sessionCookie}; ${encryptedCookie.split(';', 1)[0]}` },
+    });
+    assert.equal(status.status, 200);
+    const payload = await status.json() as { configured: Record<string, boolean> };
+    assert.equal(payload.configured.coinstats, true);
+  } finally {
+    if (server?.listening) {
+      server.close();
+      await once(server, 'close');
+    }
+    if (previousVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previousVercel;
+    if (previousSecret === undefined) delete process.env.COINSTATS_SESSION_SECRET;
+    else process.env.COINSTATS_SESSION_SECRET = previousSecret;
+    if (previousPassword === undefined) delete process.env.MERIDIAN_ACCESS_PASSWORD;
+    else process.env.MERIDIAN_ACCESS_PASSWORD = previousPassword;
+  }
+});
