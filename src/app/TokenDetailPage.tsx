@@ -338,16 +338,32 @@ export function TokenDetailPage({
     }
   };
 
-  const comparableCoinStatsQuote = cmcQuote
-    ? coinStatsQuotes.find((quote) =>
-        quote.symbol === cmcQuote.symbol &&
-        Boolean(quote.name && cmcQuote.name) &&
-        quote.name!.trim().toLowerCase() === cmcQuote.name!.trim().toLowerCase()
-      ) ?? (coinStatsQuotes.length === 1 ? coinStatsQuotes[0] : null)
+  const normalizedAssetName = (value: string | null | undefined) =>
+    value?.trim().toLowerCase().replace(/\\s+/g, ' ') ?? '';
+  const comparableCoinStatsCandidates = cmcQuote
+    ? coinStatsQuotes.filter((quote) => {
+        if (quote.symbol.trim().toUpperCase() !== cmcQuote.symbol.trim().toUpperCase()) return false;
+        if (!normalizedAssetName(quote.name) || normalizedAssetName(quote.name) !== normalizedAssetName(cmcQuote.name)) return false;
+        if (!holding.isNative) {
+          const expectedAddress = holding.address.trim().toLowerCase();
+          return quote.contractAddresses.some((address) => address.trim().toLowerCase() === expectedAddress);
+        }
+        return true;
+      })
+    : [];
+  // Never infer identity from a single result: only compare one exact, unambiguous match.
+  const comparableCoinStatsQuote = comparableCoinStatsCandidates.length === 1
+    ? comparableCoinStatsCandidates[0]
     : null;
-  const providerPriceDifferencePercent = cmcQuote && comparableCoinStatsQuote && comparableCoinStatsQuote.priceUsd > 0
-    ? ((cmcQuote.priceUsd - comparableCoinStatsQuote.priceUsd) / comparableCoinStatsQuote.priceUsd) * 100
-    : null;
+  const providerPriceDifferencePercent =
+    cmcQuote &&
+    comparableCoinStatsQuote &&
+    Number.isFinite(cmcQuote.priceUsd) &&
+    cmcQuote.priceUsd > 0 &&
+    Number.isFinite(comparableCoinStatsQuote.priceUsd) &&
+    comparableCoinStatsQuote.priceUsd > 0
+      ? ((cmcQuote.priceUsd - comparableCoinStatsQuote.priceUsd) / comparableCoinStatsQuote.priceUsd) * 100
+      : null;
 
   return (
     <div className="space-y-6">
