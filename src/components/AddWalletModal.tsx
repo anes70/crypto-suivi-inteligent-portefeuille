@@ -58,11 +58,16 @@ export function AddWalletModal({
     providerName?: string
   ) => {
     const cleanAddr = targetAddress.trim();
-    const alreadyExists = existingWallets.some(
-      (w) =>
-        w.chain === targetChain &&
-        w.address.toLowerCase() === cleanAddr.toLowerCase()
-    );
+    const normalizedAddress = targetChain === 'solana'
+      ? cleanAddr
+      : cleanAddr.toLowerCase();
+    const alreadyExists = existingWallets.some((wallet) => {
+      if (wallet.chain !== targetChain) return false;
+      const existingAddress = targetChain === 'solana'
+        ? wallet.address.trim()
+        : wallet.address.trim().toLowerCase();
+      return existingAddress === normalizedAddress;
+    });
 
     if (alreadyExists) {
       setError('Cette adresse est déjà suivie sur cette blockchain.');
