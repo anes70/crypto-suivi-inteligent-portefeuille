@@ -622,7 +622,7 @@ export function AiQuantPanel({
             <section className="xl:col-span-7 glass-panel rounded-xl p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Raisonnement factuel structuré
+                  Éléments de raisonnement du modèle
                 </h3>
                 <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
                   {activeAnalysis.reasoning.length} points clés
