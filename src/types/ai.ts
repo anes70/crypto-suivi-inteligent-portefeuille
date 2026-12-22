@@ -65,7 +65,7 @@ export interface AiTokenAnalysis {
   dataQualityWarnings?: string[];
   dataSourceFreshness?: AiDataSourceFreshness[];
   decisionAudit?: AiDecisionAudit;
-  outcomeObservations?: AiDecisionPriceObservation[];
+  outcomeObservations?: AiDecisionPriceObservation[];\n  outcomeCheckpoints?: AiDecisionCheckpoint[];
 }
 
 export interface AnalyzeDataFreshness {
