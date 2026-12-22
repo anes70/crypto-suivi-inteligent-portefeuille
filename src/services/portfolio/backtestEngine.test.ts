@@ -162,3 +162,16 @@ test('rejects unknown decision labels instead of silently replaying them', () =>
     /could not have been known/
   );
 });
+
+test('reports strategy and buy-and-hold maximum drawdown on close-to-close equity', () => {
+  const result = runPortfolioBacktest(
+    [
+      candle(0, 1_000, 100, 100),
+      candle(1_000, 2_000, 200, 200),
+      candle(2_000, 3_000, 100, 100),
+    ],
+    { ...zeroCosts, initialAssetWeightPct: 100 }
+  );
+  assert.equal(result.maxDrawdownPct, 50);
+  assert.equal(result.buyHoldMaxDrawdownPct, 50);
+});
