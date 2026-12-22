@@ -54,6 +54,7 @@ interface MutablePosition {
 }
 
 interface PendingTransfer {
+  transferId: string;
   chain: ActiveChainId;
   tokenAddress: string;
   sourceWalletAddress: string;
@@ -305,6 +306,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
       position.balance = nextBalance;
       position.costBasisUsd = nextCostBasis;
       pendingTransfers.set(matchKey, {
+        transferId: event.transferId!,
         chain: event.chain,
         tokenAddress: normalizeAddress(event.chain, event.tokenAddress),
         sourceWalletAddress: normalizeAddress(event.chain, event.walletAddress),
@@ -322,7 +324,14 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
           : null;
       const transfer = matchKey ? pendingTransfers.get(matchKey) : undefined;
       if (!transfer) {
-        issues.push(`Transfert entrant non rapproché : ${event.id}.`);
+        const conflictingTransfer = event.transferId
+          ? Array.from(pendingTransfers.values()).find((pending) => pending.transferId === event.transferId)
+          : undefined;
+        if (conflictingTransfer) {
+          issues.push(`Réseau, token ou portefeuille incohérent sur le transfert : ${event.id}.`);
+        } else {
+          issues.push(`Transfert entrant non rapproché : ${event.id}.`);
+        }
         continue;
       }
       if (
