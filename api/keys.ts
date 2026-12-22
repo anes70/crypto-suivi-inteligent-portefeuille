@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 
 type Provider = 'coinstats' | 'gemini' | 'groq' | 'coinmarketcap' | 'coingecko' | 'alchemy' | 'helius' | 'basescan';
 type ApiRequest = IncomingMessage & { body?: { provider?: unknown; apiKey?: unknown }; method?: string };
@@ -29,6 +29,19 @@ function parseCookies(req: ApiRequest): Record<string, string> {
     try { result[name] = decodeURIComponent(part.slice(index + 1)); } catch { /* ignore malformed cookie */ }
   }
   return result;
+}
+function hasAccessSession(req: ApiRequest): boolean {
+  const secret = process.env.COINSTATS_SESSION_SECRET;
+  if (!secret || secret.length < 32) return false;
+  const token = parseCookies(req)['meridian_access'];
+  if (!token) return false;
+  const [expires, supplied] = token.split('.');
+  if (!expires || !supplied || !/^\\d+$/.test(expires) || Number(expires) <= Math.floor(Date.now() / 1000)) return false;
+  const signingKey = createHash('sha256').update('meridian-auth-session-v1:').update(secret).digest();
+  const expected = createHmac('sha256', signingKey).update(expires).digest('base64url');
+  const expectedBuffer = Buffer.from(expected);
+  const suppliedBuffer = Buffer.from(supplied);
+  return expectedBuffer.length === suppliedBuffer.length && timingSafeEqual(expectedBuffer, suppliedBuffer);
 }
 function encrypt(value: string, key: Buffer): string {
   const iv = randomBytes(12);
@@ -63,6 +76,7 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader('Cache-Control', 'no-store, private');
   const key = getEncryptionKey();
   if (!key) return sendJson(res, 503, { error: 'Le stockage sécurisé du serveur n’est pas configuré.' });
+  if (!hasAccessSession(req)) return sendJson(res, 401, { error: 'Connexion Meridian requise.' });
 
   if (req.method === 'GET') {
     const cookies = parseCookies(req);
