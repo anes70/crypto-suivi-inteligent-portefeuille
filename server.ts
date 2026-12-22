@@ -1592,6 +1592,90 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
     }
   });
 
+  app.post('/api/market/coinmarketcap/quotes', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const apiKey = getDecryptedProviderKey(req, 'coinmarketcap');
+    if (!apiKey) {
+      res.status(400).json({ error: 'Ajoutez votre clé CoinMarketCap dans le gestionnaire de clés Meridian.' });
+      return;
+    }
+
+    const rawSymbols = req.body?.symbols;
+    if (
+      !Array.isArray(rawSymbols) ||
+      rawSymbols.length < 1 ||
+      rawSymbols.length > 20 ||
+      rawSymbols.some((symbol: unknown) =>
+        typeof symbol !== 'string' || !/^[A-Za-z0-9]{2,15}$/.test(symbol.trim())
+      )
+    ) {
+      res.status(400).json({ error: 'Fournissez entre 1 et 20 symboles crypto valides.' });
+      return;
+    }
+
+    const symbols = [...new Set(rawSymbols.map((symbol: string) => symbol.trim().toUpperCase()))];
+    try {
+      const url = new URL('https://pro-api.coinmarketcap.com/v3/cryptocurrency/quotes/latest');
+      url.searchParams.set('symbol', symbols.join(','));
+      url.searchParams.set('convert', 'USD');
+      url.searchParams.set('skip_invalid', 'true');
+      const response = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+          'X-CMC_PRO_API_KEY': apiKey,
+        },
+        signal: AbortSignal.timeout(10_000),
+      });
+
+      if (!response.ok) {
+        const status = response.status === 429 ? 429 : 502;
+        res.status(status).json({
+          error: response.status === 429
+            ? 'Limite de requêtes CoinMarketCap atteinte. Réessayez plus tard.'
+            : response.status === 401 || response.status === 403
+              ? 'CoinMarketCap a refusé la clé API. Vérifiez-la dans Meridian.'
+              : `CoinMarketCap est indisponible (HTTP ${response.status}).`,
+        });
+        return;
+      }
+
+      const payload = await response.json() as { data?: unknown };
+      const records = Array.isArray(payload?.data) ? payload.data : [];
+      const quotes = records.flatMap((asset: any) => {
+        const usd = asset?.quote?.USD;
+        if (
+          !asset ||
+          typeof asset.symbol !== 'string' ||
+          typeof usd?.price !== 'number' ||
+          !Number.isFinite(usd.price)
+        ) return [];
+        const numberOrNull = (value: unknown) =>
+          typeof value === 'number' && Number.isFinite(value) ? value : null;
+        return [{
+          id: numberOrNull(asset.id),
+          name: typeof asset.name === 'string' ? asset.name : null,
+          symbol: asset.symbol,
+          priceUsd: usd.price,
+          marketCapUsd: numberOrNull(usd.market_cap),
+          volume24hUsd: numberOrNull(usd.volume_24h),
+          percentChange1h: numberOrNull(usd.percent_change_1h),
+          percentChange24h: numberOrNull(usd.percent_change_24h),
+          percentChange7d: numberOrNull(usd.percent_change_7d),
+          lastUpdated: typeof usd.last_updated === 'string' ? usd.last_updated : null,
+        }];
+      });
+
+      res.json({ source: 'coinmarketcap', currency: 'USD', quotes, fetchedAt: Date.now() });
+    } catch (error: any) {
+      res.status(502).json({
+        error: error?.name === 'TimeoutError'
+          ? 'La requête CoinMarketCap a expiré.'
+          : 'Impossible de récupérer les cours CoinMarketCap.',
+      });
+    }
+  });
+
   app.post('/api/prices/dexscreener', async (req, res) => {
     try {
       const rawChain = req.body?.chain;
