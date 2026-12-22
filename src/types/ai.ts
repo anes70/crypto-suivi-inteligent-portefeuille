@@ -49,6 +49,8 @@ export interface AiDecisionAudit {
 export interface AiDecisionPriceObservation {
   observedAt: number;
   priceUsd: number;
+  /** Distinguishes completed chart candles from user-triggered live quotes. */
+  source?: 'manual' | 'ohlcv';
 }
 
 export interface AiDecisionCheckpoint {
