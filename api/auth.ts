@@ -20,7 +20,7 @@ function sameOrigin(req: ApiRequest): boolean {
   const forwardedProto = req.headers['x-forwarded-proto'];
   const requestProtocol = typeof forwardedProto === 'string'
     ? forwardedProto.split(',')[0].trim().toLowerCase()
-    : req.socket?.encrypted ? 'https' : 'http';
+    : (req.socket as (typeof req.socket & { encrypted?: boolean }) | undefined)?.encrypted ? 'https' : 'http';
   if (requestProtocol !== 'http' && requestProtocol !== 'https') return false;
   try {
     const parsed = new URL(origin);
