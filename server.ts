@@ -1,4 +1,5 @@
 import express from 'express';
+import type { Request } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
@@ -10,6 +11,7 @@ import { findPreviousCompletedDailyClose } from './src/services/pnl/historicalPr
 import { calculateInboundCostBasisEstimate } from './src/services/pnl/inboundCostBasis';
 import { isExternalInboundTransfer } from './src/services/pnl/transferClassification';
 import { getUsableDexPairPrice, selectBestDexPairs } from './src/services/portfolio/dexscreenerPairSelection';
+import { getDecryptedProviderKey } from './api/keys';
 import {
   getGeminiApiKey,
   getGroqApiKey,
@@ -76,8 +78,11 @@ interface DexPriceResult {
 const priceCache = new Map<string, CachedPriceEntry>();
 const PRICE_CACHE_TTL_MS = 25_000;
 
-function getAlchemyKey(): string {
+type RequestHeaders = Pick<Request, 'headers'>;
+
+function getAlchemyKey(req?: RequestHeaders): string {
   return (
+    (req ? getDecryptedProviderKey(req, 'alchemy') : null) ||
     process.env.ALCHEMY_API_KEY ||
     process.env.NEXT_PUBLIC_ALCHEMY_API_KEY ||
     process.env.VITE_ALCHEMY_API_KEY ||
@@ -85,8 +90,9 @@ function getAlchemyKey(): string {
   ).trim();
 }
 
-function getRobinhoodAlchemyKey(): string {
+function getRobinhoodAlchemyKey(req?: RequestHeaders): string {
   return (
+    (req ? getDecryptedProviderKey(req, 'robinhood_alchemy') : null) ||
     process.env.ROBINHOOD_ALCHEMY_API_KEY ||
     process.env.NEXT_PUBLIC_ROBINHOOD_ALCHEMY_API_KEY ||
     process.env.VITE_ROBINHOOD_ALCHEMY_API_KEY ||
@@ -94,11 +100,20 @@ function getRobinhoodAlchemyKey(): string {
   ).trim();
 }
 
-function getHeliusKey(): string {
+function getHeliusKey(req?: RequestHeaders): string {
   return (
+    (req ? getDecryptedProviderKey(req, 'helius') : null) ||
     process.env.HELIUS_API_KEY ||
     process.env.NEXT_PUBLIC_HELIUS_API_KEY ||
     process.env.VITE_HELIUS_API_KEY ||
+    ''
+  ).trim();
+}
+
+function getBasescanKey(req?: RequestHeaders): string {
+  return (
+    (req ? getDecryptedProviderKey(req, 'basescan') : null) ||
+    process.env.BASESCAN_API_KEY ||
     ''
   ).trim();
 }
@@ -649,12 +664,12 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
-  app.get('/api/config/status', (_req, res) => {
-    const alchemyKey = getAlchemyKey();
-    const robinhoodAlchemyKey = getRobinhoodAlchemyKey();
-    const heliusKey = getHeliusKey();
-    const groqKey = getGroqApiKey();
-    const geminiKey = getGeminiApiKey();
+  app.get('/api/config/status', (req, res) => {
+    const alchemyKey = getAlchemyKey(req);
+    const robinhoodAlchemyKey = getRobinhoodAlchemyKey(req);
+    const heliusKey = getHeliusKey(req);
+    const groqKey = getDecryptedProviderKey(req, 'groq') || getGroqApiKey();
+    const geminiKey = getDecryptedProviderKey(req, 'gemini') || getGeminiApiKey();
     res.json({
       alchemyConfigured: alchemyKey.length > 0,
       robinhoodAlchemyConfigured: robinhoodAlchemyKey.length > 0,
@@ -683,7 +698,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         return;
       }
 
-      const alchemyKey = getAlchemyKey();
+      const alchemyKey = getAlchemyKey(req);
       const usingAlchemy = alchemyKey.length > 0;
       const rpcUrl = usingAlchemy
         ? `https://base-mainnet.g.alchemy.com/v2/${alchemyKey}`
@@ -902,7 +917,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         return;
       }
 
-      const robinhoodKey = getRobinhoodAlchemyKey();
+      const robinhoodKey = getRobinhoodAlchemyKey(req);
       if (!robinhoodKey) {
         res.json({
           chain: 'robinhood',
@@ -911,7 +926,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
           apiKeyMissing: true,
           apiKeyName: 'ROBINHOOD_ALCHEMY_API_KEY',
           error:
-            'Clé API Alchemy Robinhood requise dans .env (ROBINHOOD_ALCHEMY_API_KEY) pour interroger le réseau Robinhood.',
+            'Clé API Alchemy Robinhood requise dans le gestionnaire de clés Meridian ou dans l’environnement serveur (ROBINHOOD_ALCHEMY_API_KEY) pour interroger le réseau Robinhood.',
           tokens: [],
         });
         return;
@@ -1102,7 +1117,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         return;
       }
 
-      const robinhoodKey = getRobinhoodAlchemyKey();
+      const robinhoodKey = getRobinhoodAlchemyKey(req);
       if (!robinhoodKey) {
         res.json({
           chain: 'robinhood',
@@ -1111,7 +1126,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
           apiKeyMissing: true,
           apiKeyName: 'ROBINHOOD_ALCHEMY_API_KEY',
           error:
-            'Clé API Alchemy Robinhood requise dans .env (ROBINHOOD_ALCHEMY_API_KEY) pour lire l’historique des transactions.',
+            'Clé API Alchemy Robinhood requise dans le gestionnaire de clés Meridian ou dans l’environnement serveur (ROBINHOOD_ALCHEMY_API_KEY) pour lire l’historique des transactions.',
           transactions: [],
         });
         return;
@@ -1292,7 +1307,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         return;
       }
 
-      const heliusKey = getHeliusKey();
+      const heliusKey = getHeliusKey(req);
       const usingHelius = heliusKey.length > 0;
       const rpcUrl = usingHelius
         ? `https://mainnet.helius-rpc.com/?api-key=${heliusKey}`
@@ -1561,7 +1576,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         tokens,
       });
     } catch (error: any) {
-      const heliusKey = getHeliusKey();
+      const heliusKey = getHeliusKey(req);
       const missingKey = heliusKey.length === 0;
       res.status(missingKey ? 200 : 502).json({
         chain: 'solana',
@@ -1569,7 +1584,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         apiKeyMissing: missingKey,
         apiKeyName: missingKey ? 'NEXT_PUBLIC_HELIUS_API_KEY' : null,
         error: missingKey
-          ? 'Clé API Helius requise pour interroger Solana de manière fiable (le RPC public a limité la requête).'
+          ? 'Clé API Helius requise dans le gestionnaire de clés Meridian ou l’environnement serveur pour interroger Solana de manière fiable (le RPC public a limité la requête).'
           : error?.message || 'Erreur lors de la lecture du portefeuille Solana.',
         tokens: [],
       });
@@ -1922,7 +1937,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
           return;
         }
 
-        const basescanKey = (process.env.BASESCAN_API_KEY || '').trim();
+        const basescanKey = getBasescanKey(req);
         let fetchedViaBasescan = false;
 
         if (basescanKey && !isNative) {
@@ -2011,7 +2026,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
           return;
         }
 
-        const robinhoodKey = getRobinhoodAlchemyKey();
+        const robinhoodKey = getRobinhoodAlchemyKey(req);
         if (!robinhoodKey) {
           res.json({
             chain: 'robinhood',
@@ -2081,14 +2096,14 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         }
       } else {
         // Solana historical scan via Helius Enhanced Transactions API
-        const heliusKey = getHeliusKey();
+        const heliusKey = getHeliusKey(req);
         if (!heliusKey) {
           res.json({
             chain: 'solana',
             source: 'unavailable',
             apiKeyMissing: true,
             apiKeyName: 'NEXT_PUBLIC_HELIUS_API_KEY',
-            error: 'Clé API Helius requise pour analyser l’historique des transactions Solana.',
+            error: 'Clé API Helius requise dans le gestionnaire de clés Meridian ou l’environnement serveur pour analyser l’historique des transactions Solana.',
             avgBuyPriceUsd: null,
             transactions: [],
           });
