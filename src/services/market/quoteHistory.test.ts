@@ -8,6 +8,7 @@ import {
   upsertMarketQuoteHistory,
   recordMarketQuoteHistory,
   clearMarketQuoteHistory,
+  loadMarketQuoteHistory,
 } from './quoteHistory';
 import type { MarketQuoteHistoryEntry } from './quoteHistory';
 
@@ -146,6 +147,33 @@ test('refuses to overwrite malformed local quote history', () => {
     assert.equal(stored, malformed);
     assert.throws(() => clearMarketQuoteHistory('base:0xabc'));
     assert.equal(stored, malformed);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+    else Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: undefined });
+  }
+});
+
+
+test('surfaces local quote history read failures instead of presenting an empty history', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  try {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: { getItem: () => { throw new Error('storage unavailable'); } },
+    });
+    assert.throws(
+      () => loadMarketQuoteHistory('base:0xabc'),
+      /Impossible de lire l’historique des cours/,
+    );
+
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: { getItem: () => '{broken-json' },
+    });
+    assert.throws(
+      () => loadMarketQuoteHistory('base:0xabc'),
+      /Impossible de lire l’historique des cours/,
+    );
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
     else Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: undefined });
