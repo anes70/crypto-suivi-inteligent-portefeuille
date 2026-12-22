@@ -1643,14 +1643,16 @@ async function startServer() {
       if (geckoResult.status === 'fulfilled' && geckoResult.value?.data) {
         geckoPools = Array.isArray(geckoResult.value.data) ? geckoResult.value.data : [];
       }
-      const topGeckoPool =
-        geckoPools.find(
-          (p) =>
-            topDexPair?.pairAddress &&
-            p?.attributes?.address?.toLowerCase() === topDexPair.pairAddress.toLowerCase()
-        ) ||
-        geckoPools[0] ||
-        null;
+      // If DexScreener selected a specific pair, only combine GeckoTerminal
+      // metrics from that exact pool. Falling back to geckoPools[0] here can mix
+      // liquidity/volume/transaction data from a different pool.
+      const topGeckoPool = topDexPair?.pairAddress
+        ? geckoPools.find(
+            (p) =>
+              typeof p?.attributes?.address === 'string' &&
+              p.attributes.address.toLowerCase() === topDexPair.pairAddress.toLowerCase()
+          ) || null
+        : geckoPools[0] || null;
 
       const gAttr = topGeckoPool?.attributes || null;
 
