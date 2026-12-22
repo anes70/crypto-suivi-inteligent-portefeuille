@@ -86,3 +86,28 @@ test('future-invalid observations cannot be used to grade a decision', () => {
     'invalid'
   );
 });
+
+
+test('reconstructs only completed candles whose close is after the decision', async () => {
+  const { collectCompletedCandleObservations } = await import('./decisionOutcome');
+  const item = analysis();
+  const result = collectCompletedCandleObservations(item, [
+    { time: 0, open: 100, high: 110, low: 90, close: 101, volume: 1 },
+    { time: 1, open: 100, high: 110, low: 90, close: 102, volume: 1 },
+    { time: 60, open: 100, high: 110, low: 90, close: 103, volume: 1 },
+    { time: 120, open: 100, high: 110, low: 90, close: 0, volume: 1 },
+  ], '15m', 1_000_000);
+  assert.deepEqual(result, [
+    { observedAt: 900_000, priceUsd: 101 },
+    { observedAt: 960_000, priceUsd: 102 },
+  ]);
+});
+
+test('does not use a candle close that has not happened yet or invalid timestamps', async () => {
+  const { collectCompletedCandleObservations } = await import('./decisionOutcome');
+  const result = collectCompletedCandleObservations(analysis(), [
+    { time: 100, open: 1, high: 2, low: 1, close: 1.5, volume: 1 },
+    { time: Number.NaN, open: 1, high: 2, low: 1, close: 1.5, volume: 1 },
+  ], '1H', 200_000);
+  assert.equal(result.length, 0);
+});
