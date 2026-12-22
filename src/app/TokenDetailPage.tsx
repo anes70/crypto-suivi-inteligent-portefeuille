@@ -303,7 +303,7 @@ export function TokenDetailPage({
     setCoinStatsLoading(true);
     setCoinStatsError(null);
     try {
-      const quotes = await fetchCoinStatsQuotes(holding.symbol);
+      const quotes = await fetchCoinStatsQuotes(holding.symbol, holding.isNative ? undefined : holding.address);
       setCoinStatsQuotes(quotes);
       if (quotes.length === 0) setCoinStatsError(`CoinStats ne retourne aucun actif pour ${holding.symbol}.`);
     } catch (error: any) {
@@ -533,7 +533,7 @@ export function TokenDetailPage({
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Cours de marché · CoinStats</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Recherche ponctuelle par symbole. Plusieurs actifs peuvent partager le même ticker.
+                Recherche ponctuelle par symbole et, pour les tokens, par adresse de contrat afin d'éviter les homonymes.
               </p>
             </div>
             <button
