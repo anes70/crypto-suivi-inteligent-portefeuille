@@ -15,12 +15,12 @@ import { filterZeroAndDustTokens } from './dustFilter';
 const ACTIVE_CHAIN_ORDER: ActiveChainId[] = ['base', 'solana', 'robinhood'];
 
 export function isPortfolioDataComplete(
-  results: Pick<ChainFetchResult, 'source' | 'error'>[],
+  results: Pick<ChainFetchResult, 'source' | 'error' | 'apiKeyMissing'>[],
   unpricedTokenCount: number
 ): boolean {
   return (
     unpricedTokenCount === 0 &&
-    results.every((result) => result.source !== 'unavailable' && !result.error)
+    results.every((result) => result.source !== 'unavailable' && !result.error && !result.apiKeyMissing)
   );
 }
 
