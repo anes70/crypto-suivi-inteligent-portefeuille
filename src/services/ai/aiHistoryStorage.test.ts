@@ -11,10 +11,24 @@ import {
 
 class MemoryStorage {
   private values = new Map<string, string>();
-  getItem(key: string) { return this.values.get(key) ?? null; }
-  setItem(key: string, value: string) { this.values.set(key, value); }
+  failReads = false;
+  failWrites = false;
+  getItem(key: string) {
+    if (this.failReads) throw new Error('read blocked');
+    return this.values.get(key) ?? null;
+  }
+  setItem(key: string, value: string) {
+    if (this.failWrites) throw new Error('quota exceeded');
+    this.values.set(key, value);
+  }
   removeItem(key: string) { this.values.delete(key); }
-  clear() { this.values.clear(); }
+  setRaw(key: string, value: string) { this.values.set(key, value); }
+  raw(key: string) { return this.values.get(key) ?? null; }
+  clear() {
+    this.values.clear();
+    this.failReads = false;
+    this.failWrites = false;
+  }
 }
 
 const storage = new MemoryStorage();
@@ -49,6 +63,42 @@ function analysis(id: string, generatedAt: number): AiTokenAnalysis {
     priceAtAnalysisUsd: 100,
   };
 }
+
+test('refuses to overwrite malformed local JSON when saving or clearing history', () => {
+  storage.clear();
+  const corrupt = '{not valid json';
+  storage.setRaw('meridian.ai_analysis_history.v1', corrupt);
+
+  assert.throws(
+    () => saveTokenAiAnalysis('base', '0xabc', analysis('new', 1_000)),
+    /Historique local illisible/
+  );
+  assert.throws(
+    () => clearTokenAiHistory('base', '0xabc'),
+    /Historique local illisible/
+  );
+  assert.equal(storage.raw('meridian.ai_analysis_history.v1'), corrupt);
+});
+
+test('reports read and quota failures without silently discarding existing data', () => {
+  storage.clear();
+  saveTokenAiAnalysis('base', '0xabc', analysis('keep-me', 1_000));
+  const before = storage.raw('meridian.ai_analysis_history.v1');
+
+  storage.failReads = true;
+  assert.throws(
+    () => saveTokenAiAnalysis('base', '0xabc', analysis('new', 2_000)),
+    /Impossible de lire le stockage local/
+  );
+  storage.failReads = false;
+
+  storage.failWrites = true;
+  assert.throws(
+    () => saveTokenAiAnalysis('base', '0xabc', analysis('new', 2_000)),
+    /Écriture impossible/
+  );
+  assert.equal(storage.raw('meridian.ai_analysis_history.v1'), before);
+});
 
 test('exports and restores a token history with its audit data intact', () => {
   storage.clear();
