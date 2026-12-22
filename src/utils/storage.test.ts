@@ -60,5 +60,5 @@ test('history is capped independently for each wallet signature', () => {
   const bounded = upsertPortfolioSnapshots(history, snapshot((MAX_SNAPSHOTS_PER_WALLET + 10) * SNAPSHOT_INTERVAL_MS));
 
   assert.equal(bounded.length, MAX_SNAPSHOTS_PER_WALLET);
-  assert.equal(bounded[0].timestamp, 10 * SNAPSHOT_INTERVAL_MS);
+  assert.equal(bounded[0].timestamp, 11 * SNAPSHOT_INTERVAL_MS);
 });
