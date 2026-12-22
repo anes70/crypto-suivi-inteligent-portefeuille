@@ -57,6 +57,8 @@ Les clés API ne doivent jamais être préfixées par `VITE_` ou `NEXT_PUBLIC_` 
 
 Après connexion à l'espace protégé, le gestionnaire de clés de l'interface permet de renseigner les clés CoinStats, Gemini, Groq, CoinMarketCap, CoinGecko, Alchemy Base, Alchemy Robinhood Chain, Helius et Basescan. Les clés saisies dans l'interface ne doivent pas être copiées dans le dépôt Git, dans le code source ou dans une conversation.
 
+Les intégrations actuellement reliées sont : Gemini/Groq pour l'analyse IA ; Alchemy pour les soldes Base et Robinhood Chain ; Helius pour les soldes, actifs et historiques Solana ; Basescan pour l'historique des transferts de tokens Base (avec fallback Blockscout) ; CoinGecko pour les données communautaires/métadonnées et les cours ; CoinStats et CoinMarketCap pour les comparaisons manuelles de cours dans la fiche token. L'enregistrement d'une clé ne constitue pas un test de validité : les refus d'authentification, quotas et limites propres à chaque fournisseur ne sont découverts qu'à l'utilisation.
+
 Le serveur chiffre les clés avec AES-256-GCM avant de les placer dans des cookies `HttpOnly`, `Secure` et `SameSite=Strict`. Les valeurs déchiffrées ne sont utilisées que côté serveur et ne sont jamais renvoyées dans les réponses API. Ce mécanisme reste un stockage par navigateur : les clés ne sont pas synchronisées entre appareils et peuvent être perdues si les cookies sont effacés.
 
 ### Variables d'environnement
@@ -70,9 +72,10 @@ Le serveur chiffre les clés avec AES-256-GCM avant de les placer dans des cooki
 | `ALCHEMY_API_KEY` | Clé serveur Alchemy pour Base | Facultatif |
 | `ROBINHOOD_ALCHEMY_API_KEY` | Clé serveur Alchemy pour Robinhood Chain | Facultatif |
 | `HELIUS_API_KEY` | Clé serveur Helius pour Solana | Facultatif |
+| `BASESCAN_API_KEY` | Clé serveur Basescan/Etherscan API V2 pour l'historique des tokens Base | Facultatif |
 | `APP_URL` | URL publique de l'application, selon l'environnement d'hébergement | Facultatif |
 
-Les clés CoinStats, CoinMarketCap et CoinGecko peuvent être ajoutées depuis le gestionnaire de Meridian ; elles ne sont pas requises comme variables d'environnement. Les services RPC publics restent disponibles en fallback lorsque les clés Alchemy ou Helius ne sont pas configurées.
+Les clés CoinStats, CoinMarketCap et CoinGecko peuvent être ajoutées depuis le gestionnaire de Meridian ; elles ne sont pas requises comme variables d'environnement. Basescan peut également être configuré dans le gestionnaire ou via `BASESCAN_API_KEY`. Les services RPC publics restent disponibles en fallback lorsque les clés Alchemy ou Helius ne sont pas configurées ; l'historique Base utilise Blockscout si Basescan n'est pas disponible.
 
 ### Configuration locale
 
