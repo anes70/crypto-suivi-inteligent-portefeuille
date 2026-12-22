@@ -1,11 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 
-type Provider = 'coinstats' | 'gemini' | 'groq' | 'coinmarketcap' | 'coingecko' | 'alchemy' | 'helius' | 'basescan';
+type Provider = 'coinstats' | 'gemini' | 'groq' | 'coinmarketcap' | 'coingecko' | 'alchemy' | 'robinhood_alchemy' | 'helius' | 'basescan';
 type ApiRequest = IncomingMessage & { body?: { provider?: unknown; apiKey?: unknown }; method?: string };
 type ApiResponse = ServerResponse;
 
-const PROVIDERS: Provider[] = ['coinstats', 'gemini', 'groq', 'coinmarketcap', 'coingecko', 'alchemy', 'helius', 'basescan'];
+const PROVIDERS: Provider[] = ['coinstats', 'gemini', 'groq', 'coinmarketcap', 'coingecko', 'alchemy', 'robinhood_alchemy', 'helius', 'basescan'];
 const MAX_AGE = 60 * 60 * 24 * 30;
 
 function sendJson(res: ApiResponse, status: number, body: unknown) {
