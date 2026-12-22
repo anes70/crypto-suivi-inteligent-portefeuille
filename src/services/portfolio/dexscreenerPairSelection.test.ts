@@ -46,3 +46,15 @@ test('normalizes EVM addresses but preserves Solana address case', () => {
   ]);
   assert.equal(solana.size, 0);
 });
+
+
+test('rejects boolean and blank provider values instead of coercing them to numbers', () => {
+  const selected = selectBestDexPairs('base', [token], [
+    { chainId: 'base', baseToken: { address: token }, priceUsd: true, liquidity: { usd: true } },
+    { chainId: 'base', baseToken: { address: token }, priceUsd: ' ', liquidity: { usd: '' } },
+  ]);
+
+  const pair = selected.get(token)!;
+  assert.equal(getUsableDexPairPrice(pair), null);
+  assert.equal(pair.liquidity?.usd, true);
+});
