@@ -64,10 +64,33 @@ export function calculatePortfolio24hChange(
   };
 }
 
+function walletIdentity(wallet: Pick<TrackedWallet, 'chain' | 'address'>): string {
+  const address = wallet.chain === 'solana' ? wallet.address.trim() : wallet.address.trim().toLowerCase();
+  return `${wallet.chain}:${address}`;
+}
+
+/**
+ * A wallet can accidentally be saved twice with different IDs or labels.
+ * It must only be fetched and counted once per chain/address pair.
+ */
+export function deduplicateActiveWallets(wallets: TrackedWallet[]): TrackedWallet[] {
+  const seen = new Set<string>();
+  const unique: TrackedWallet[] = [];
+
+  for (const wallet of wallets) {
+    if (!wallet.enabled) continue;
+    const identity = walletIdentity(wallet);
+    if (!wallet.address.trim() || seen.has(identity)) continue;
+    seen.add(identity);
+    unique.push(wallet);
+  }
+
+  return unique;
+}
+
 export function buildWalletSignature(wallets: TrackedWallet[]): string {
-  return wallets
-    .filter((w) => w.enabled)
-    .map((w) => `${w.chain}:${w.chain === 'solana' ? w.address : w.address.toLowerCase()}`)
+  return deduplicateActiveWallets(wallets)
+    .map(walletIdentity)
     .sort()
     .join('|');
 }
@@ -80,7 +103,7 @@ export async function aggregatePortfolio(
     forceRefresh?: boolean;
   }
 ): Promise<PortfolioSummary> {
-  const activeWallets = wallets.filter((w) => w.enabled);
+  const activeWallets = deduplicateActiveWallets(wallets);
 
   if (activeWallets.length === 0) {
     return {
@@ -211,7 +234,7 @@ export async function aggregatePortfolio(
           : token.name;
 
       rawHoldings.push({
-        id: `${chain}:${lookupKey}:${chain === 'solana' ? wallet.address : wallet.address.toLowerCase()}`,
+        id: `${chain}:${lookupKey}:${chain === 'solana' ? wallet.address : wallet.address.toLowerCase()}:${token.isNative ? 'native' : 'token'}`,
         chain,
         address: token.address,
         symbol: resolvedSymbol,
