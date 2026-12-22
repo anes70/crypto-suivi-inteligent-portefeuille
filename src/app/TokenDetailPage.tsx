@@ -26,6 +26,7 @@ import {
   fetchOnChainTokenMetrics,
 } from '../services/onchain/marketMetrics';
 import { makeCostBasisKey } from '../services/pnl/costBasisStorage';
+import { fetchCoinMarketCapQuote, type CoinMarketCapQuote } from '../services/market/coinmarketcap';
 import {
   computePortfolioPnlSummary,
   computeTokenPnl,
@@ -150,6 +151,9 @@ export function TokenDetailPage({
   const [socialLoading, setSocialLoading] = useState(false);
   const [socialError, setSocialError] = useState<string | null>(null);
   const [copiedAddr, setCopiedAddr] = useState(false);
+  const [cmcQuote, setCmcQuote] = useState<CoinMarketCapQuote | null>(null);
+  const [cmcLoading, setCmcLoading] = useState(false);
+  const [cmcError, setCmcError] = useState<string | null>(null);
 
   // Fetch DexScreener + GeckoTerminal combined metrics
   useEffect(() => {
@@ -290,6 +294,20 @@ export function TokenDetailPage({
   const livePrice = metrics?.priceUsd ?? holding.priceUsd;
   const change24h = metrics?.priceChange24h ?? holding.priceChange24h;
   const isUp24h = (change24h ?? 0) >= 0;
+
+  const handleLoadCoinMarketCapQuote = async () => {
+    setCmcLoading(true);
+    setCmcError(null);
+    try {
+      const quote = await fetchCoinMarketCapQuote(holding.symbol);
+      setCmcQuote(quote);
+    } catch (error: any) {
+      setCmcError(error?.message || 'Erreur CoinMarketCap.');
+      setCmcQuote(null);
+    } finally {
+      setCmcLoading(false);
+    }
+  };
 
   const handleCopyAddress = async () => {
     try {
@@ -440,6 +458,55 @@ export function TokenDetailPage({
           </div>
         </div>
       </div>
+
+      {apiConfig?.coinmarketcapConfigured && (
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Vérification du prix · CoinMarketCap</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Cours de référence global par symbole, indépendant du prix du pool on-chain.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleLoadCoinMarketCapQuote}
+              disabled={cmcLoading}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-wait"
+            >
+              {cmcLoading ? 'Chargement…' : cmcQuote ? 'Actualiser le cours CMC' : 'Comparer avec CMC'}
+            </button>
+          </div>
+          {cmcError && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{cmcError}</p>}
+          {cmcQuote && (
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+              <div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">{cmcQuote.name || cmcQuote.symbol} · USD</div>
+                <div className="font-mono text-lg font-semibold text-slate-900 dark:text-white">{formatTokenPrice(cmcQuote.priceUsd)}</div>
+              </div>
+              {cmcQuote.percentChange24h !== null && (
+                <div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Variation 24 h · CMC</div>
+                  <div className={`font-mono text-sm font-medium ${cmcQuote.percentChange24h >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                    {formatPercent(cmcQuote.percentChange24h)}
+                  </div>
+                </div>
+              )}
+              {livePrice !== null && livePrice > 0 && (
+                <div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Écart avec le prix affiché</div>
+                  <div className="font-mono text-sm text-slate-700 dark:text-slate-200">
+                    {formatPercent(((cmcQuote.priceUsd - livePrice) / livePrice) * 100)}
+                  </div>
+                </div>
+              )}
+              <div className="text-[10px] text-slate-400">
+                {cmcQuote.lastUpdated ? `Mis à jour : ${new Date(cmcQuote.lastUpdated).toLocaleString()}` : 'Date de mise à jour indisponible'}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Mode Switch Tabs */}
       <div className="inline-flex flex-wrap items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
