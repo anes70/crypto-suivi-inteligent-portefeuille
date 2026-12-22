@@ -105,8 +105,22 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
     const originalFetch = globalThis.fetch;
     let upstreamApiKey = '';
     let coinStatsApiKey = '';
+    let coinGeckoApiKey = '';
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const requestUrl = String(input);
+      if (requestUrl.startsWith('https://pro-api.coingecko.com/api/v3/coins/ethereum?')) {
+        coinGeckoApiKey = new Headers(init?.headers).get('x-cg-pro-api-key') || '';
+        return new Response(JSON.stringify({
+          id: 'ethereum', name: 'Ethereum', symbol: 'eth',
+          market_data: {
+            current_price: { usd: 3500 },
+            market_cap: { usd: 420000000000 },
+            total_volume: { usd: 18000000000 },
+            price_change_percentage_24h: 1.25,
+            last_updated: '2026-12-22T12:00:00.000Z',
+          },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
       if (requestUrl.startsWith('https://api.coinstats.app/v1/coins?')) {
         coinStatsApiKey = new Headers(init?.headers).get('X-API-KEY') || '';
         return new Response(JSON.stringify({ result: [
@@ -186,6 +200,31 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
         body: JSON.stringify({ symbols: ['BTC/USD'] }),
       });
       assert.equal(invalidResponse.status, 400, 'invalid symbols must be rejected before contacting CoinMarketCap');
+
+      const coinGeckoResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coingecko/quotes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: JSON.stringify({ chain: 'robinhood', symbol: 'ETH', name: 'Ethereum', isNative: true }),
+      });
+      assert.equal(coinGeckoResponse.status, 200);
+      const coinGeckoPayload = await coinGeckoResponse.json() as {
+        source: string;
+        quote: { id: string; symbol: string; priceUsd: number; percentChange24h: number | null };
+      };
+      assert.equal(coinGeckoPayload.source, 'coingecko');
+      assert.equal(coinGeckoPayload.quote.id, 'ethereum');
+      assert.equal(coinGeckoPayload.quote.symbol, 'ETH');
+      assert.equal(coinGeckoPayload.quote.priceUsd, 3500);
+      assert.equal(coinGeckoPayload.quote.percentChange24h, 1.25);
+      assert.equal(coinGeckoApiKey, 'test-secret-coingecko-key-123456');
+      assert.equal(JSON.stringify(coinGeckoPayload).includes('test-secret-'), false, 'CoinGecko API key must never be returned to the browser');
+
+      const unsupportedGeckoChain = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coingecko/quotes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: JSON.stringify({ chain: 'robinhood', symbol: 'TOKEN', contractAddress: '0x0000000000000000000000000000000000000001', isNative: false }),
+      });
+      assert.equal(unsupportedGeckoChain.status, 422, 'unsupported contract platforms must fail explicitly');
 
       const coinStatsResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinstats/quotes`, {
         method: 'POST',
