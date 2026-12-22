@@ -119,7 +119,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
   for (const group of timestampGroups.values()) {
     const sequences = group
       .map((event) => event.sequence)
-      .filter((sequence): sequence is number => Number.isInteger(sequence) && sequence >= 0);
+      .filter((sequence): sequence is number => typeof sequence === 'number' && Number.isInteger(sequence) && sequence >= 0);
     const hasMissingSequence = group.length > 1 && sequences.length !== group.length;
     const hasDuplicateSequence = new Set(sequences).size !== sequences.length;
     if (hasMissingSequence || hasDuplicateSequence) {
