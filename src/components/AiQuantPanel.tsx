@@ -696,6 +696,25 @@ export function AiQuantPanel({
                   </p>
                 </div>
               )}
+              {activeAnalysis.dataSourceFreshness && activeAnalysis.dataSourceFreshness.length > 0 && (
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Traçabilité des sources à la génération</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {activeAnalysis.dataSourceFreshness.map((source) => (
+                      <div key={source.source} className="rounded-md bg-slate-50 dark:bg-slate-900/60 p-2">
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400 capitalize">{source.source === 'on-chain' ? 'On-chain' : source.source === 'technique' ? 'Bougies techniques' : 'Social'}</p>
+                        <p className={`text-xs font-semibold ${source.status === 'fresh' ? 'text-emerald-600 dark:text-emerald-400' : source.status === 'stale' || source.status === 'invalid' ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                          {source.status === 'fresh' ? 'Récente' : source.status === 'stale' ? 'Ancienne' : source.status === 'invalid' ? 'Horodatage invalide' : 'Âge inconnu'}
+                        </p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {source.ageMs === null ? 'Âge non vérifiable' : source.ageMs < 60_000 ? 'Moins d’une minute' : `Âge : ${Math.round(source.ageMs / 60_000)} min`}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500">Âge calculé au moment où le serveur a reçu la demande. Les horodatages absents ne sont pas considérés comme récents.</p>
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <ScoreGauge
                   label="Confiance estimée par l’IA"
