@@ -313,7 +313,16 @@ export default function App() {
     tokenAddress: string,
     walletAddress: string
   ) => {
-    setCostBasisMap(deleteCostBasisEntry(chain, tokenAddress, walletAddress));
+    setCostBasisMap(
+      deleteCostBasisEntry(
+        chain,
+        tokenAddress,
+        walletAddress,
+        wallets
+          .filter((wallet) => wallet.chain === chain && wallet.address !== walletAddress)
+          .map((wallet) => wallet.address)
+      )
+    );
   };
 
   const handleCreateAlert = (input: CreateAlertInput) => {
