@@ -78,7 +78,7 @@ export function TokenPnlPanel({
           res.transactionsAnalyzed
         );
         setImportFeedback(
-          `${res.transactionsAnalyzed || 0} transaction(s) entrante(s) analysée(s) via ${
+          `${res.transactionsAnalyzed || 0} transfert(s) entrant(s) trouvé(s), dont ${res.transactionsPriced ?? 0} avec un cours historique exploitable, via ${
             res.source === 'helius'
               ? 'Helius'
               : holding.chain === 'robinhood'
