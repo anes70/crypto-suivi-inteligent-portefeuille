@@ -667,15 +667,30 @@ export function TokenDetailPage({
               </div>
             </div>
           )}
-          {coinGeckoQuote && cmcQuote && (
-            <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-1">
-              <div className="text-xs font-semibold text-slate-900 dark:text-white">Écart CoinGecko / CoinMarketCap</div>
-              <div className="font-mono text-sm text-slate-900 dark:text-white">
-                {calculateProviderPriceDifferencePercent(coinGeckoQuote.priceUsd, cmcQuote.priceUsd) !== null
-                  ? formatPercent(calculateProviderPriceDifferencePercent(coinGeckoQuote.priceUsd, cmcQuote.priceUsd)!)
-                  : 'Comparaison indisponible'}
-              </div>
-              <p className="text-[10px] text-slate-400">Écart indicatif calculé sur les cours retournés. Les heures de mise à jour et les marchés agrégés peuvent différer.</p>
+          {coinGeckoQuote && (cmcQuote || comparableCoinStatsQuote) && (
+            <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+              <div className="text-xs font-semibold text-slate-900 dark:text-white">Comparaison des fournisseurs</div>
+              {cmcQuote && (
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="text-slate-500 dark:text-slate-400">CoinGecko / CoinMarketCap</span>
+                  <span className="font-mono text-slate-900 dark:text-white">
+                    {calculateProviderPriceDifferencePercent(coinGeckoQuote.priceUsd, cmcQuote.priceUsd) !== null
+                      ? formatPercent(calculateProviderPriceDifferencePercent(coinGeckoQuote.priceUsd, cmcQuote.priceUsd)!)
+                      : 'Indisponible'}
+                  </span>
+                </div>
+              )}
+              {comparableCoinStatsQuote && (
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="text-slate-500 dark:text-slate-400">CoinGecko / CoinStats</span>
+                  <span className="font-mono text-slate-900 dark:text-white">
+                    {calculateProviderPriceDifferencePercent(coinGeckoQuote.priceUsd, comparableCoinStatsQuote.priceUsd) !== null
+                      ? formatPercent(calculateProviderPriceDifferencePercent(coinGeckoQuote.priceUsd, comparableCoinStatsQuote.priceUsd)!)
+                      : 'Indisponible'}
+                  </span>
+                </div>
+              )}
+              <p className="text-[10px] text-slate-400">Écarts indicatifs calculés sur les cours retournés. Les heures de mise à jour et les marchés agrégés peuvent différer. La comparaison CoinStats exige une correspondance exacte du token.</p>
             </div>
           )}
       </section>
