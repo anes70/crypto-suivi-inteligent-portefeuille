@@ -28,6 +28,36 @@ const VALID_HORIZONS: AiHorizon[] = [
 const GROQ_MODEL = 'llama-3.3-70b-versatile';
 const GEMINI_MODEL = 'gemini-2.5-flash';
 
+class AiProviderHttpError extends Error {
+  constructor(
+    readonly provider: 'Groq',
+    readonly status: number,
+    message: string
+  ) {
+    super(message);
+    this.name = 'AiProviderHttpError';
+  }
+}
+
+/** Authentication/configuration failures should not trigger a second paid provider call. */
+export function shouldFallbackFromGroq(error: unknown): boolean {
+  if (!(error instanceof AiProviderHttpError)) return true;
+  return error.status === 408 || error.status === 429 || error.status >= 500;
+}
+
+function groqHttpError(status: number): AiProviderHttpError {
+  if (status === 401 || status === 403) {
+    return new AiProviderHttpError('Groq', status, 'Clé Groq refusée : vérifiez la clé API enregistrée.');
+  }
+  if (status === 429) {
+    return new AiProviderHttpError('Groq', status, 'Limite ou quota Groq atteint. Réessayez plus tard ou utilisez Gemini.');
+  }
+  if (status >= 500 || status === 408) {
+    return new AiProviderHttpError('Groq', status, 'Groq rencontre une indisponibilité temporaire. Réessayez dans quelques instants.');
+  }
+  return new AiProviderHttpError('Groq', status, 'Groq a refusé la requête. Vérifiez la configuration du modèle et réessayez.');
+}
+
 export function getGroqApiKey(): string {
   return (process.env.GROQ_API_KEY || '').trim();
 }
@@ -415,31 +445,39 @@ async function callGroqAnalyze(
   payload: AnalyzeTokenPayload
 ): Promise<AiTokenAnalysis> {
   const dataQuality = assessAnalysisDataQuality(payload);
-  const response = await fetch(
-    'https://api.groq.com/openai/v1/chat/completions',
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model: GROQ_MODEL,
-        temperature: 0.2,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: buildSystemInstruction() },
-          { role: 'user', content: buildUserPrompt(payload, dataQuality) },
-        ],
-      }),
+  let response: Response;
+  try {
+    response = await fetch(
+      'https://api.groq.com/openai/v1/chat/completions',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: GROQ_MODEL,
+          temperature: 0.2,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: buildSystemInstruction() },
+            { role: 'user', content: buildUserPrompt(payload, dataQuality) },
+          ],
+        }),
+        signal: AbortSignal.timeout(45_000),
+      }
+    );
+  } catch (error: any) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      throw new Error('Délai dépassé lors de la connexion à Groq. Réessayez dans quelques instants.');
     }
-  );
+    throw new Error('Connexion à Groq impossible. Vérifiez le réseau du serveur puis réessayez.');
+  }
 
   if (!response.ok) {
-    const errText = await response.text().catch(() => '');
-    throw new Error(
-      `Groq API HTTP ${response.status}: ${errText.slice(0, 220)}`
-    );
+    // Never forward upstream response bodies: they are unnecessary for diagnosis
+    // and may contain provider internals or reflected request data.
+    throw groqHttpError(response.status);
   }
 
   const data = await response.json();
@@ -668,7 +706,7 @@ export async function handleAnalyzeRequest(req: Request, res: Response) {
         try {
           analysis = await callGroqAnalyze(groqKey, payload);
         } catch (groqErr) {
-          if (geminiKey) {
+          if (geminiKey && shouldFallbackFromGroq(groqErr)) {
             analysis = await callGeminiAnalyze(geminiKey, payload);
           } else {
             throw groqErr;
