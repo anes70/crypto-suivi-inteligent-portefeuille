@@ -31,6 +31,7 @@ function request(method: string, body?: unknown, cookie?: string, origin = 'http
     headers: {
       host: 'meridian.test',
       origin,
+      'x-forwarded-proto': 'https',
       ...(cookie ? { cookie } : {}),
     },
   } as unknown as IncomingMessage & { body?: unknown };
@@ -292,4 +293,22 @@ test('API key endpoint rejects cross-origin writes even with a valid session', (
     ''
   );
   assert.equal(missingOriginDelete.statusCode, 403);
+});
+
+test('auth endpoint rejects an origin with the wrong scheme or a non-origin URL', () => {
+  setup();
+  const wrongScheme = invoke(authHandler as never, 'POST', { password: PASSWORD }, undefined, 'http://meridian.test');
+  assert.equal(wrongScheme.statusCode, 403);
+  const withPath = invoke(authHandler as never, 'POST', { password: PASSWORD }, undefined, 'https://meridian.test/path');
+  assert.equal(withPath.statusCode, 403);
+});
+
+test('API key endpoint rejects an origin with the wrong scheme or a non-origin URL', () => {
+  setup();
+  const login = invoke(authHandler as never, 'POST', { password: PASSWORD });
+  const sessionCookie = cookieFrom(login);
+  const wrongScheme = invoke(keysHandler as never, 'POST', { provider: 'coinstats', apiKey: 'secret-api-key-123' }, sessionCookie, 'http://meridian.test');
+  assert.equal(wrongScheme.statusCode, 403);
+  const withPath = invoke(keysHandler as never, 'DELETE', { provider: 'coinstats' }, sessionCookie, 'https://meridian.test/path');
+  assert.equal(withPath.statusCode, 403);
 });
