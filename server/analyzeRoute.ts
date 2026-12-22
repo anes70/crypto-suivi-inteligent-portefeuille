@@ -28,7 +28,7 @@ const VALID_HORIZONS: AiHorizon[] = [
 const GROQ_MODEL = 'llama-3.3-70b-versatile';
 const GEMINI_MODEL = 'gemini-2.5-flash';
 
-class AiProviderHttpError extends Error {
+export class AiProviderHttpError extends Error {
   constructor(
     readonly provider: 'Groq',
     readonly status: number,
