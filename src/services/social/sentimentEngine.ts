@@ -148,11 +148,6 @@ function containsKeyword(text: string, keyword: string): boolean {
 }
 
 function classifyTextSentiment(
-');
-  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(text);
-}
-
-function classifyTextSentiment(
   text: string,
   extraPositive = 0,
   extraNegative = 0
