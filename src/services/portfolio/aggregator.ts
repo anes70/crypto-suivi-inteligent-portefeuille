@@ -224,10 +224,19 @@ export async function aggregatePortfolio(
     const chain = result.chain;
     const tracker = chainStatusTracker[chain];
     tracker.hasWallet = true;
-    tracker.source = result.source;
+    if (tracker.source === 'idle' || result.source === 'unavailable') {
+      tracker.source = result.source;
+    } else if (tracker.source !== 'unavailable' && result.source === 'public-rpc') {
+      tracker.source = 'public-rpc';
+    }
     tracker.apiKeyMissing = tracker.apiKeyMissing || result.apiKeyMissing;
     tracker.apiKeyName = tracker.apiKeyName || result.apiKeyName;
-    if (result.error && !tracker.error) tracker.error = result.error;
+    if (result.error) {
+      const existingErrors = tracker.error ? tracker.error.split(' | ') : [];
+      if (!existingErrors.includes(result.error)) {
+        tracker.error = [...existingErrors, result.error].filter(Boolean).join(' | ');
+      }
+    }
 
     const chainPriceMap = pricesByChain[chain];
     for (const token of result.tokens) {
