@@ -125,7 +125,7 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   const hasProfitTakingTrigger =
     (input.roiPercent !== null && Number.isFinite(input.roiPercent) && input.roiPercent >= 20) ||
     (input.roiPercent !== null && Number.isFinite(input.roiPercent) && input.roiPercent > 0 &&
-      input.rsi14 !== null && Number.isFinite(input.rsi14) && input.rsi14 >= 70);
+      validRsi(input.rsi14) && input.rsi14 >= 70);
 
   let suggestedSellPct = 0;
   if (currentWeightPct > 0 && input.confidenceScore >= 60) {
