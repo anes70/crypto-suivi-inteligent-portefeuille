@@ -11,6 +11,11 @@ export interface PortfolioFitInput {
   confidenceScore: number;
   compositeScore: number | null;
   compositeCoveragePct: number;
+  technicalCompositeScore: number | null;
+  marketCompositeScore: number | null;
+  riskQualityCompositeScore: number | null;
+  rsi14: number | null;
+  roiPercent: number | null;
   analysisIsFresh: boolean;
 }
 
@@ -100,14 +105,29 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   }
 
   // Sell sizing is expressed as a percentage of the current position, not of the portfolio.
-  // These conservative first-pass rules require a minimum confidence score.
+  // The model's label alone is insufficient: require an independent measurable exit trigger.
+  const categoryScores = [
+    input.technicalCompositeScore,
+    input.marketCompositeScore,
+    input.riskQualityCompositeScore,
+  ].filter((value): value is number => value !== null && finiteScore(value));
+  const weakCategoryCount = categoryScores.filter((value) => value <= 35).length;
+  const hasExitCoverage =
+    input.compositeCoveragePct >= 50 && categoryScores.length >= 1;
+  const hasProfitTakingTrigger =
+    (input.roiPercent !== null && Number.isFinite(input.roiPercent) && input.roiPercent >= 20) ||
+    (input.rsi14 !== null && Number.isFinite(input.rsi14) && input.rsi14 >= 70);
+
   let suggestedSellPct = 0;
   if (currentWeightPct > 0 && input.confidenceScore >= 60) {
-    if (input.decision === 'PRENDRE PROFITS') {
-      suggestedSellPct = input.riskScore >= 75 ? 50 : 25;
-    } else if (input.decision === 'VENDRE') {
-      suggestedSellPct =
-        input.riskScore >= 80 && input.confidenceScore >= 70 ? 100 : 50;
+    if (input.decision === 'PRENDRE PROFITS' && hasExitCoverage && hasProfitTakingTrigger) {
+      const strongProfitSignal =
+        (input.roiPercent !== null && Number.isFinite(input.roiPercent) && input.roiPercent >= 50) ||
+        (input.rsi14 !== null && Number.isFinite(input.rsi14) && input.rsi14 >= 80);
+      suggestedSellPct = strongProfitSignal ? 50 : 25;
+    } else if (input.decision === 'VENDRE' && hasExitCoverage && weakCategoryCount >= 1) {
+      // A full exit requires at least two independent weak categories and high model confidence.
+      suggestedSellPct = weakCategoryCount >= 2 && input.confidenceScore >= 70 ? 100 : 50;
     }
   }
   const suggestedSellAmountUsd = assetValueUsd * (suggestedSellPct / 100);
@@ -125,6 +145,12 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   });
 
   if (input.decision !== 'RENFORCER') {
+    if (input.decision === 'PRENDRE PROFITS' && suggestedSellPct === 0) {
+      return blocked('La prise de profits proposée par le modèle ne dispose pas d’un déclencheur mesuré suffisant (ROI ou RSI). Aucun pourcentage de vente n’est affiché.');
+    }
+    if (input.decision === 'VENDRE' && suggestedSellPct === 0) {
+      return blocked('Le signal de vente du modèle n’est pas confirmé par les catégories quantitatives disponibles. Aucun pourcentage de vente n’est affiché.');
+    }
     return blocked('Le signal sur cet actif ne justifie pas un renforcement.');
   }
   if (input.potentialScore < 65 || input.confidenceScore < 60) {
@@ -137,6 +163,19 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     input.compositeCoveragePct < MIN_COMPOSITE_COVERAGE_PCT_FOR_BUY
   ) {
     return blocked('Le score quantitatif global ou sa couverture de données est insuffisant pour proposer un renforcement.');
+  }
+  if (
+    input.technicalCompositeScore === null ||
+    !finiteScore(input.technicalCompositeScore) ||
+    input.technicalCompositeScore < 55 ||
+    input.marketCompositeScore === null ||
+    !finiteScore(input.marketCompositeScore) ||
+    input.marketCompositeScore < 55 ||
+    input.riskQualityCompositeScore === null ||
+    !finiteScore(input.riskQualityCompositeScore) ||
+    input.riskQualityCompositeScore < 45
+  ) {
+    return blocked('Les signaux techniques, de marché et de qualité du risque ne sont pas tous suffisamment favorables pour renforcer.');
   }
   if (input.compositeScore < MIN_COMPOSITE_SCORE_FOR_BUY) {
     return blocked('Le score quantitatif multi-facteurs est trop faible pour proposer un renforcement.');
