@@ -5,10 +5,13 @@ type ApiRequest = IncomingMessage & {
   body?: { apiKey?: unknown };
   method?: string;
 };
-type ApiResponse = ServerResponse & {
-  status(code: number): ApiResponse;
-  json(body: unknown): ApiResponse;
-};
+type ApiResponse = ServerResponse;
+
+function sendJson(res: ApiResponse, status: number, body: unknown): void {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(body));
+}
 
 const COOKIE_NAME = 'meridian_coinstats_session';
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
@@ -75,41 +78,41 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
   const key = encryptionKey();
   if (!key) {
-    res.status(503).json({ error: 'Le stockage sécurisé n’est pas encore configuré sur le serveur.' });
+    sendJson(res, 503, { error: 'Le stockage sécurisé n’est pas encore configuré sur le serveur.' });
     return;
   }
 
   if (req.method === 'GET') {
     const encrypted = readCookie(req);
     const apiKey = encrypted ? decryptApiKey(encrypted, key) : null;
-    res.status(200).json({ configured: Boolean(apiKey) });
+    sendJson(res, 200, { configured: Boolean(apiKey) });
     return;
   }
 
   if (req.method === 'DELETE') {
     if (!isSameOrigin(req)) {
-      res.status(403).json({ error: 'Origine non autorisée.' });
+      sendJson(res, 403, { error: 'Origine non autorisée.' });
       return;
     }
     clearSessionCookie(res);
-    res.status(200).json({ configured: false });
+    sendJson(res, 200, { configured: false });
     return;
   }
 
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'GET, POST, DELETE');
-    res.status(405).json({ error: 'Méthode non autorisée.' });
+    sendJson(res, 405, { error: 'Méthode non autorisée.' });
     return;
   }
 
   if (!isSameOrigin(req)) {
-    res.status(403).json({ error: 'Origine non autorisée.' });
+    sendJson(res, 403, { error: 'Origine non autorisée.' });
     return;
   }
 
   const apiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : '';
   if (apiKey.length < 16 || apiKey.length > 512 || /[\r\n]/.test(apiKey)) {
-    res.status(400).json({ error: 'Format de clé API invalide.' });
+    sendJson(res, 400, { error: 'Format de clé API invalide.' });
     return;
   }
 
@@ -124,18 +127,18 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     });
 
     if (upstream.status === 401 || upstream.status === 403) {
-      res.status(422).json({ error: 'CoinStats refuse cette clé. Vérifie-la et réessaie.' });
+      sendJson(res, 422, { error: 'CoinStats refuse cette clé. Vérifie-la et réessaie.' });
       return;
     }
     if (!upstream.ok) {
-      res.status(502).json({ error: `CoinStats a répondu avec le statut ${upstream.status}. Réessaie plus tard.` });
+      sendJson(res, 502, { error: `CoinStats a répondu avec le statut ${upstream.status}. Réessaie plus tard.` });
       return;
     }
 
     setSessionCookie(res, encryptApiKey(apiKey, key));
-    res.status(200).json({ configured: true, message: 'Clé vérifiée et enregistrée pour ce navigateur.' });
+    sendJson(res, 200, { configured: true, message: 'Clé vérifiée et enregistrée pour ce navigateur.' });
   } catch {
-    res.status(502).json({ error: 'Impossible de joindre CoinStats pour vérifier la clé.' });
+    sendJson(res, 502, { error: 'Impossible de joindre CoinStats pour vérifier la clé.' });
   } finally {
     clearTimeout(timeout);
   }
