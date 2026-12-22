@@ -1676,6 +1676,83 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
     }
   });
 
+  app.post('/api/market/coinstats/quotes', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const apiKey = getDecryptedProviderKey(req, 'coinstats');
+    if (!apiKey) {
+      res.status(400).json({ error: 'Ajoutez votre clé CoinStats dans le gestionnaire de clés Meridian.' });
+      return;
+    }
+
+    const rawSymbol = req.body?.symbol;
+    if (typeof rawSymbol !== 'string' || !/^[A-Za-z0-9]{2,15}$/.test(rawSymbol.trim())) {
+      res.status(400).json({ error: 'Fournissez un symbole crypto valide.' });
+      return;
+    }
+
+    const symbol = rawSymbol.trim().toUpperCase();
+    try {
+      const url = new URL('https://api.coinstats.app/v1/coins');
+      url.searchParams.set('symbol', symbol);
+      url.searchParams.set('currency', 'USD');
+      url.searchParams.set('limit', '20');
+      const response = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+          'X-API-KEY': apiKey,
+        },
+        signal: AbortSignal.timeout(10_000),
+      });
+
+      if (!response.ok) {
+        const status = response.status === 429 ? 429 : 502;
+        res.status(status).json({
+          error: response.status === 429
+            ? 'Limite de crédits ou de requêtes CoinStats atteinte. Réessayez plus tard.'
+            : response.status === 401 || response.status === 403
+              ? 'CoinStats a refusé la clé API ou les permissions associées. Vérifiez votre clé.'
+              : `CoinStats est indisponible (HTTP ${response.status}).`,
+        });
+        return;
+      }
+
+      const payload = await response.json() as { result?: unknown };
+      const records = Array.isArray(payload?.result) ? payload.result : [];
+      const quotes = records.flatMap((asset: any) => {
+        if (
+          !asset ||
+          typeof asset.symbol !== 'string' ||
+          asset.symbol.toUpperCase() !== symbol ||
+          typeof asset.price !== 'number' ||
+          !Number.isFinite(asset.price)
+        ) return [];
+        const numberOrNull = (value: unknown) =>
+          typeof value === 'number' && Number.isFinite(value) ? value : null;
+        return [{
+          id: typeof asset.id === 'string' ? asset.id : null,
+          name: typeof asset.name === 'string' ? asset.name : null,
+          symbol: asset.symbol.toUpperCase(),
+          priceUsd: asset.price,
+          marketCapUsd: numberOrNull(asset.marketCap),
+          volume24hUsd: numberOrNull(asset.volume),
+          percentChange1h: numberOrNull(asset.priceChange1h),
+          percentChange24h: numberOrNull(asset.priceChange1d),
+          percentChange7d: numberOrNull(asset.priceChange1w),
+          rank: numberOrNull(asset.rank),
+        }];
+      });
+
+      res.json({ source: 'coinstats', currency: 'USD', quotes, fetchedAt: Date.now() });
+    } catch (error: any) {
+      res.status(502).json({
+        error: error?.name === 'TimeoutError'
+          ? 'La requête CoinStats a expiré.'
+          : 'Impossible de récupérer les cours CoinStats.',
+      });
+    }
+  });
+
   app.post('/api/prices/dexscreener', async (req, res) => {
     try {
       const rawChain = req.body?.chain;
