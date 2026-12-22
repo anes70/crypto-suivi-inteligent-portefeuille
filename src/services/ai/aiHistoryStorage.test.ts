@@ -52,7 +52,15 @@ function analysis(id: string, generatedAt: number): AiTokenAnalysis {
 
 test('exports and restores a token history with its audit data intact', () => {
   storage.clear();
-  saveTokenAiAnalysis('base', '0xabc', analysis('older', 1_000));
+  saveTokenAiAnalysis('base', '0xabc', {
+    ...analysis('older', 1_000),
+    outcomeObservations: [{ observedAt: 2_000, priceUsd: 101, source: 'ohlcv' }],
+    outcomeCheckpoints: [{
+      horizon: '1h',
+      targetAt: 3_601_000,
+      observation: { observedAt: 3_600_000, priceUsd: 102, source: 'manual' },
+    }],
+  });
   saveTokenAiAnalysis('base', '0xabc', analysis('newer', 2_000));
 
   const backup = createTokenAiHistoryBackup('base', '0xabc');
@@ -60,6 +68,8 @@ test('exports and restores a token history with its audit data intact', () => {
   const restored = restoreTokenAiHistoryBackup('base', '0xabc', backup);
 
   assert.deepEqual(restored.map((item) => item.id), ['newer', 'older']);
+  assert.equal(restored[1].outcomeObservations?.[0].source, 'ohlcv');
+  assert.equal(restored[1].outcomeCheckpoints?.[0].observation?.source, 'manual');
   assert.deepEqual(loadTokenAiHistory('base', '0xabc'), restored);
 });
 
