@@ -1847,7 +1847,8 @@ async function startServer() {
                 fetchedViaBasescan = true;
                 for (const tx of bsJson.result) {
                   if (String(tx.to || '').toLowerCase() !== walletAddress.toLowerCase()) continue;
-                  const dec = Number(tx.tokenDecimal || 18);
+                  const dec = Number(tx.tokenDecimal ?? 18);
+                  if (!Number.isInteger(dec) || dec < 0 || dec > 36) continue;
                   const amount = Number(tx.value || 0) / 10 ** dec;
                   const ts = Number(tx.timeStamp || 0);
                   if (amount > 0 && ts > 0) {
