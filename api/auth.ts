@@ -49,7 +49,7 @@ function isAuthenticated(req: ApiRequest): boolean {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 function setSession(res: ApiResponse, expires: string, key: Buffer) {
-  res.setHeader('Set-Cookie', COOKIE + '=' + encodeURIComponent(expires + '.' + signature(expires, key)) + '; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=' + SESSION_SECONDS);
+  res.setHeader('Set-Cookie', COOKIE + '=' + encodeURIComponent(expires + '.' + signature(expires, key)) + '; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=' + SESSION_SECONDS);
 }
 function clearSession(res: ApiResponse) {
   res.setHeader('Set-Cookie', COOKIE + '=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0');
