@@ -788,7 +788,7 @@ export function AiQuantPanel({
               )}
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{portfolioFit.reason}</p>
               <p className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
-                Règles provisoires : renforcement uniquement si les scores technique, marché et qualité du risque sont tous suffisants, avec au moins 75 % de couverture ; prise de profits seulement si le ROI atteint 20 % ou si le RSI atteint 70 ; vente seulement si au moins une catégorie quantitative confirme une faiblesse. Une sortie totale exige deux catégories faibles et une confiance élevée. Plafond de concentration : 50 % par actif ; proposition de base : 1 % du portefeuille. Seuils non validés par backtest ; aucun ordre n'est exécuté automatiquement.
+                Règles provisoires : renforcement uniquement si les scores technique, marché et qualité du risque sont tous suffisants, avec au moins 75 % de couverture ; prise de profits seulement si le ROI atteint 20 % ou si le RSI atteint 70 avec un ROI positif ; vente seulement si au moins une catégorie quantitative confirme une faiblesse. Une sortie totale exige deux catégories faibles et une confiance élevée. Plafond de concentration : 50 % par actif ; proposition de base : 1 % du portefeuille. Seuils non validés par backtest ; aucun ordre n'est exécuté automatiquement.
               </p>
             </section>
           )}
