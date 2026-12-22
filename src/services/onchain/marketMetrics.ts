@@ -115,20 +115,28 @@ export function classifyTokenMetrics(
     riskLevel = 'Modéré';
   }
 
-  const liquidityLabel =
-    liq >= 1_000_000
+  const liquidityLabel = !liquidityKnown
+    ? 'Non mesurée'
+    : liq >= 1_000_000
       ? 'Liquidité profonde'
       : liq >= 100_000
         ? 'Liquidité correcte'
         : liq > 0
           ? 'Liquidité faible'
-          : 'Non mesurée';
+          : 'Liquidité nulle';
 
   let buyPressurePercent: number | null = null;
   if (metrics?.txns24h) {
-    const totalTx = metrics.txns24h.buys + metrics.txns24h.sells;
-    if (totalTx > 0) {
-      buyPressurePercent = (metrics.txns24h.buys / totalTx) * 100;
+    const { buys, sells } = metrics.txns24h;
+    const totalTx = buys + sells;
+    if (
+      Number.isFinite(buys) &&
+      Number.isFinite(sells) &&
+      buys >= 0 &&
+      sells >= 0 &&
+      totalTx > 0
+    ) {
+      buyPressurePercent = (buys / totalTx) * 100;
     }
   }
 
