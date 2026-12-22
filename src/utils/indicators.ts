@@ -340,66 +340,72 @@ export function analyzeTechnicalIndicators(
 
   // Composite trend score based on transparent mathematical rules
   let score = 0;
-  let availableTrendSignals = 0;
+  let directionalTrendSignals = 0;
   const trendReasons: string[] = [];
 
   if (latestEma20 !== null && latestClose > 0) {
-    availableTrendSignals += 1;
     if (latestClose > latestEma20) {
       score += 1;
+      directionalTrendSignals += 1;
       trendReasons.push('Prix au-dessus de l’EMA 20');
-    } else {
+    } else if (latestClose < latestEma20) {
       score -= 1;
+      directionalTrendSignals += 1;
       trendReasons.push('Prix sous l’EMA 20');
     }
   }
 
   if (latestEma20 !== null && latestEma50 !== null) {
-    availableTrendSignals += 1;
     if (latestEma20 > latestEma50) {
       score += 1;
+      directionalTrendSignals += 1;
       trendReasons.push('EMA 20 > EMA 50 (structure haussière)');
-    } else {
+    } else if (latestEma20 < latestEma50) {
       score -= 1;
+      directionalTrendSignals += 1;
       trendReasons.push('EMA 20 < EMA 50 (pression baissière)');
     }
   }
 
   if (latestEma200 !== null && latestClose > 0) {
-    availableTrendSignals += 1;
     if (latestClose > latestEma200) {
       score += 1;
+      directionalTrendSignals += 1;
       trendReasons.push('Prix au-dessus de l’EMA 200 long terme');
-    } else {
+    } else if (latestClose < latestEma200) {
       score -= 1;
+      directionalTrendSignals += 1;
       trendReasons.push('Prix sous l’EMA 200 long terme');
     }
   }
 
-  if (latestMacd !== null && latestSignal !== null) availableTrendSignals += 1;
   if (macdBias === 'Haussier') {
     score += 1;
+    directionalTrendSignals += 1;
     trendReasons.push('MACD au-dessus de sa ligne de signal');
   } else if (macdBias === 'Baissier') {
     score -= 1;
+    directionalTrendSignals += 1;
     trendReasons.push('MACD sous sa ligne de signal');
   }
 
   if (latestRsi14 !== null) {
-    availableTrendSignals += 1;
     if (latestRsi14 > 55 && latestRsi14 < 70) {
       score += 1;
+      directionalTrendSignals += 1;
       trendReasons.push(`Momentum RSI positif (${latestRsi14.toFixed(1)})`);
     } else if (latestRsi14 < 45 && latestRsi14 > 30) {
       score -= 1;
+      directionalTrendSignals += 1;
       trendReasons.push(`Momentum RSI faible (${latestRsi14.toFixed(1)})`);
     }
   }
 
   let globalTrend: GlobalTrend = 'Neutre';
-  // Avoid a directional label when too few independent indicators are available.
-  if (availableTrendSignals >= 3 && score >= 2) globalTrend = 'Haussier';
-  else if (availableTrendSignals >= 3 && score <= -2) globalTrend = 'Baissier';
+  // Neutral/equal readings must not count as bearish votes or inflate confidence.
+  // Require at least three actual directional confirmations before assigning a trend.
+  if (directionalTrendSignals >= 3 && score >= 2) globalTrend = 'Haussier';
+  else if (directionalTrendSignals >= 3 && score <= -2) globalTrend = 'Baissier';
 
   return {
     candleCount: candles.length,
