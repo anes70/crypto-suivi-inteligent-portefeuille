@@ -634,7 +634,8 @@ async function fetchDexScreenerPrices(
   ) {
     try {
       const ethRef = await fetchDexScreenerPrices('base', [wethLower], force);
-      if (ethRef[wethLower]?.priceUsd !== null) {
+      const referencePrice = ethRef[wethLower]?.priceUsd;
+      if (typeof referencePrice === 'number' && Number.isFinite(referencePrice) && referencePrice > 0) {
         results[wethLower] = {
           ...ethRef[wethLower],
           address: wethLower,
