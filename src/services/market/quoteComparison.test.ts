@@ -60,10 +60,10 @@ test('requires timestamps before using three providers for anomaly detection', (
   assert.deepEqual(result.unknownFreshnessProviders, ['CoinStats']);
 });
 
-test('does not assign blame when two providers disagree', () => {
+test('does not assign blame when two fresh providers disagree', () => {
   const result = detectMarketPriceAnomaly([
-    { provider: 'CoinMarketCap', priceUsd: 100 },
-    { provider: 'CoinGecko', priceUsd: 120 },
+    { provider: 'CoinMarketCap', priceUsd: 100, updatedAt: '2026-12-22T12:00:00.000Z' },
+    { provider: 'CoinGecko', priceUsd: 120, updatedAt: '2026-12-22T12:01:00.000Z' },
   ], { nowMs: Date.parse('2026-12-22T12:02:00.000Z') });
   assert.equal(result.status, 'divergence');
 });
