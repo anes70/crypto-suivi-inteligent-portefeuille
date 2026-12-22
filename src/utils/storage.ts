@@ -1,6 +1,7 @@
 import type { AppPreferences } from '../types/config';
 import type { PortfolioSnapshot } from '../types/portfolio';
 import type { TrackedWallet } from '../types/wallet';
+import { isValidEvmAddress, isValidSolanaAddress } from './validators';
 
 const WALLETS_STORAGE_KEY = 'meridian.tracked_wallets.v1';
 const PREFS_STORAGE_KEY = 'meridian.preferences.v1';
@@ -18,12 +19,60 @@ const DEFAULT_PREFERENCES: AppPreferences = {
   customBaseTokens: [],
 };
 
+export function isValidTrackedWallet(value: unknown): value is TrackedWallet {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const wallet = value as Partial<TrackedWallet>;
+  const validChain = wallet.chain === 'base' || wallet.chain === 'robinhood' || wallet.chain === 'solana';
+  const validAddress =
+    wallet.chain === 'solana'
+      ? typeof wallet.address === 'string' && isValidSolanaAddress(wallet.address)
+      : (wallet.chain === 'base' || wallet.chain === 'robinhood') &&
+        typeof wallet.address === 'string' &&
+        isValidEvmAddress(wallet.address);
+
+  return (
+    typeof wallet.id === 'string' &&
+    wallet.id.trim().length > 0 &&
+    validChain &&
+    validAddress &&
+    typeof wallet.label === 'string' &&
+    typeof wallet.mode === 'string' &&
+    (wallet.mode === 'watch' || wallet.mode === 'browser-wallet') &&
+    typeof wallet.addedAt === 'number' &&
+    Number.isFinite(wallet.addedAt) &&
+    wallet.addedAt >= 0 &&
+    typeof wallet.enabled === 'boolean' &&
+    (wallet.providerName === undefined || typeof wallet.providerName === 'string')
+  );
+}
+
+/** Validate and deduplicate browser-persisted wallet records before they reach the app. */
+export function sanitizeTrackedWallets(value: unknown): TrackedWallet[] {
+  if (!Array.isArray(value)) return [];
+  const result: TrackedWallet[] = [];
+  const seenIds = new Set<string>();
+  const seenAddresses = new Set<string>();
+
+  for (const candidate of value) {
+    if (!isValidTrackedWallet(candidate)) continue;
+    const wallet = candidate;
+    const normalizedAddress = wallet.chain === 'solana'
+      ? wallet.address.trim()
+      : wallet.address.trim().toLowerCase();
+    const addressKey = `${wallet.chain}:${normalizedAddress}`;
+    if (seenIds.has(wallet.id) || seenAddresses.has(addressKey)) continue;
+    seenIds.add(wallet.id);
+    seenAddresses.add(addressKey);
+    result.push({ ...wallet, address: wallet.address.trim() });
+  }
+  return result;
+}
+
 export function loadTrackedWallets(): TrackedWallet[] {
   try {
     const raw = localStorage.getItem(WALLETS_STORAGE_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return sanitizeTrackedWallets(JSON.parse(raw));
   } catch {
     return [];
   }
@@ -31,7 +80,7 @@ export function loadTrackedWallets(): TrackedWallet[] {
 
 export function saveTrackedWallets(wallets: TrackedWallet[]): void {
   try {
-    localStorage.setItem(WALLETS_STORAGE_KEY, JSON.stringify(wallets));
+    localStorage.setItem(WALLETS_STORAGE_KEY, JSON.stringify(sanitizeTrackedWallets(wallets)));
   } catch {
     // ignore storage quota errors
   }
