@@ -69,6 +69,19 @@ test('each wallet uses its own cost basis for the same token', () => {
   assert.equal(computeTokenPnl(holding(walletB), map).avgBuyPriceUsd, 3);
 });
 
+test('missing current price does not fabricate a -100% unrealized loss', () => {
+  const wallet = '0x0000000000000000000000000000000000000004';
+  const unpriced = { ...holding(wallet), priceUsd: null, valueUsd: 0 };
+  const result = computeTokenPnl(unpriced, {
+    [makeCostBasisKey('base', tokenAddress, wallet)]: entry(wallet, 2),
+  });
+
+  assert.equal(result.avgBuyPriceUsd, 2);
+  assert.equal(result.costBasisUsd, 4);
+  assert.equal(result.unrealizedPnlUsd, null);
+  assert.equal(result.roiPercent, null);
+});
+
 test('legacy token-wide cost basis remains readable for existing saved data', () => {
   const legacyEntry: CostBasisEntry = {
     key: makeCostBasisKey('base', tokenAddress),
