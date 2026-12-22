@@ -1214,6 +1214,7 @@ async function startServer() {
         isNative: boolean;
         logoUrl?: string;
       }> = [];
+      let heliusDasWarning: string | null = null;
 
       if (usingHelius) {
         try {
@@ -1232,7 +1233,13 @@ async function startServer() {
             },
           });
 
+          if (dasRes?.error) {
+            throw new Error(dasRes.error.message || 'Erreur Helius DAS.');
+          }
           const result = dasRes?.result;
+          if (!result || !Array.isArray(result.items)) {
+            throw new Error('Réponse Helius DAS invalide ou incomplète.');
+          }
           const lamports = BigInt(result?.nativeBalance?.lamports ?? 0);
           const solBalance = formatUnits(lamports, 9);
           if (solBalance > 0) {
@@ -1247,7 +1254,7 @@ async function startServer() {
             });
           }
 
-          const items: any[] = Array.isArray(result?.items) ? result.items : [];
+          const items: any[] = result.items;
           for (const item of items) {
             if (item.interface !== 'FungibleToken' && item.interface !== 'FungibleAsset') continue;
             const tokenInfo = item.token_info;
@@ -1278,7 +1285,8 @@ async function startServer() {
             tokens,
           });
           return;
-        } catch {
+        } catch (error: any) {
+          heliusDasWarning = error?.message || 'Helius DAS indisponible ; repli RPC standard.';
           // Fall through to standard JSON-RPC on Helius URL
         }
       }
@@ -1300,7 +1308,10 @@ async function startServer() {
             { programId: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA' },
             { encoding: 'jsonParsed' },
           ],
-        }),
+        }).catch((error: any) => ({
+          result: { value: [] },
+          error: { message: error?.message || 'Échec du programme SPL Token.' },
+        })),
         rpcFetch(rpcUrl, {
           jsonrpc: '2.0',
           id: 3,
@@ -1310,13 +1321,21 @@ async function startServer() {
             { programId: 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb' },
             { encoding: 'jsonParsed' },
           ],
-        }).catch(() => ({ result: { value: [] } })),
+        }).catch((error: any) => ({
+          result: { value: [] },
+          error: { message: error?.message || 'Échec du programme Token-2022.' },
+        })),
       ]);
 
       if (balRes?.error) {
         throw new Error(balRes.error.message || 'Erreur RPC Solana');
       }
 
+      if (splRes?.error && token2022Res?.error) {
+        throw new Error('Impossible de lire les comptes SPL Token et Token-2022.');
+      }
+      const tokenReadWarnings = [heliusDasWarning, splRes?.error?.message, token2022Res?.error?.message]
+        .filter((message): message is string => typeof message === 'string' && message.length > 0);
       const lamports = BigInt(balRes?.result?.value ?? 0);
       const solBalance = formatUnits(lamports, 9);
       if (solBalance > 0) {
@@ -1332,8 +1351,8 @@ async function startServer() {
       }
 
       const allAccounts = [
-        ...(splRes?.result?.value || []),
-        ...(token2022Res?.result?.value || []),
+        ...(Array.isArray(splRes?.result?.value) ? splRes.result.value : []),
+        ...(Array.isArray(token2022Res?.result?.value) ? token2022Res.result.value : []),
       ];
 
       // Aggregate by mint in case multiple token accounts exist for the same mint
@@ -1376,6 +1395,9 @@ async function startServer() {
         source: usingHelius ? 'helius' : 'public-rpc',
         apiKeyMissing: !usingHelius,
         apiKeyName: !usingHelius ? 'NEXT_PUBLIC_HELIUS_API_KEY' : null,
+        ...(tokenReadWarnings.length > 0
+          ? { error: `Lecture Solana partielle : ${tokenReadWarnings.join(' ; ')}` }
+          : {}),
         tokens,
       });
     } catch (error: any) {
