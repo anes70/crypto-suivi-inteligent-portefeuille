@@ -146,10 +146,16 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
 
   if (input.decision !== 'RENFORCER') {
     if (input.decision === 'PRENDRE PROFITS' && suggestedSellPct === 0) {
-      return blocked('La prise de profits proposée par le modèle ne dispose pas d’un déclencheur mesuré suffisant (ROI ou RSI). Aucun pourcentage de vente n’est affiché.');
+      return blocked('La prise de profits proposée par le modèle ne dispose pas d’un déclencheur mesuré suffisant (ROI ≥ 20 % ou RSI ≥ 70). Aucun pourcentage de vente n’est affiché.');
+    }
+    if (input.decision === 'PRENDRE PROFITS') {
+      return blocked('La prise de profits est corroborée par le ROI ou le RSI. Le pourcentage affiché reste une estimation, pas un ordre.');
     }
     if (input.decision === 'VENDRE' && suggestedSellPct === 0) {
       return blocked('Le signal de vente du modèle n’est pas confirmé par les catégories quantitatives disponibles. Aucun pourcentage de vente n’est affiché.');
+    }
+    if (input.decision === 'VENDRE') {
+      return blocked('Le signal de vente est corroboré par au moins un indicateur quantitatif faible. Une sortie totale exige deux catégories faibles et une confiance élevée.');
     }
     return blocked('Le signal sur cet actif ne justifie pas un renforcement.');
   }
