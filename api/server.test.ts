@@ -55,9 +55,11 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
   const previousVercel = process.env.VERCEL;
   const previousSecret = process.env.COINSTATS_SESSION_SECRET;
   const previousPassword = process.env.MERIDIAN_ACCESS_PASSWORD;
+  const previousRobinhoodRpcUrl = process.env.ROBINHOOD_RPC_URL;
   process.env.VERCEL = '1';
   process.env.COINSTATS_SESSION_SECRET = TEST_SECRET;
   process.env.MERIDIAN_ACCESS_PASSWORD = TEST_PASSWORD;
+  process.env.ROBINHOOD_RPC_URL = 'https://robinhood-mainnet.g.alchemy.com/v2';
 
   let server: ReturnType<typeof createServer> | undefined;
   try {
@@ -371,5 +373,7 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
     else process.env.COINSTATS_SESSION_SECRET = previousSecret;
     if (previousPassword === undefined) delete process.env.MERIDIAN_ACCESS_PASSWORD;
     else process.env.MERIDIAN_ACCESS_PASSWORD = previousPassword;
+    if (previousRobinhoodRpcUrl === undefined) delete process.env.ROBINHOOD_RPC_URL;
+    else process.env.ROBINHOOD_RPC_URL = previousRobinhoodRpcUrl;
   }
 });
