@@ -370,14 +370,6 @@ async function fetchCryptoCompareNews(params: {
   return finalArticles;
 }
 
-function isValidEvmAddress(address: string): boolean {
-  return /^0x[a-fA-F0-9]{40}$/.test(address.trim());
-}
-
-function isValidSolanaAddress(address: string): boolean {
-  return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address.trim());
-}
-
 function encodeErc20BalanceOf(address: string): string {
   const cleanAddr = address.toLowerCase().replace(/^0x/, '').padStart(64, '0');
   return `0x70a08231${cleanAddr}`;
