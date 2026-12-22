@@ -116,6 +116,8 @@ const TIMEFRAME_CONFIG: Record<
   '1D': { timeframe: 'day', aggregate: 1, limit: 220 },
 };
 
+const OHLCV_AUTO_REFRESH_INTERVAL_MS = 5 * 60_000;
+
 export function TokenDetailPage({
   holding,
   allHoldings,
@@ -191,7 +193,8 @@ export function TokenDetailPage({
     };
   }, [holding.chain, holding.address]);
 
-  // Fetch GeckoTerminal OHLCV whenever poolAddress or timeframe changes
+  // Refresh OHLCV every five minutes while this token page is open.
+  // Refreshes are paused in background tabs to reduce provider load.
   useEffect(() => {
     const poolAddr = metrics?.poolAddress;
     if (!poolAddr) {
@@ -199,28 +202,52 @@ export function TokenDetailPage({
       setCandlesLoading(false);
       return;
     }
+
     let active = true;
-    setCandlesLoading(true);
+    let inFlight = false;
+    let hasLoaded = false;
     const cfg = TIMEFRAME_CONFIG[timeframe];
-    fetchGeckoTerminalOhlcv({
-      chain: holding.chain,
-      poolAddress: poolAddr,
-      timeframe: cfg.timeframe,
-      aggregate: cfg.aggregate,
-      limit: cfg.limit,
-    })
-      .then((list) => {
-        if (active) setCandles(list);
+
+    const loadCandles = () => {
+      if (!active || inFlight || document.visibilityState === 'hidden') return;
+      inFlight = true;
+      if (!hasLoaded) setCandlesLoading(true);
+
+      fetchGeckoTerminalOhlcv({
+        chain: holding.chain,
+        poolAddress: poolAddr,
+        timeframe: cfg.timeframe,
+        aggregate: cfg.aggregate,
+        limit: cfg.limit,
       })
-      .catch(() => {
-        if (active) setCandles([]);
-      })
-      .finally(() => {
-        if (active) setCandlesLoading(false);
-      });
+        .then((list) => {
+          if (active && (list.length > 0 || !hasLoaded)) setCandles(list);
+        })
+        .catch(() => {
+          // Keep the last successful candle window during temporary provider failures.
+          if (active && !hasLoaded) setCandles([]);
+        })
+        .finally(() => {
+          inFlight = false;
+          hasLoaded = true;
+          if (active) setCandlesLoading(false);
+        });
+    };
+
+    loadCandles();
+    const intervalId = window.setInterval(
+      loadCandles,
+      OHLCV_AUTO_REFRESH_INTERVAL_MS
+    );
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') loadCandles();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       active = false;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [holding.chain, metrics?.poolAddress, timeframe]);
 
