@@ -6,7 +6,7 @@ const PROVIDERS = [
   { id: 'gemini', name: 'Google AI Studio · Gemini', detail: 'Analyse par intelligence artificielle' },
   { id: 'groq', name: 'Groq', detail: 'Inférence IA rapide' },
   { id: 'coinmarketcap', name: 'CoinMarketCap', detail: 'Marché, capitalisation et données crypto' },
-  { id: 'coingecko', name: 'CoinGecko', detail: 'Prix, tendances et données crypto' },
+  { id: 'coingecko', name: 'CoinGecko', detail: 'Métadonnées des tokens · clés Demo et Pro' },
   { id: 'alchemy', name: 'Alchemy · Base', detail: 'RPC et données blockchain Base' },
   { id: 'robinhood_alchemy', name: 'Alchemy · Robinhood Chain', detail: 'RPC et données blockchain Robinhood Chain' },
   { id: 'helius', name: 'Helius', detail: 'Infrastructure et données Solana' },
@@ -160,7 +160,7 @@ function ApiKeyManager() {
         })}
       </div>
       <p className="px-4 sm:px-5 pb-4 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
-        Les clés sont envoyées au serveur en HTTPS puis conservées dans des cookies chiffrés, HttpOnly et propres à chaque service. Elles ne sont pas ajoutées aux messages ni au stockage local du navigateur. Pour le moment, cet espace prépare leur stockage : chaque fournisseur devra ensuite être relié aux fonctionnalités Meridian, et l’enregistrement ne garantit pas que la clé est valide.
+        Les clés sont envoyées au serveur en HTTPS puis conservées dans des cookies chiffrés, HttpOnly et propres à chaque service. Elles ne sont pas ajoutées aux messages ni au stockage local du navigateur. Certaines clés sont déjà reliées aux fonctionnalités Meridian. Les autres seront activées au fur et à mesure. L’enregistrement ne vérifie pas encore automatiquement la validité de chaque clé.
       </p>
     </section>
   );
