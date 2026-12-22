@@ -1,0 +1,88 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { makeCostBasisKey } from './costBasisStorage';
+import { computeTokenPnl } from './pnlEngine';
+import type { TokenHolding } from '../../types/portfolio';
+import type { CostBasisEntry } from '../../types/pnl';
+
+const tokenAddress = '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd';
+
+function holding(walletAddress: string): TokenHolding {
+  return {
+    id: `base:${tokenAddress}:${walletAddress}`,
+    chain: 'base',
+    address: tokenAddress,
+    symbol: 'TEST',
+    name: 'Test Token',
+    decimals: 18,
+    balance: 2,
+    priceUsd: 4,
+    priceChange24h: null,
+    valueUsd: 8,
+    liquidityUsd: null,
+    fdv: null,
+    isNative: false,
+    walletAddress,
+    walletLabel: 'Test wallet',
+  };
+}
+
+function entry(walletAddress: string, avgBuyPriceUsd: number): CostBasisEntry {
+  return {
+    key: makeCostBasisKey('base', tokenAddress, walletAddress),
+    chain: 'base',
+    tokenAddress,
+    walletAddress,
+    avgBuyPriceUsd,
+    source: 'manual',
+    updatedAt: 1,
+  };
+}
+
+test('cost-basis keys are scoped to a wallet and normalize EVM casing', () => {
+  assert.equal(
+    makeCostBasisKey('base', tokenAddress, '0xABCDEFabcdefABCDEFabcdefABCDEFabcdefABCD'),
+    makeCostBasisKey('base', tokenAddress, '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd')
+  );
+  assert.notEqual(
+    makeCostBasisKey('base', tokenAddress, '0x0000000000000000000000000000000000000001'),
+    makeCostBasisKey('base', tokenAddress, '0x0000000000000000000000000000000000000002')
+  );
+});
+
+test('Solana wallet casing remains significant in cost-basis keys', () => {
+  assert.notEqual(
+    makeCostBasisKey('solana', 'So11111111111111111111111111111111111111112', 'Abcdefghijklmnopqrstuvwxyz123456789'),
+    makeCostBasisKey('solana', 'So11111111111111111111111111111111111111112', 'abcdefghijklmnopqrstuvwxyz123456789')
+  );
+});
+
+test('each wallet uses its own cost basis for the same token', () => {
+  const walletA = '0x0000000000000000000000000000000000000001';
+  const walletB = '0x0000000000000000000000000000000000000002';
+  const map = {
+    [makeCostBasisKey('base', tokenAddress, walletA)]: entry(walletA, 2),
+    [makeCostBasisKey('base', tokenAddress, walletB)]: entry(walletB, 3),
+  };
+
+  assert.equal(computeTokenPnl(holding(walletA), map).avgBuyPriceUsd, 2);
+  assert.equal(computeTokenPnl(holding(walletB), map).avgBuyPriceUsd, 3);
+});
+
+test('legacy token-wide cost basis remains readable for existing saved data', () => {
+  const legacyEntry: CostBasisEntry = {
+    key: makeCostBasisKey('base', tokenAddress),
+    chain: 'base',
+    tokenAddress,
+    avgBuyPriceUsd: 1.5,
+    source: 'manual',
+    updatedAt: 1,
+  };
+
+  assert.equal(
+    computeTokenPnl(holding('0x0000000000000000000000000000000000000003'), {
+      [legacyEntry.key]: legacyEntry,
+    }).avgBuyPriceUsd,
+    1.5
+  );
+});
