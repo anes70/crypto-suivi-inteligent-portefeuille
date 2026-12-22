@@ -169,3 +169,86 @@ export function clearTokenAiHistory(
   }
   return [];
 }
+
+
+export interface AiHistoryBackup {
+  format: 'meridian-ai-history';
+  version: 1;
+  chain: ActiveChainId;
+  tokenAddress: string;
+  exportedAt: number;
+  analyses: AiTokenAnalysis[];
+}
+
+export function createTokenAiHistoryBackup(
+  chain: ActiveChainId,
+  tokenAddress: string
+): string {
+  const backup: AiHistoryBackup = {
+    format: 'meridian-ai-history',
+    version: 1,
+    chain,
+    tokenAddress,
+    exportedAt: Date.now(),
+    analyses: loadTokenAiHistory(chain, tokenAddress),
+  };
+  return JSON.stringify(backup, null, 2);
+}
+
+export function restoreTokenAiHistoryBackup(
+  chain: ActiveChainId,
+  tokenAddress: string,
+  rawBackup: string
+): AiTokenAnalysis[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBackup);
+  } catch {
+    throw new Error('Le fichier de sauvegarde n’est pas un JSON valide.');
+  }
+
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    (parsed as Record<string, unknown>).format !== 'meridian-ai-history' ||
+    (parsed as Record<string, unknown>).version !== 1
+  ) {
+    throw new Error('Format de sauvegarde Meridian non reconnu.');
+  }
+
+  const backup = parsed as Partial<AiHistoryBackup>;
+  if (
+    backup.chain !== chain ||
+    typeof backup.tokenAddress !== 'string' ||
+    makeAiHistoryKey(backup.chain, backup.tokenAddress) !== makeAiHistoryKey(chain, tokenAddress)
+  ) {
+    throw new Error('Cette sauvegarde ne correspond pas au réseau et au token affichés.');
+  }
+  if (!Array.isArray(backup.analyses) || backup.analyses.length === 0) {
+    throw new Error('La sauvegarde ne contient aucune analyse.');
+  }
+
+  const imported = backup.analyses.filter(isAiTokenAnalysis);
+  if (imported.length !== backup.analyses.length) {
+    throw new Error('La sauvegarde contient des analyses invalides ; aucune donnée n’a été importée.');
+  }
+
+  const merged = new Map<string, AiTokenAnalysis>();
+  for (const analysis of loadTokenAiHistory(chain, tokenAddress)) merged.set(analysis.id, analysis);
+  for (const analysis of imported) merged.set(analysis.id, analysis);
+
+  const all = loadAllHistory();
+  const key = makeAiHistoryKey(chain, tokenAddress);
+  const next = [...merged.values()]
+    .sort((a, b) => b.generatedAt - a.generatedAt)
+    .slice(0, MAX_HISTORY_PER_TOKEN);
+  all[key] = next;
+
+  try {
+    localStorage.setItem(AI_HISTORY_KEY, JSON.stringify(all));
+  } catch {
+    throw new Error('Stockage local indisponible ou saturé ; la sauvegarde n’a pas été restaurée.');
+  }
+
+  return next;
+}
