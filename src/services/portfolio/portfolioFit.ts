@@ -109,8 +109,8 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     suggestedBuyPct: 0,
     suggestedAmountUsd: 0,
     currentPositionUsd: assetValueUsd,
-    suggestedSellPct: 0,
-    suggestedSellAmountUsd: 0,
+    suggestedSellPct,
+    suggestedSellAmountUsd,
     maxAssetWeightPct: MAX_ASSET_WEIGHT_PCT,
     reason,
   });
