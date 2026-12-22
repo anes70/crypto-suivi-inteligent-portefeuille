@@ -143,7 +143,7 @@ export function classifyTokenMetrics(
   return {
     sector,
     riskLevel,
-    liquidityScore,
+    liquidityScore: liquidityKnown ? liquidityScore : null,
     liquidityLabel,
     buyPressurePercent,
     poolAgeLabel: formatPoolAge(metrics?.poolCreatedAt ?? null),
