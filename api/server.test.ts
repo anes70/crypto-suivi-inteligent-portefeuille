@@ -110,8 +110,8 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
       if (requestUrl.startsWith('https://api.coinstats.app/v1/coins?')) {
         coinStatsApiKey = new Headers(init?.headers).get('X-API-KEY') || '';
         return new Response(JSON.stringify({ result: [
-          { id: 'bitcoin', name: 'Bitcoin', symbol: 'BTC', price: 98700, marketCap: 1900000000000, volume: 24000000000, priceChange1h: 0.1, priceChange1d: -1.2, priceChange1w: 2.8, rank: 1 },
-          { id: 'wrapped-bitcoin', name: 'Wrapped Bitcoin', symbol: 'BTC', price: 98650, marketCap: 500000000, volume: 1000000, priceChange1h: 0, priceChange1d: -1.1, priceChange1w: 2.5, rank: 18 },
+          { id: 'bitcoin', name: 'Bitcoin', symbol: 'BTC', contractAddresses: ['0x0000000000000000000000000000000000000001'], price: 98700, marketCap: 1900000000000, volume: 24000000000, priceChange1h: 0.1, priceChange1d: -1.2, priceChange1w: 2.8, rank: 1 },
+          { id: 'wrapped-bitcoin', name: 'Wrapped Bitcoin', symbol: 'BTC', contractAddresses: ['0x0000000000000000000000000000000000000002'], price: 98650, marketCap: 500000000, volume: 1000000, priceChange1h: 0, priceChange1d: -1.1, priceChange1w: 2.5, rank: 18 },
         ] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
       if (requestUrl.startsWith('https://pro-api.coinmarketcap.com/')) {
@@ -178,6 +178,25 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
       assert.equal(coinStatsPayload.quotes[0].priceUsd, 98700);
       assert.equal(coinStatsPayload.quotes[0].percentChange24h, -1.2);
       assert.equal(coinStatsApiKey, 'test-secret-coinstats-key-123456');
+
+      const contractQuoteResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinstats/quotes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: JSON.stringify({ symbol: 'BTC', contractAddress: '0x0000000000000000000000000000000000000002' }),
+      });
+      assert.equal(contractQuoteResponse.status, 200);
+      const contractQuotePayload = await contractQuoteResponse.json() as { quotes: Array<{ id: string | null }> };
+      assert.equal(contractQuotePayload.quotes.length, 1, 'contract-address search must exclude other assets with the same ticker');
+      assert.equal(contractQuotePayload.quotes[0].id, 'wrapped-bitcoin');
+
+      const unmatchedContractResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinstats/quotes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: JSON.stringify({ symbol: 'BTC', contractAddress: '0x0000000000000000000000000000000000000003' }),
+      });
+      assert.equal(unmatchedContractResponse.status, 200);
+      const unmatchedContractPayload = await unmatchedContractResponse.json() as { quotes: unknown[] };
+      assert.equal(unmatchedContractPayload.quotes.length, 0, 'unmatched contract addresses must never fall back to symbol-only matches');
       assert.equal(JSON.stringify(coinStatsPayload).includes('test-secret-'), false, 'CoinStats API key must never be returned to the browser');
 
       const invalidCoinStatsResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinstats/quotes`, {
