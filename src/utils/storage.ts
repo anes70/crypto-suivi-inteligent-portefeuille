@@ -176,8 +176,12 @@ export async function savePortfolioSnapshot(snapshot: PortfolioSnapshot): Promis
             .filter(isValidPortfolioSnapshot)
             .sort((a, b) => a.timestamp - b.timestamp);
           const minute = Math.floor(snapshot.timestamp / SNAPSHOT_INTERVAL_MS);
-          const duplicate = existing.find(
+          const sameMinute = existing.filter(
             (item) => Math.floor(item.timestamp / SNAPSHOT_INTERVAL_MS) === minute
+          );
+          const duplicate = sameMinute.reduce<PortfolioSnapshot | undefined>(
+            (latest, item) => (!latest || item.timestamp > latest.timestamp ? item : latest),
+            undefined
           );
 
           if (duplicate && snapshot.timestamp < duplicate.timestamp) return;
@@ -188,7 +192,13 @@ export async function savePortfolioSnapshot(snapshot: PortfolioSnapshot): Promis
 
           writeRequest.onsuccess = () => {
             const savedId = duplicate?.id ?? Number(writeRequest.result);
-            const next = existing.filter((item) => item.id !== duplicate?.id);
+            for (const obsoleteDuplicate of sameMinute) {
+              if (obsoleteDuplicate.id !== undefined && obsoleteDuplicate.id !== duplicate?.id) {
+                store.delete(obsoleteDuplicate.id);
+              }
+            }
+
+            const next = existing.filter((item) => !sameMinute.includes(item));
             next.push({ ...snapshot, id: savedId });
             next.sort((a, b) => a.timestamp - b.timestamp);
 
@@ -238,6 +248,12 @@ export async function loadPortfolioSnapshots(walletSignature: string): Promise<P
   } catch {
     // Continue with the localStorage fallback below.
   }
+
+  const normalized: PortfolioSnapshot[] = [];
+  for (const snapshot of items) {
+    normalized.splice(0, normalized.length, ...upsertPortfolioSnapshots(normalized, snapshot));
+  }
+  items = normalized;
 
   const fallback = readFallbackSnapshots().filter(
     (snapshot) => snapshot.walletSignature === walletSignature
