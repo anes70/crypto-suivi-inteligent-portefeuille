@@ -120,3 +120,59 @@ test('applies EVM decimal bounds while retaining Solana decimal support', () => 
   });
   assert.equal(sol.tokens.length, 1);
 });
+
+
+test('aggregates multiple Solana token accounts for the same mint using raw units', () => {
+  const result = sanitizeChainFetchResult('solana', solanaWallet, {
+    chain: 'solana',
+    address: solanaWallet,
+    source: 'helius',
+    apiKeyMissing: false,
+    tokens: [
+      {
+        address: 'So11111111111111111111111111111111111111112',
+        decimals: 9,
+        rawBalance: '500000000',
+        balance: 0.5,
+        isNative: false,
+      },
+      {
+        address: 'So11111111111111111111111111111111111111112',
+        decimals: 9,
+        rawBalance: '250000000',
+        balance: 0.25,
+        isNative: false,
+      },
+    ],
+  });
+
+  assert.equal(result.tokens.length, 1);
+  assert.equal(result.tokens[0].rawBalance, '750000000');
+  assert.equal(result.tokens[0].balance, 0.75);
+});
+
+test('rejects a Solana mint when duplicate token accounts disagree on decimals', () => {
+  const result = sanitizeChainFetchResult('solana', solanaWallet, {
+    chain: 'solana',
+    address: solanaWallet,
+    source: 'helius',
+    apiKeyMissing: false,
+    tokens: [
+      {
+        address: 'So11111111111111111111111111111111111111112',
+        decimals: 9,
+        rawBalance: '500000000',
+        isNative: false,
+      },
+      {
+        address: 'So11111111111111111111111111111111111111112',
+        decimals: 6,
+        rawBalance: '500000',
+        isNative: false,
+      },
+    ],
+  });
+
+  assert.equal(result.tokens.length, 0);
+  assert.match(result.error || '', /actif/);
+});
