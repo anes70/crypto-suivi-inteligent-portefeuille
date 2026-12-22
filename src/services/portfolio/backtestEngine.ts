@@ -51,7 +51,8 @@ export interface BacktestResult {
   sellCount: number;
   executedSignalCount: number;
   ignoredLastCandleSignal: boolean;
-  feesPaidUsd: number;
+  strategyFeesPaidUsd: number;
+  buyHoldFeesPaidUsd: number;
   equityCurve: BacktestPoint[];
   assumptions: string[];
 }
@@ -86,6 +87,9 @@ function validateInputs(candles: BacktestCandle[], options: BacktestOptions): vo
     throw new Error('Fee and slippage must each be below 100%.');
   }
 
+  const allowedDecisions = new Set<AiDecision>([
+    'CONSERVER', 'RENFORCER', 'VENDRE', 'PRENDRE PROFITS', 'ATTENDRE', 'ÉVITER',
+  ]);
   let previousCloseTime = -Infinity;
   for (const [index, candle] of candles.entries()) {
     if (
@@ -114,6 +118,7 @@ function validateInputs(candles: BacktestCandle[], options: BacktestOptions): vo
     const signal = candles[index].signal;
     if (!signal) continue;
     if (
+      !allowedDecisions.has(signal.decision) ||
       !Number.isFinite(signal.generatedAtMs) ||
       signal.generatedAtMs < candles[index].closeTimeMs ||
       signal.generatedAtMs > candles[index + 1].openTimeMs ||
