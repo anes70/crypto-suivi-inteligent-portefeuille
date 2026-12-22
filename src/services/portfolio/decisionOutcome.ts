@@ -1,4 +1,4 @@
-import type { AiDecision, AiTokenAnalysis } from '../../types/ai';
+import type { AiDecision, AiDecisionCheckpoint, AiTokenAnalysis } from '../../types/ai';
 import type { OhlcvCandle } from '../../types/onchain';
 
 export interface AiDecisionPriceObservation {
@@ -212,5 +212,21 @@ export function collectDecisionCheckpoints(
       }, null);
 
     return { horizon, targetAt, observation: closest };
+  });
+}
+
+
+/** Keeps the best previously recorded checkpoint when a later chart window omits it. */
+export function mergeDecisionCheckpoints(
+  previous: AiDecisionCheckpoint[] | undefined,
+  incoming: AiDecisionCheckpoint[]
+): AiDecisionCheckpoint[] {
+  return incoming.map((candidate) => {
+    const saved = previous?.find((item) => item.horizon === candidate.horizon);
+    if (!saved?.observation) return candidate;
+    if (!candidate.observation) return saved;
+    const savedDistance = Math.abs(saved.observation.observedAt - candidate.targetAt);
+    const candidateDistance = Math.abs(candidate.observation.observedAt - candidate.targetAt);
+    return savedDistance <= candidateDistance ? saved : candidate;
   });
 }
