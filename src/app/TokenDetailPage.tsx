@@ -796,7 +796,7 @@ export function TokenDetailPage({
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500 dark:text-slate-400">Profil de risque</span>
+                  <span className="text-slate-500 dark:text-slate-400">Risque de liquidité</span>
                   <span
                     className={`inline-flex items-center gap-1 font-medium ${
                       classification.riskLevel === 'Faible'
