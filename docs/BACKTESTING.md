@@ -36,7 +36,7 @@ The caller must explicitly supply:
 
 The benchmark invests 100% of the starting capital at the first candle's open and holds the asset. It uses the same initial fee and slippage assumptions. The strategy and benchmark therefore start from the same capital and use comparable execution assumptions.
 
-The result includes final equity, total return, excess return versus buy-and-hold, close-to-close maximum drawdown, trade counts, strategy fees and an equity curve.
+The result includes final equity, total return, excess return versus buy-and-hold, close-to-close maximum drawdown for both the strategy and the benchmark, trade counts, separate strategy/benchmark fees and an equity curve.
 
 ## Important limitations
 
@@ -47,7 +47,7 @@ The current engine does **not**:
 - prove that today's algorithm would have made the same decision using only data available at the time;
 - model gas fees, taxes, variable spreads, funding, failed transactions, MEV or partial fills;
 - model several assets, stablecoin yield, deposits or withdrawals;
-- calculate Sharpe ratio or intrabar drawdown.
+- calculate Sharpe ratio or intrabar drawdown (the reported drawdown uses candle closes only).
 
 The supplied signals must come from an auditable point-in-time archive. Reconstructing old signals from today's API responses would introduce survivorship and look-ahead bias.
 
