@@ -69,6 +69,7 @@ const EMPTY_PORTFOLIO: PortfolioSummary = {
   change24hUsd: 0,
   change24hPercent: 0,
   holdings: [],
+  unpricedTokenCount: 0,
   allocations: [
     {
       chain: 'base',
