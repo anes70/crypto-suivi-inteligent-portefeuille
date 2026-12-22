@@ -30,6 +30,8 @@ function input(weightValue: number, overrides: Partial<PortfolioFitInput> = {}) 
     potentialScore: 80,
     riskScore: 30,
     confidenceScore: 75,
+    compositeScore: 80,
+    compositeCoveragePct: 100,
     ...overrides,
   };
 }
@@ -128,4 +130,33 @@ test('does not suggest selling when confidence is too low', () => {
   }));
   assert.equal(result.suggestedSellPct, 0);
   assert.equal(result.suggestedSellAmountUsd, 0);
+});
+
+test('blocks a reinforcement when composite data coverage is below three categories', () => {
+  const result = calculatePortfolioFit(input(300, { compositeCoveragePct: 50 }));
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.suggestedBuyPct, 0);
+});
+
+test('blocks a reinforcement when the composite score is below 60', () => {
+  const result = calculatePortfolioFit(input(300, { compositeScore: 59 }));
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.suggestedBuyPct, 0);
+});
+
+test('reduces buy sizing by half for a composite score between 60 and 69', () => {
+  const result = calculatePortfolioFit(input(300, { compositeScore: 65 }));
+  assert.equal(result.status, 'eligible');
+  assert.equal(result.suggestedBuyPct, 0.5);
+  assert.equal(result.suggestedAmountUsd, 5);
+});
+
+test('keeps sell sizing available even when composite buy coverage is insufficient', () => {
+  const result = calculatePortfolioFit(input(300, {
+    decision: 'PRENDRE PROFITS',
+    compositeScore: null,
+    compositeCoveragePct: 0,
+  }));
+  assert.equal(result.suggestedSellPct, 25);
+  assert.equal(result.suggestedSellAmountUsd, 75);
 });
