@@ -113,11 +113,19 @@ export function buildMarketQuoteSpreadSeries(
   return [...points.values()].sort((a, b) => a.fetchedAt - b.fetchedAt);
 }
 
+function parseStoredMarketQuoteHistory(raw: string | null): MarketQuoteHistoryEntry[] {
+  if (!raw) return [];
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) {
+    throw new Error('Format d’historique invalide.');
+  }
+  return sanitizeMarketQuoteHistory(parsed);
+}
+
 export function loadMarketQuoteHistory(assetKey: string): MarketQuoteHistoryEntry[] {
   try {
     const raw = localStorage.getItem(MARKET_QUOTE_HISTORY_STORAGE_KEY);
-    if (!raw) return [];
-    return sanitizeMarketQuoteHistory(JSON.parse(raw)).filter((entry) => entry.assetKey === assetKey);
+    return parseStoredMarketQuoteHistory(raw).filter((entry) => entry.assetKey === assetKey);
   } catch {
     throw new Error('Impossible de lire l’historique des cours sur cet appareil.');
   }
@@ -126,7 +134,7 @@ export function loadMarketQuoteHistory(assetKey: string): MarketQuoteHistoryEntr
 export function recordMarketQuoteHistory(entry: MarketQuoteHistoryEntry): MarketQuoteHistoryEntry[] {
   try {
     const raw = localStorage.getItem(MARKET_QUOTE_HISTORY_STORAGE_KEY);
-    const next = upsertMarketQuoteHistory(raw ? JSON.parse(raw) : [], entry);
+    const next = upsertMarketQuoteHistory(parseStoredMarketQuoteHistory(raw), entry);
     localStorage.setItem(MARKET_QUOTE_HISTORY_STORAGE_KEY, JSON.stringify(next));
     return next.filter((item) => item.assetKey === entry.assetKey);
   } catch {
@@ -137,7 +145,7 @@ export function recordMarketQuoteHistory(entry: MarketQuoteHistoryEntry): Market
 export function clearMarketQuoteHistory(assetKey: string): void {
   try {
     const raw = localStorage.getItem(MARKET_QUOTE_HISTORY_STORAGE_KEY);
-    const next = sanitizeMarketQuoteHistory(raw ? JSON.parse(raw) : [])
+    const next = parseStoredMarketQuoteHistory(raw)
       .filter((entry) => entry.assetKey !== assetKey);
     localStorage.setItem(MARKET_QUOTE_HISTORY_STORAGE_KEY, JSON.stringify(next));
   } catch {
