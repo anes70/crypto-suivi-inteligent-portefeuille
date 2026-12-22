@@ -137,7 +137,9 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
       !event.walletAddress.trim() ||
       typeof event.tokenAddress !== 'string' ||
       !event.tokenAddress.trim() ||
-      !isPositiveFinite(event.amount)
+      !isPositiveFinite(event.amount) ||
+      (event.transferId !== undefined &&
+        (typeof event.transferId !== 'string' || event.transferId.trim().length === 0))
     ) {
       issues.push('Événement invalide ignoré.');
       continue;
@@ -228,14 +230,25 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
         issues.push(`Achat sans montant USD valide : ${event.id}.`);
         continue;
       }
-      position.balance += event.amount;
-      position.costBasisUsd += event.valueUsd;
+      const nextBalance = position.balance + event.amount;
+      const nextCostBasis = position.costBasisUsd + event.valueUsd;
+      if (!Number.isFinite(nextBalance) || !Number.isFinite(nextCostBasis)) {
+        issues.push(`Dépassement numérique sur l’achat : ${event.id}.`);
+        continue;
+      }
+      position.balance = nextBalance;
+      position.costBasisUsd = nextCostBasis;
       continue;
     }
 
     if (event.type === 'airdrop') {
       // Airdrops add units without inventing an acquisition cost.
-      position.balance += event.amount;
+      const nextBalance = position.balance + event.amount;
+      if (!Number.isFinite(nextBalance)) {
+        issues.push(`Dépassement numérique sur le dépôt : ${event.id}.`);
+        continue;
+      }
+      position.balance = nextBalance;
       continue;
     }
 
@@ -249,8 +262,14 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
         continue;
       }
       const movedCost = proportionalCost(position.costBasisUsd, event.amount, position.balance);
-      position.balance = subtractWithoutNegativeRemainder(position.balance, event.amount);
-      position.costBasisUsd = Math.max(0, position.costBasisUsd - movedCost);
+      const nextBalance = subtractWithoutNegativeRemainder(position.balance, event.amount);
+      const nextCostBasis = Math.max(0, position.costBasisUsd - movedCost);
+      if (!Number.isFinite(movedCost) || !Number.isFinite(nextBalance) || !Number.isFinite(nextCostBasis)) {
+        issues.push(`Dépassement numérique sur le transfert : ${event.id}.`);
+        continue;
+      }
+      position.balance = nextBalance;
+      position.costBasisUsd = nextCostBasis;
       pendingTransfers.set(event.transferId, {
         chain: event.chain,
         tokenAddress: normalizeAddress(event.chain, event.tokenAddress),
@@ -280,8 +299,14 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
         issues.push(`Quantité incohérente sur le transfert : ${event.id}.`);
         continue;
       }
-      position.balance += event.amount;
-      position.costBasisUsd += transfer.costBasisUsd;
+      const nextBalance = position.balance + event.amount;
+      const nextCostBasis = position.costBasisUsd + transfer.costBasisUsd;
+      if (!Number.isFinite(nextBalance) || !Number.isFinite(nextCostBasis)) {
+        issues.push(`Dépassement numérique sur le transfert entrant : ${event.id}.`);
+        continue;
+      }
+      position.balance = nextBalance;
+      position.costBasisUsd = nextCostBasis;
       pendingTransfers.delete(event.transferId!);
       continue;
     }
@@ -297,15 +322,23 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
       }
 
       const removedCost = proportionalCost(position.costBasisUsd, event.amount, position.balance);
-      position.balance = subtractWithoutNegativeRemainder(position.balance, event.amount);
-      position.costBasisUsd = Math.max(0, position.costBasisUsd - removedCost);
-
-      if (event.type === 'sell') {
-        realizedPnlUsd += event.valueUsd! - removedCost;
-      } else {
-        // Token-denominated fees consume inventory and are treated as an expense.
-        realizedPnlUsd -= removedCost;
+      const nextBalance = subtractWithoutNegativeRemainder(position.balance, event.amount);
+      const nextCostBasis = Math.max(0, position.costBasisUsd - removedCost);
+      const pnlDelta = event.type === 'sell' ? event.valueUsd! - removedCost : -removedCost;
+      const nextRealizedPnl = realizedPnlUsd + pnlDelta;
+      if (
+        !Number.isFinite(removedCost) ||
+        !Number.isFinite(nextBalance) ||
+        !Number.isFinite(nextCostBasis) ||
+        !Number.isFinite(pnlDelta) ||
+        !Number.isFinite(nextRealizedPnl)
+      ) {
+        issues.push(`Dépassement numérique sur ${event.type === 'sell' ? 'la vente' : 'les frais'} : ${event.id}.`);
+        continue;
       }
+      position.balance = nextBalance;
+      position.costBasisUsd = nextCostBasis;
+      realizedPnlUsd = nextRealizedPnl;
     }
   }
 
@@ -317,15 +350,20 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
     .filter((position) => position.balance > 0 || position.costBasisUsd > 0)
     .map((position) => ({
       ...position,
-      averageCostUsd: position.balance > 0
+      averageCostUsd: position.balance > 0 && Number.isFinite(position.costBasisUsd / position.balance)
         ? position.costBasisUsd / position.balance
         : null,
     }));
 
-  const totalCostBasisUsd = resultPositions.reduce(
-    (total, position) => total + position.costBasisUsd,
-    0
-  );
+  let totalCostBasisUsd = 0;
+  for (const position of resultPositions) {
+    const nextTotal = totalCostBasisUsd + position.costBasisUsd;
+    if (!Number.isFinite(nextTotal)) {
+      issues.push('Dépassement numérique lors du total du coût de revient.');
+      break;
+    }
+    totalCostBasisUsd = nextTotal;
+  }
 
   return {
     positions: resultPositions,
