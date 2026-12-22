@@ -155,6 +155,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
       !Number.isFinite(event.timestamp) ||
       event.timestamp < 0 ||
       (event.sequence !== undefined && (!Number.isInteger(event.sequence) || event.sequence < 0)) ||
+      (event.sequence !== undefined && (!Number.isInteger(event.sequence) || event.sequence < 0)) ||
       !['base', 'solana', 'robinhood'].includes(event.chain) ||
       !['buy', 'sell', 'transfer_out', 'transfer_in', 'airdrop', 'fee', 'unknown'].includes(event.type) ||
       !event.walletAddress?.trim() ||
