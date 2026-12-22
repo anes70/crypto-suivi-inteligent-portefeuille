@@ -78,9 +78,9 @@ function normalizeHorizon(raw: unknown): AiHorizon {
 function extractJsonObject(rawText: string): any {
   const trimmed = rawText.trim();
   const unfenced = trimmed
-    .replace(/^\`\`\`json\\s*/i, '')
-    .replace(/^\`\`\`\\s*/i, '')
-    .replace(/\\s*\`\`\`$/i, '')
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/\s*```$/i, '')
     .trim();
 
   try {
