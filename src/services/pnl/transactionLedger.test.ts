@@ -139,3 +139,45 @@ test('same-timestamp transfer events debit before crediting even when IDs sort o
   assert.equal(result.totalCostBasisUsd, 20);
   assert.equal(result.positions.find((p) => p.walletAddress === walletB)?.costBasisUsd, 10);
 });
+
+test('a transfer cannot move cost basis to a different token', () => {
+  const otherToken = '0x1111111111111111111111111111111111111111';
+  const result = calculateTransactionLedger([
+    event({ id: 'buy', type: 'buy', amount: 2, valueUsd: 20 }),
+    event({ id: 'out', type: 'transfer_out', timestamp: 2, amount: 1, transferId: 'move-token' }),
+    event({
+      id: 'in-wrong-token',
+      type: 'transfer_in',
+      timestamp: 3,
+      walletAddress: walletB,
+      tokenAddress: otherToken,
+      amount: 1,
+      transferId: 'move-token',
+    }),
+  ]);
+
+  assert.equal(result.complete, false);
+  assert.equal(result.positions.find((p) => p.walletAddress === walletB), undefined);
+  assert.ok(result.issues.some((issue) => issue.includes('token ou portefeuille incohérent')));
+  assert.ok(result.issues.some((issue) => issue.includes('non rapproché')));
+});
+
+test('a transfer cannot move cost basis across chains', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 'buy', type: 'buy', amount: 2, valueUsd: 20 }),
+    event({ id: 'out', type: 'transfer_out', timestamp: 2, amount: 1, transferId: 'move-chain' }),
+    event({
+      id: 'in-wrong-chain',
+      type: 'transfer_in',
+      timestamp: 3,
+      chain: 'robinhood',
+      walletAddress: walletB,
+      amount: 1,
+      transferId: 'move-chain',
+    }),
+  ]);
+
+  assert.equal(result.complete, false);
+  assert.equal(result.positions.find((p) => p.walletAddress === walletB), undefined);
+  assert.ok(result.issues.some((issue) => issue.includes('Réseau, token ou portefeuille incohérent')));
+});
