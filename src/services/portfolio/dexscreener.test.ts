@@ -38,7 +38,7 @@ test('DexScreener sanitizer keeps valid entries and rejects malformed numeric va
   assert.equal(result['0xdef'].liquidityUsd, null);
   assert.equal(result['0xdef'].fdv, null);
   assert.equal(result['0xghi'].priceUsd, null);
-  assert.equal(Object.hasOwn(result, 'malformed'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(result, 'malformed'), false);
 });
 
 test('DexScreener sanitizer rejects map entries whose address does not match the key', () => {
