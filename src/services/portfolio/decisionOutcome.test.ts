@@ -38,6 +38,7 @@ test('records valid later observations and keeps only the newest sample per minu
   const replaced = recordDecisionPriceObservation(first, 103, 62_000);
   assert.equal(replaced.outcomeObservations?.length, 1);
   assert.equal(replaced.outcomeObservations?.[0].priceUsd, 103);
+  assert.equal(replaced.outcomeObservations?.[0].source, 'manual');
 });
 
 test('rejects invalid prices and observations before analysis time', () => {
@@ -97,8 +98,8 @@ test('reconstructs only completed candles whose close is after the decision', as
     { time: 120, open: 100, high: 110, low: 90, close: 0, volume: 1 },
   ], '15m', 1_000_000);
   assert.deepEqual(result, [
-    { observedAt: 900_000, priceUsd: 101 },
-    { observedAt: 960_000, priceUsd: 103 },
+    { observedAt: 900_000, priceUsd: 101, source: 'ohlcv' },
+    { observedAt: 960_000, priceUsd: 103, source: 'ohlcv' },
   ]);
 });
 
