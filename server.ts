@@ -1686,15 +1686,25 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
     }
 
     const rawSymbol = req.body?.symbol;
+    const rawContractAddress = req.body?.contractAddress;
     if (typeof rawSymbol !== 'string' || !/^[A-Za-z0-9]{2,15}$/.test(rawSymbol.trim())) {
       res.status(400).json({ error: 'Fournissez un symbole crypto valide.' });
       return;
     }
+    if (
+      rawContractAddress !== undefined &&
+      (typeof rawContractAddress !== 'string' || rawContractAddress.trim().length < 8 || rawContractAddress.trim().length > 128)
+    ) {
+      res.status(400).json({ error: 'Adresse de contrat invalide.' });
+      return;
+    }
 
     const symbol = rawSymbol.trim().toUpperCase();
+    const contractAddress = typeof rawContractAddress === 'string' ? rawContractAddress.trim() : null;
     try {
       const url = new URL('https://api.coinstats.app/v1/coins');
-      url.searchParams.set('symbol', symbol);
+      if (contractAddress) url.searchParams.set('contractAddresses', contractAddress);
+      else url.searchParams.set('symbol', symbol);
       url.searchParams.set('currency', 'USD');
       url.searchParams.set('limit', '20');
       const response = await fetch(url, {
@@ -1727,12 +1737,21 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
           typeof asset.price !== 'number' ||
           !Number.isFinite(asset.price)
         ) return [];
+        const contractAddresses = Array.isArray(asset.contractAddresses)
+          ? asset.contractAddresses.filter((value: unknown): value is string => typeof value === 'string')
+          : typeof asset.contractAddress === 'string' && asset.contractAddress
+            ? [asset.contractAddress]
+            : [];
+        if (contractAddress && !contractAddresses.some((value: string) => value.toLowerCase() === contractAddress.toLowerCase())) {
+          return [];
+        }
         const numberOrNull = (value: unknown) =>
           typeof value === 'number' && Number.isFinite(value) ? value : null;
         return [{
           id: typeof asset.id === 'string' ? asset.id : null,
           name: typeof asset.name === 'string' ? asset.name : null,
           symbol: asset.symbol.toUpperCase(),
+          contractAddresses,
           priceUsd: asset.price,
           marketCapUsd: numberOrNull(asset.marketCap),
           volume24hUsd: numberOrNull(asset.volume),
