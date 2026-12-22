@@ -221,6 +221,70 @@ export function createTokenAiHistoryBackup(
   return JSON.stringify(backup, null, 2);
 }
 
+function mergeSameAnalysisHistory(
+  existing: AiTokenAnalysis,
+  incoming: AiTokenAnalysis
+): AiTokenAnalysis {
+  // A reused ID with a different generation timestamp is a collision, not
+  // an update to the same decision. Keep the newer snapshot intact.
+  if (existing.generatedAt !== incoming.generatedAt) {
+    return incoming.generatedAt > existing.generatedAt ? incoming : existing;
+  }
+
+  const observationsByMinute = new Map<number, NonNullable<AiTokenAnalysis['outcomeObservations']>[number]>();
+  for (const observation of [
+    ...(incoming.outcomeObservations ?? []),
+    ...(existing.outcomeObservations ?? []),
+  ]) {
+    const minute = Math.floor(observation.observedAt / 60_000);
+    const saved = observationsByMinute.get(minute);
+    if (
+      !saved ||
+      (observation.source === 'manual' && saved.source !== 'manual') ||
+      (observation.source === saved.source && observation.observedAt > saved.observedAt)
+    ) {
+      observationsByMinute.set(minute, observation);
+    }
+  }
+
+  const outcomeObservations = [...observationsByMinute.values()]
+    .sort((a, b) => a.observedAt - b.observedAt)
+    .slice(-20);
+
+  const checkpointsByHorizon = new Map<string, NonNullable<AiTokenAnalysis['outcomeCheckpoints']>[number]>();
+  for (const checkpoint of [
+    ...(incoming.outcomeCheckpoints ?? []),
+    ...(existing.outcomeCheckpoints ?? []),
+  ]) {
+    const saved = checkpointsByHorizon.get(checkpoint.horizon);
+    if (!saved) {
+      checkpointsByHorizon.set(checkpoint.horizon, checkpoint);
+      continue;
+    }
+    if (!saved.observation) {
+      checkpointsByHorizon.set(checkpoint.horizon, checkpoint);
+      continue;
+    }
+    if (!checkpoint.observation) continue;
+
+    const savedDistance = Math.abs(saved.observation.observedAt - checkpoint.targetAt);
+    const candidateDistance = Math.abs(checkpoint.observation.observedAt - checkpoint.targetAt);
+    if (candidateDistance < savedDistance) checkpointsByHorizon.set(checkpoint.horizon, checkpoint);
+  }
+
+  // Existing local analysis fields win; backups may only fill missing optional
+  // audit/quality data and contribute validated observations/checkpoints.
+  return {
+    ...incoming,
+    ...existing,
+    dataQualityWarnings: existing.dataQualityWarnings ?? incoming.dataQualityWarnings,
+    dataSourceFreshness: existing.dataSourceFreshness ?? incoming.dataSourceFreshness,
+    decisionAudit: existing.decisionAudit ?? incoming.decisionAudit,
+    outcomeObservations,
+    outcomeCheckpoints: [...checkpointsByHorizon.values()],
+  };
+}
+
 export function restoreTokenAiHistoryBackup(
   chain: ActiveChainId,
   tokenAddress: string,
@@ -260,8 +324,16 @@ export function restoreTokenAiHistoryBackup(
   }
 
   const merged = new Map<string, AiTokenAnalysis>();
-  for (const analysis of loadTokenAiHistory(chain, tokenAddress)) merged.set(analysis.id, analysis);
-  for (const analysis of imported) merged.set(analysis.id, analysis);
+  for (const analysis of loadTokenAiHistory(chain, tokenAddress)) {
+    merged.set(analysis.id, analysis);
+  }
+  for (const analysis of imported) {
+    const existing = merged.get(analysis.id);
+    merged.set(
+      analysis.id,
+      existing ? mergeSameAnalysisHistory(existing, analysis) : analysis
+    );
+  }
 
   const all = loadAllHistory();
   const key = makeAiHistoryKey(chain, tokenAddress);
