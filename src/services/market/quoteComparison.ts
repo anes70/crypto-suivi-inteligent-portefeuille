@@ -27,6 +27,24 @@ export function resolveComparableCoinStatsQuote(
   return matches.length === 1 ? matches[0] : null;
 }
 
+export function resolveCoinStatsQuoteForAsset(
+  coinStatsQuotes: CoinStatsQuote[],
+  asset: { symbol: string; name: string; address: string; isNative: boolean },
+): CoinStatsQuote | null {
+  const expectedSymbol = asset.symbol.trim().toUpperCase();
+  const expectedName = normalizeAssetName(asset.name);
+  if (!expectedSymbol || !expectedName) return null;
+  const matches = coinStatsQuotes.filter((quote) => {
+    if (quote.symbol.trim().toUpperCase() !== expectedSymbol) return false;
+    if (normalizeAssetName(quote.name) !== expectedName) return false;
+    if (asset.isNative) return true;
+    const expectedAddress = asset.address.trim().toLowerCase();
+    return Boolean(expectedAddress) && Array.isArray(quote.contractAddresses) &&
+      quote.contractAddresses.some((address) => address.trim().toLowerCase() === expectedAddress);
+  });
+  return matches.length === 1 ? matches[0] : null;
+}
+
 export function calculateProviderPriceDifferencePercent(
   cmcPriceUsd: number | null | undefined,
   coinStatsPriceUsd: number | null | undefined,
