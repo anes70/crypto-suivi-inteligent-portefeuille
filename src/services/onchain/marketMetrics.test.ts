@@ -1,0 +1,31 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { classifyTokenMetrics } from './marketMetrics';
+
+test('unknown liquidity is not classified as measured zero liquidity', () => {
+  const result = classifyTokenMetrics(
+    {
+      symbol: 'EXAMPLE',
+      isNative: false,
+      liquidityUsd: null,
+      fdv: null,
+    },
+    null
+  );
+
+  assert.equal(result.sector, 'Écosystème / Mid-Cap');
+  assert.equal(result.riskLevel, 'Modéré');
+  assert.equal(result.liquidityLabel, 'Non mesurée');
+});
+
+test('known very low liquidity remains a high-risk signal', () => {
+  const result = classifyTokenMetrics({
+    symbol: 'EXAMPLE',
+    isNative: false,
+    liquidityUsd: 25_000,
+    fdv: 20_000_000,
+  });
+
+  assert.equal(result.riskLevel, 'Élevé');
+  assert.equal(result.liquidityLabel, 'Liquidité faible');
+});
