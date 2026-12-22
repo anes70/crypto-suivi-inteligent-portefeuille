@@ -196,6 +196,11 @@ export function validateSpotPriceLevels(
   if (!Number.isFinite(currentPriceUsd) || currentPriceUsd <= 0) {
     throw new Error('Prix de référence invalide : impossible de valider les niveaux stratégiques.');
   }
+  for (const [field, value] of Object.entries(levels)) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+      throw new Error(`Niveau stratégique invalide : ${field} doit être un nombre positif et fini.`);
+    }
+  }
   if (levels.targetPriceUsd <= currentPriceUsd) {
     throw new Error('Niveau stratégique incohérent : la cible doit être supérieure au prix de référence pour une position spot.');
   }
