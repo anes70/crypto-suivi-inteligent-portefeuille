@@ -59,6 +59,7 @@ export interface PortfolioSummary {
   change24hCoveragePercent: number;
   holdings: TokenHolding[];
   unpricedTokenCount: number;
+  portfolioDataComplete: boolean;
   allocations: ChainAllocation[];
   dustStats: DustFilterStats;
   lastUpdatedAt: number | null;
