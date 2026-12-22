@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, X } from 'lucide-react';
 import { AlertsPage } from './app/AlertsPage';
 import { ChainsPage } from './app/ChainsPage';
 import { DashboardPage } from './app/DashboardPage';
 import { SettingsPage } from './app/SettingsPage';
-import { TokenDetailPage } from './app/TokenDetailPage';
 import { WalletsPage } from './app/WalletsPage';
+
+const TokenDetailPage = lazy(() =>
+  import('./app/TokenDetailPage').then((module) => ({ default: module.TokenDetailPage }))
+);
 import { AddWalletModal } from './components/AddWalletModal';
 import { Sidebar, type NavSection } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -432,7 +435,14 @@ export default function App() {
           )}
 
           {activeSection === 'dashboard' && selectedHolding && (
-            <TokenDetailPage
+            <Suspense
+              fallback={
+                <div className="glass-panel rounded-xl p-6 text-sm text-slate-500">
+                  Chargement des détails du token…
+                </div>
+              }
+            >
+              <TokenDetailPage
               holding={selectedHolding}
               allHoldings={portfolio.holdings}
               portfolio={portfolio}
@@ -459,7 +469,8 @@ export default function App() {
                 setSelectedTokenId(null);
                 setActiveSection('config');
               }}
-            />
+              />
+            </Suspense>
           )}
 
           {activeSection === 'dashboard' && !selectedHolding && (
