@@ -106,6 +106,7 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
     let upstreamApiKey = '';
     let coinStatsApiKey = '';
     let coinGeckoApiKey = '';
+    const chainProviderCredentials: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const requestUrl = String(input);
       if (requestUrl.startsWith('https://pro-api.coingecko.com/api/v3/coins/ethereum?')) {
@@ -160,6 +161,14 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
         requestUrl.startsWith('https://robinhood-mainnet.g.alchemy.com/v2/') ||
         requestUrl.startsWith('https://mainnet.helius-rpc.com/')
       ) {
+        const providerUrl = new URL(requestUrl);
+        chainProviderCredentials.push(
+          requestUrl.startsWith('https://base-mainnet.g.alchemy.com/v2/')
+            ? providerUrl.pathname.split('/').pop() || ''
+            : requestUrl.startsWith('https://robinhood-mainnet.g.alchemy.com/v2/')
+              ? providerUrl.pathname.split('/').pop() || ''
+              : providerUrl.searchParams.get('api-key') || ''
+        );
         const rpcBody = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
         const rpcCalls = Array.isArray(rpcBody) ? rpcBody : [rpcBody];
         const rpcResults = rpcCalls.map((call: { id?: number; method?: string }) => ({
@@ -177,6 +186,7 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
         });
       }
       if (requestUrl.startsWith('https://api.etherscan.io/v2/api?')) {
+        chainProviderCredentials.push(new URL(requestUrl).searchParams.get('apikey') || '');
         return new Response(JSON.stringify({ status: '1', message: 'OK', result: [] }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
@@ -337,6 +347,16 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
       assert.equal(basescanCostBasisResponse.status, 200);
       const basescanPayload = await basescanCostBasisResponse.json() as Record<string, unknown>;
       assert.equal(JSON.stringify(basescanPayload).includes('test-secret-'), false, 'chain-provider API keys must never be returned to the browser');
+      assert.deepEqual(
+        chainProviderCredentials.sort(),
+        [
+          'test-secret-alchemy-key-123456',
+          'test-secret-robinhood_alchemy-key-123456',
+          'test-secret-helius-key-123456',
+          'test-secret-basescan-key-123456',
+        ].sort(),
+        'Base, Robinhood, Solana and Basescan routes must use their own saved provider keys'
+      );
     } finally {
       globalThis.fetch = originalFetch;
     }
