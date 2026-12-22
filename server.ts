@@ -479,11 +479,17 @@ async function rpcFetch(url: string, payload: unknown, timeoutMs = 12_000) {
   }
 }
 
+interface DexPriceFetchResult {
+  prices: Record<string, DexPriceResult>;
+  fetchedAt: number;
+  cacheHit: boolean;
+}
+
 async function fetchDexScreenerPrices(
   chain: 'base' | 'solana' | 'robinhood',
   addresses: string[],
   force = false
-): Promise<Record<string, DexPriceResult>> {
+): Promise<DexPriceFetchResult> {
   const isEvm = chain !== 'solana';
   const uniqueAddresses = Array.from(
     new Set(
@@ -493,13 +499,15 @@ async function fetchDexScreenerPrices(
     )
   );
 
-  if (uniqueAddresses.length === 0) return {};
+  if (uniqueAddresses.length === 0) {
+    return { prices: {}, fetchedAt: Date.now(), cacheHit: false };
+  }
 
   const cacheKey = `${chain}:${uniqueAddresses.slice().sort().join(',')}`;
   if (!force) {
     const cached = priceCache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < PRICE_CACHE_TTL_MS) {
-      return cached.data;
+      return { prices: cached.data, fetchedAt: cached.timestamp, cacheHit: true };
     }
   }
 
@@ -610,14 +618,14 @@ async function fetchDexScreenerPrices(
   ) {
     try {
       const ethRef = await fetchDexScreenerPrices('base', [wethLower], force);
-      const referencePrice = ethRef[wethLower]?.priceUsd;
+      const referencePrice = ethRef.prices[wethLower]?.priceUsd;
       if (typeof referencePrice === 'number' && Number.isFinite(referencePrice) && referencePrice > 0) {
         results[wethLower] = {
           address: wethLower,
           symbol: 'ETH',
           name: 'Ether (Robinhood, prix de référence Base)',
           priceUsd: referencePrice,
-          priceChange24h: ethRef[wethLower]?.priceChange24h ?? null,
+          priceChange24h: ethRef.prices[wethLower]?.priceChange24h ?? null,
           // Base liquidity/FDV do not describe a Robinhood Chain pool.
           liquidityUsd: null,
           fdv: null,
@@ -628,8 +636,9 @@ async function fetchDexScreenerPrices(
     }
   }
 
-  priceCache.set(cacheKey, { timestamp: Date.now(), data: results });
-  return results;
+  const fetchedAt = Date.now();
+  priceCache.set(cacheKey, { timestamp: fetchedAt, data: results });
+  return { prices: results, fetchedAt, cacheHit: false };
 }
 
 async function startServer() {
@@ -1595,8 +1604,14 @@ async function startServer() {
       }
       const force = req.body?.force === true;
 
-      const prices = await fetchDexScreenerPrices(chain, addresses, force);
-      res.json({ chain, prices, fetchedAt: Date.now() });
+      const result = await fetchDexScreenerPrices(chain, addresses, force);
+      res.json({
+        chain,
+        prices: result.prices,
+        fetchedAt: result.fetchedAt,
+        cacheHit: result.cacheHit,
+        ageMs: Math.max(0, Date.now() - result.fetchedAt),
+      });
     } catch (error: any) {
       res.status(502).json({
         error: error?.message || 'Impossible de joindre DexScreener.',
