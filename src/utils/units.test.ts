@@ -32,6 +32,6 @@ test('parseRawTokenAmount rejects missing or malformed raw values and decimals',
   assert.equal(parseRawTokenAmount('1.5', 18), null);
   assert.equal(parseRawTokenAmount('-1', 18), null);
   assert.equal(parseRawTokenAmount('1000', '18.5'), null);
-  assert.equal(parseRawTokenAmount('1000', 256), null);
+  assert.equal(parseRawTokenAmount('1000', 37), null);
   assert.equal(parseRawTokenAmount(Number.MAX_SAFE_INTEGER + 1, 18), null);
 });
