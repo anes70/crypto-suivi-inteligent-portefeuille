@@ -17,8 +17,9 @@ export function computeTokenPnl(
   holding: TokenHolding,
   costBasisMap: Record<string, CostBasisEntry>
 ): TokenPnlResult {
-  const key = makeCostBasisKey(holding.chain, holding.address);
-  const entry = costBasisMap[key];
+  const walletKey = makeCostBasisKey(holding.chain, holding.address, holding.walletAddress);
+  const legacyTokenKey = makeCostBasisKey(holding.chain, holding.address);
+  const entry = costBasisMap[walletKey] ?? costBasisMap[legacyTokenKey];
 
   if (!entry || !Number.isFinite(entry.avgBuyPriceUsd) || entry.avgBuyPriceUsd <= 0) {
     return {
