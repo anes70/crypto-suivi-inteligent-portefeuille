@@ -64,7 +64,7 @@ test('24h performance ignores invalid and near-total-loss changes', () => {
 test('incomplete wallet reads prevent a complete portfolio status', () => {
   assert.equal(
     isPortfolioDataComplete(
-      [{ source: 'alchemy' }, { source: 'unavailable', error: 'RPC timeout' }],
+      [{ source: 'alchemy', apiKeyMissing: false }, { source: 'unavailable', error: 'RPC timeout', apiKeyMissing: false }],
       0
     ),
     false
@@ -73,15 +73,23 @@ test('incomplete wallet reads prevent a complete portfolio status', () => {
 
 test('partial provider warnings prevent a complete portfolio status', () => {
   assert.equal(
-    isPortfolioDataComplete([{ source: 'helius', error: 'Pagination incomplete' }], 0),
+    isPortfolioDataComplete([{ source: 'helius', error: 'Pagination incomplete', apiKeyMissing: false }], 0),
     false
   );
 });
 
 test('unpriced holdings prevent a complete portfolio status', () => {
-  assert.equal(isPortfolioDataComplete([{ source: 'alchemy' }], 1), false);
+  assert.equal(isPortfolioDataComplete([{ source: 'alchemy', apiKeyMissing: false }], 1), false);
 });
 
 test('fully priced holdings and successful wallet reads are complete', () => {
-  assert.equal(isPortfolioDataComplete([{ source: 'alchemy' }, { source: 'helius' }], 0), true);
+  assert.equal(isPortfolioDataComplete([{ source: 'alchemy', apiKeyMissing: false }, { source: 'helius', apiKeyMissing: false }], 0), true);
+});
+
+
+test('public fallback without a configured provider key is not treated as complete', () => {
+  assert.equal(
+    isPortfolioDataComplete([{ source: 'public-rpc', apiKeyMissing: true }], 0),
+    false
+  );
 });
