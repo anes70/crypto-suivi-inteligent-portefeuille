@@ -159,7 +159,7 @@ export async function aggregatePortfolio(
           : token.name;
 
       rawHoldings.push({
-        id: `${chain}:${lookupKey}:${wallet.address.toLowerCase()}`,
+        id: `${chain}:${lookupKey}:${chain === 'solana' ? wallet.address : wallet.address.toLowerCase()}`,
         chain,
         address: token.address,
         symbol: resolvedSymbol,
