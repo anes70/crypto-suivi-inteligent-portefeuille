@@ -1592,6 +1592,123 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
     }
   });
 
+  app.post('/api/market/coingecko/quotes', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+
+    const rawChain = req.body?.chain;
+    const rawAddress = req.body?.contractAddress;
+    const rawSymbol = req.body?.symbol;
+    const rawName = req.body?.name;
+    const isNative = req.body?.isNative === true;
+    if (!['base', 'solana', 'robinhood'].includes(rawChain)) {
+      res.status(400).json({ error: 'Réseau non pris en charge par la recherche CoinGecko.' });
+      return;
+    }
+    if (typeof rawSymbol !== 'string' || !/^[A-Za-z0-9]{2,15}$/.test(rawSymbol.trim())) {
+      res.status(400).json({ error: 'Symbole crypto invalide.' });
+      return;
+    }
+    if (rawName !== undefined && (typeof rawName !== 'string' || rawName.trim().length > 100)) {
+      res.status(400).json({ error: 'Nom du token invalide.' });
+      return;
+    }
+    if (!isNative && (typeof rawAddress !== 'string' || rawAddress.trim().length < 8 || rawAddress.trim().length > 128)) {
+      res.status(400).json({ error: 'Adresse de contrat requise pour identifier ce token.' });
+      return;
+    }
+
+    const chain = rawChain as 'base' | 'solana' | 'robinhood';
+    const platform = chain === 'robinhood' ? null : chain;
+    if (!isNative && !platform) {
+      res.status(422).json({ error: 'CoinGecko ne fournit pas de plateforme de contrat prise en charge pour ce réseau.' });
+      return;
+    }
+    const coinId = chain === 'solana' ? 'solana' : 'ethereum';
+    const address = typeof rawAddress === 'string' ? rawAddress.trim() : '';
+    const apiKey = getDecryptedProviderKey(req, 'coingecko');
+    const baseUrl = 'https://api.coingecko.com/api/v3';
+    const path = isNative
+      ? `/coins/${coinId}`
+      : `/coins/${platform}/contract/${encodeURIComponent(address)}`;
+    const params = new URLSearchParams({
+      localization: 'false',
+      tickers: 'false',
+      market_data: 'true',
+      community_data: 'false',
+      developer_data: 'false',
+      sparkline: 'false',
+    });
+
+    const request = async (url: string, headers: Record<string, string>) => {
+      const response = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
+      return response;
+    };
+    try {
+      const headers = { Accept: 'application/json' };
+      let upstream: Response;
+      if (!apiKey) {
+        upstream = await request(`${baseUrl}${path}?${params}`, headers);
+      } else {
+        const proUrl = `https://pro-api.coingecko.com/api/v3${path}?${params}`;
+        upstream = await request(proUrl, { ...headers, 'x-cg-pro-api-key': apiKey });
+        if (upstream.status === 401 || upstream.status === 403) {
+          upstream = await request(`${baseUrl}${path}?${params}`, { ...headers, 'x-cg-demo-api-key': apiKey });
+        }
+      }
+
+      if (!upstream.ok) {
+        const status = upstream.status === 429 ? 429 : upstream.status === 404 ? 404 : 502;
+        res.status(status).json({
+          error: upstream.status === 429
+            ? 'Limite de requêtes CoinGecko atteinte. Réessayez plus tard.'
+            : upstream.status === 401 || upstream.status === 403
+              ? 'CoinGecko a refusé la clé API. Vérifiez votre clé Demo ou Pro.'
+              : upstream.status === 404
+                ? 'CoinGecko ne référence pas cet actif pour cette adresse.'
+                : `CoinGecko est indisponible (HTTP ${upstream.status}).`,
+        });
+        return;
+      }
+
+      const payload = await upstream.json() as any;
+      const market = payload?.market_data;
+      const priceUsd = Number(market?.current_price?.usd);
+      if (!payload?.id || !payload?.symbol || !Number.isFinite(priceUsd) || priceUsd <= 0) {
+        res.status(502).json({ error: 'CoinGecko a retourné des données de marché incomplètes.' });
+        return;
+      }
+      const quote = {
+        id: String(payload.id),
+        name: typeof payload.name === 'string' ? payload.name : null,
+        symbol: String(payload.symbol).toUpperCase(),
+        contractAddress: isNative ? null : address,
+        priceUsd,
+        marketCapUsd: Number.isFinite(Number(market?.market_cap?.usd)) ? Number(market.market_cap.usd) : null,
+        volume24hUsd: Number.isFinite(Number(market?.total_volume?.usd)) ? Number(market.total_volume.usd) : null,
+        percentChange24h: Number.isFinite(Number(market?.price_change_percentage_24h))
+          ? Number(market.price_change_percentage_24h)
+          : null,
+        lastUpdated: typeof market?.last_updated === 'string' ? market.last_updated : null,
+      };
+      if (quote.symbol !== rawSymbol.trim().toUpperCase()) {
+        res.status(409).json({ error: 'Le symbole retourné par CoinGecko ne correspond pas au token demandé.' });
+        return;
+      }
+      if (rawName && quote.name && quote.name.trim().toLowerCase() !== rawName.trim().toLowerCase()) {
+        res.status(409).json({ error: 'Le nom retourné par CoinGecko ne correspond pas au token demandé.' });
+        return;
+      }
+      res.json({ source: 'coingecko', quote });
+    } catch (error: any) {
+      res.status(502).json({
+        error: error?.name === 'TimeoutError'
+          ? 'La requête CoinGecko a expiré.'
+          : 'Impossible de récupérer le cours CoinGecko.',
+      });
+    }
+  });
+
   app.post('/api/market/coinmarketcap/quotes', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('Vary', 'Cookie');
