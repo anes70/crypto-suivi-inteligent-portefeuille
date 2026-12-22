@@ -28,6 +28,7 @@ import {
 import { makeCostBasisKey } from '../services/pnl/costBasisStorage';
 import { fetchCoinMarketCapQuote, type CoinMarketCapQuote } from '../services/market/coinmarketcap';
 import { fetchCoinStatsQuotes, type CoinStatsQuote } from '../services/market/coinstats';
+import { fetchCoinGeckoMarketQuote, type CoinGeckoMarketQuote } from '../services/market/coingecko';
 import { calculateProviderPriceDifferencePercent, resolveComparableCoinStatsQuote } from '../services/market/quoteComparison';
 import {
   computePortfolioPnlSummary,
@@ -159,6 +160,9 @@ export function TokenDetailPage({
   const [coinStatsQuotes, setCoinStatsQuotes] = useState<CoinStatsQuote[]>([]);
   const [coinStatsLoading, setCoinStatsLoading] = useState(false);
   const [coinStatsError, setCoinStatsError] = useState<string | null>(null);
+  const [coinGeckoQuote, setCoinGeckoQuote] = useState<CoinGeckoMarketQuote | null>(null);
+  const [coinGeckoLoading, setCoinGeckoLoading] = useState(false);
+  const [coinGeckoError, setCoinGeckoError] = useState<string | null>(null);
 
   // Fetch DexScreener + GeckoTerminal combined metrics
   useEffect(() => {
@@ -326,6 +330,26 @@ export function TokenDetailPage({
       setCmcQuote(null);
     } finally {
       setCmcLoading(false);
+    }
+  };
+
+  const handleLoadCoinGeckoQuote = async () => {
+    setCoinGeckoLoading(true);
+    setCoinGeckoError(null);
+    try {
+      const quote = await fetchCoinGeckoMarketQuote({
+        chain: holding.chain,
+        symbol: holding.symbol,
+        name: holding.name,
+        contractAddress: holding.isNative ? undefined : holding.address,
+        isNative: holding.isNative,
+      });
+      setCoinGeckoQuote(quote);
+    } catch (error: any) {
+      setCoinGeckoError(error?.message || 'Erreur CoinGecko.');
+      setCoinGeckoQuote(null);
+    } finally {
+      setCoinGeckoLoading(false);
     }
   };
 
@@ -603,6 +627,56 @@ export function TokenDetailPage({
             </div>
           )}
           <p className="text-[10px] text-slate-400">Chaque recherche déclenche un appel API CoinStats (2 crédits selon sa documentation).</p>
+        </section>
+      )}
+
+      {apiConfig?.coingeckoConfigured && (
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Cours de marché · CoinGecko</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Cours global CoinGecko, identifié par adresse de contrat pour les tokens compatibles. Requête manuelle.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleLoadCoinGeckoQuote}
+              disabled={coinGeckoLoading}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-wait"
+            >
+              {coinGeckoLoading ? 'Chargement…' : coinGeckoQuote ? 'Actualiser CoinGecko' : 'Comparer avec CoinGecko'}
+            </button>
+          </div>
+          {coinGeckoError && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{coinGeckoError}</p>}
+          {coinGeckoQuote && (
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+              <div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">{coinGeckoQuote.name || coinGeckoQuote.symbol} · USD</div>
+                <div className="font-mono text-lg font-semibold text-slate-900 dark:text-white">{formatTokenPrice(coinGeckoQuote.priceUsd)}</div>
+              </div>
+              {coinGeckoQuote.percentChange24h !== null && (
+                <div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Variation 24 h · CoinGecko</div>
+                  <div className={`font-mono text-sm font-medium ${coinGeckoQuote.percentChange24h >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                    {formatPercent(coinGeckoQuote.percentChange24h)}
+                  </div>
+                </div>
+              )}
+              <div className="text-[10px] text-slate-400">
+                {coinGeckoQuote.lastUpdated ? `Mis à jour : ${new Date(coinGeckoQuote.lastUpdated).toLocaleString()}` : 'Date de mise à jour indisponible'}
+              </div>
+            </div>
+          )}
+          {coinGeckoQuote && cmcQuote && (
+            <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-1">
+              <div className="text-xs font-semibold text-slate-900 dark:text-white">Écart CoinGecko / CoinMarketCap</div>
+              <div className="font-mono text-sm text-slate-900 dark:text-white">
+                {formatPercent(calculateProviderPriceDifferencePercent(coinGeckoQuote.priceUsd, cmcQuote.priceUsd) ?? 0)}
+              </div>
+              <p className="text-[10px] text-slate-400">Écart indicatif calculé sur les cours retournés. Les heures de mise à jour et les marchés agrégés peuvent différer.</p>
+            </div>
+          )}
         </section>
       )}
 
