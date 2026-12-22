@@ -78,8 +78,9 @@ test('unclassified events make the ledger incomplete instead of changing cost ba
 
 test('unmatched transfers and oversold balances are flagged as incomplete', () => {
   const result = calculateTransactionLedger([
-    event({ id: 'out', type: 'transfer_out', transferId: 'missing', amount: 1 }),
-    event({ id: 'sell', type: 'sell', timestamp: 2, amount: 1, valueUsd: 10 }),
+    event({ id: 'buy', type: 'buy', amount: 1, valueUsd: 5 }),
+    event({ id: 'out', type: 'transfer_out', timestamp: 2, transferId: 'missing', amount: 1 }),
+    event({ id: 'sell', type: 'sell', timestamp: 3, amount: 1, valueUsd: 10 }),
   ]);
 
   assert.equal(result.complete, false);
