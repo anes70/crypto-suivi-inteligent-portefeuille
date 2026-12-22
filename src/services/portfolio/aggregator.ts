@@ -28,15 +28,15 @@ export function isPortfolioDataComplete(
 export function calculatePortfolio24hChange(
   holdings: Pick<TokenHolding, 'priceUsd' | 'priceChange24h' | 'valueUsd'>[]
 ): { change24hUsd: number; change24hPercent: number; coveragePercent: number } {
-  const totalPricedValueUsd = holdings.reduce(
-    (sum, holding) =>
-      sum + (Number.isFinite(holding.valueUsd) && holding.valueUsd > 0 ? holding.valueUsd : 0),
-    0
-  );
+  let totalPricedValueUsd = 0;
   let coveredCurrentValueUsd = 0;
   let coveredPreviousValueUsd = 0;
 
   for (const holding of holdings) {
+    if (Number.isFinite(holding.valueUsd) && holding.valueUsd > 0) {
+      const nextTotal = totalPricedValueUsd + holding.valueUsd;
+      if (Number.isFinite(nextTotal)) totalPricedValueUsd = nextTotal;
+    }
     if (
       holding.priceUsd === null ||
       !Number.isFinite(holding.priceUsd) ||
@@ -50,15 +50,27 @@ export function calculatePortfolio24hChange(
       continue;
     }
 
-    coveredCurrentValueUsd += holding.valueUsd;
-    coveredPreviousValueUsd += holding.valueUsd / (1 + holding.priceChange24h / 100);
+    const previousValue = holding.valueUsd / (1 + holding.priceChange24h / 100);
+    const nextCurrent = coveredCurrentValueUsd + holding.valueUsd;
+    const nextPrevious = coveredPreviousValueUsd + previousValue;
+    if (
+      !Number.isFinite(previousValue) ||
+      !Number.isFinite(nextCurrent) ||
+      !Number.isFinite(nextPrevious)
+    ) {
+      continue;
+    }
+    coveredCurrentValueUsd = nextCurrent;
+    coveredPreviousValueUsd = nextPrevious;
   }
 
-  const change24hUsd = coveredCurrentValueUsd - coveredPreviousValueUsd;
+  const rawChange24hUsd = coveredCurrentValueUsd - coveredPreviousValueUsd;
+  const rawChange24hPercent =
+    coveredPreviousValueUsd > 0 ? (rawChange24hUsd / coveredPreviousValueUsd) * 100 : 0;
+  const change24hUsd = Number.isFinite(rawChange24hUsd) ? rawChange24hUsd : 0;
   return {
     change24hUsd,
-    change24hPercent:
-      coveredPreviousValueUsd > 0 ? (change24hUsd / coveredPreviousValueUsd) * 100 : 0,
+    change24hPercent: Number.isFinite(rawChange24hPercent) ? rawChange24hPercent : 0,
     coveragePercent:
       totalPricedValueUsd > 0 ? (coveredCurrentValueUsd / totalPricedValueUsd) * 100 : 0,
   };
@@ -291,8 +303,8 @@ export async function aggregatePortfolio(
     rawHoldings,
     options?.dustThresholdUsd
   );
-  const unpricedTokenCount = holdings.filter((holding) => holding.priceUsd === null).length;
-  const portfolioDataComplete = isPortfolioDataComplete(
+  let unpricedTokenCount = holdings.filter((holding) => holding.priceUsd === null).length;
+  let portfolioDataComplete = isPortfolioDataComplete(
     chainResults.map(({ result }) => result),
     unpricedTokenCount
   );
@@ -310,8 +322,19 @@ export async function aggregatePortfolio(
   };
 
   for (const holding of holdings) {
-    totalValueUsd += holding.valueUsd;
-    valueByChain[holding.chain] += holding.valueUsd;
+    const nextTotal = totalValueUsd + holding.valueUsd;
+    const nextChainTotal = valueByChain[holding.chain] + holding.valueUsd;
+    if (!Number.isFinite(nextTotal) || !Number.isFinite(nextChainTotal)) {
+      // Never let one extreme or corrupted valuation poison the entire portfolio total.
+      holding.priceUsd = null;
+      holding.priceChange24h = null;
+      holding.valueUsd = 0;
+      unpricedTokenCount += 1;
+      portfolioDataComplete = false;
+      continue;
+    }
+    totalValueUsd = nextTotal;
+    valueByChain[holding.chain] = nextChainTotal;
     countByChain[holding.chain] += 1;
   }
 
