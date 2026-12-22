@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { buildWalletSignature, calculatePortfolio24hChange, deduplicateActiveWallets, isPortfolioDataComplete } from './aggregator';
+import { buildHoldingId, buildWalletSignature, calculatePortfolio24hChange, deduplicateActiveWallets, isPortfolioDataComplete } from './aggregator';
 import type { TrackedWallet } from '../../types/wallet';
 
 function wallet(chain: TrackedWallet['chain'], address: string): TrackedWallet {
@@ -114,4 +114,22 @@ test('disabled wallets do not appear in the deduplicated wallet signature', () =
   const enabled = wallet('base', '0xABCDEFabcdefABCDEFabcdefABCDEFabcdefABCD');
   const disabled = { ...enabled, id: 'disabled', enabled: false };
   assert.equal(buildWalletSignature([enabled, disabled]), buildWalletSignature([enabled]));
+});
+
+
+test('native and wrapped token holdings have distinct stable IDs', () => {
+  const nativeId = buildHoldingId('solana', 'So11111111111111111111111111111111111111112', '11111111111111111111111111111111', true);
+  const wrappedId = buildHoldingId('solana', 'So11111111111111111111111111111111111111112', '11111111111111111111111111111111', false);
+  assert.notEqual(nativeId, wrappedId);
+});
+
+test('holding IDs normalize EVM casing but preserve Solana address casing', () => {
+  assert.equal(
+    buildHoldingId('base', '0xABCDEFabcdefABCDEFabcdefABCDEFabcdefABCD', '0xABCDEFabcdefABCDEFabcdefABCDEFabcdefABCD', false),
+    buildHoldingId('base', '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd', '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd', false)
+  );
+  assert.notEqual(
+    buildHoldingId('solana', 'Abcdefghijklmnopqrstuvwxyz123456789', '11111111111111111111111111111111', false),
+    buildHoldingId('solana', 'abcdefghijklmnopqrstuvwxyz123456789', '11111111111111111111111111111111', false)
+  );
 });
