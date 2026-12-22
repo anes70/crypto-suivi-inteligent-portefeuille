@@ -12,6 +12,8 @@ export type LedgerEventType =
 export interface LedgerEvent {
   id: string;
   timestamp: number;
+  /** Optional log/event index for deterministic ordering within one block/transaction. */
+  sequence?: number;
   chain: ActiveChainId;
   walletAddress: string;
   tokenAddress: string;
@@ -84,7 +86,15 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
   const issues: string[] = [];
   let realizedPnlUsd = 0;
 
-  const ordered = [...events].sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
+  const ordered = [...events].sort((a, b) => {
+    const byTimestamp = a.timestamp - b.timestamp;
+    if (byTimestamp !== 0) return byTimestamp;
+    const bySequence = (a.sequence ?? 0) - (b.sequence ?? 0);
+    if (bySequence !== 0) return bySequence;
+    // At an identical timestamp, debit the source wallet before crediting the destination.
+    const priority = (type: LedgerEventType) => type === 'transfer_out' ? 0 : type === 'transfer_in' ? 1 : 2;
+    return priority(a.type) - priority(b.type) || a.id.localeCompare(b.id);
+  });
 
   const getPosition = (event: LedgerEvent): MutablePosition => {
     const key = positionKey(event.chain, event.walletAddress, event.tokenAddress);
@@ -109,6 +119,8 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
       !event.id.trim() ||
       !Number.isFinite(event.timestamp) ||
       event.timestamp < 0 ||
+      !['base', 'solana', 'robinhood'].includes(event.chain) ||
+      !['buy', 'sell', 'transfer_out', 'transfer_in', 'airdrop', 'fee', 'unknown'].includes(event.type) ||
       !event.walletAddress?.trim() ||
       !event.tokenAddress?.trim() ||
       !isPositiveFinite(event.amount)
