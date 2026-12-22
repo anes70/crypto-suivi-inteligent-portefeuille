@@ -91,6 +91,11 @@ function isNonNegativeFinite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
+function proportionalCost(costBasisUsd: number, amount: number, balance: number): number {
+  if (balance <= 0 || amount <= 0 || costBasisUsd <= 0) return 0;
+  return costBasisUsd * Math.min(1, amount / balance);
+}
+
 /**
  * Calculates wallet-scoped weighted-average-cost accounting from explicitly
  * classified events. It deliberately does not infer buys from inbound transfers.
@@ -243,10 +248,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
         issues.push(`Solde insuffisant pour le transfert : ${event.id}.`);
         continue;
       }
-      const averageCost = position.balance > 0
-        ? position.costBasisUsd / position.balance
-        : 0;
-      const movedCost = Math.min(position.costBasisUsd, averageCost * event.amount);
+      const movedCost = proportionalCost(position.costBasisUsd, event.amount, position.balance);
       position.balance = subtractWithoutNegativeRemainder(position.balance, event.amount);
       position.costBasisUsd = Math.max(0, position.costBasisUsd - movedCost);
       pendingTransfers.set(event.transferId, {
@@ -294,10 +296,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
         continue;
       }
 
-      const averageCost = position.balance > 0
-        ? position.costBasisUsd / position.balance
-        : 0;
-      const removedCost = Math.min(position.costBasisUsd, averageCost * event.amount);
+      const removedCost = proportionalCost(position.costBasisUsd, event.amount, position.balance);
       position.balance = subtractWithoutNegativeRemainder(position.balance, event.amount);
       position.costBasisUsd = Math.max(0, position.costBasisUsd - removedCost);
 
