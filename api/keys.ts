@@ -60,7 +60,7 @@ function decrypt(value: string, key: Buffer): string | null {
   } catch { return null; }
 }
 
-export function getDecryptedProviderKey(req: ApiRequest, provider: 'gemini' | 'groq'): string | null {
+export function getDecryptedProviderKey(req: Pick<ApiRequest, 'headers'>, provider: 'gemini' | 'groq'): string | null {
   if (!hasAccessSession(req)) return null;
   const key = getEncryptionKey();
   if (!key) return null;
