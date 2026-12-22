@@ -184,7 +184,11 @@ export function DashboardPage({
                     {isUp ? '+' : ''}
                     {formatUsd(portfolio.change24hUsd)} ({formatPercent(portfolio.change24hPercent)})
                   </span>
-                  <span className="text-slate-400 dark:text-slate-500 font-sans">24h</span>
+                  <span className="text-slate-400 dark:text-slate-500 font-sans">
+                    24h{portfolio.change24hCoveragePercent < 99.9
+                      ? ` · ${portfolio.change24hCoveragePercent.toFixed(0)}% couvert`
+                      : ''}
+                  </span>
                 </div>
               )}
             </div>
