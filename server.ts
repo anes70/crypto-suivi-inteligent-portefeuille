@@ -2042,10 +2042,12 @@ async function startServer() {
       // Compute weighted average entry price across transactions that have historical price coverage
       let totalAmtWithPrice = 0;
       let totalCostUsd = 0;
+      let transactionsPriced = 0;
       for (const ev of inboundEvents) {
-        if (ev.estimatedPriceUsd !== null && ev.estimatedPriceUsd > 0) {
+        if (ev.estimatedPriceUsd !== null && Number.isFinite(ev.estimatedPriceUsd) && ev.estimatedPriceUsd > 0) {
           totalAmtWithPrice += ev.amount;
           totalCostUsd += ev.amount * ev.estimatedPriceUsd;
+          transactionsPriced += 1;
         }
       }
 
@@ -2064,6 +2066,7 @@ async function startServer() {
         apiKeyName: null,
         avgBuyPriceUsd,
         transactionsAnalyzed: inboundEvents.length,
+        transactionsPriced,
         transactions: inboundEvents.slice(0, 15),
       });
     } catch (error: any) {
