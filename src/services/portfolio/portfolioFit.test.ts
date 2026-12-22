@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculatePortfolioFit } from './portfolioFit';
+import { calculatePortfolioFit, type PortfolioFitInput } from './portfolioFit';
 
 const btc = {
   id: 'base:btc:wallet-1',
@@ -19,7 +19,7 @@ const btc = {
   walletAddress: 'wallet-1',
 };
 
-function input(weightValue: number, overrides: Record<string, unknown> = {}) {
+function input(weightValue: number, overrides: Partial<PortfolioFitInput> = {}) {
   const holding = { ...btc, valueUsd: weightValue };
   return {
     holding,
