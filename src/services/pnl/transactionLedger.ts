@@ -1,0 +1,236 @@
+import type { ActiveChainId } from '../../types/chain';
+
+export type LedgerEventType =
+  | 'buy'
+  | 'sell'
+  | 'transfer_out'
+  | 'transfer_in'
+  | 'airdrop'
+  | 'fee'
+  | 'unknown';
+
+export interface LedgerEvent {
+  id: string;
+  timestamp: number;
+  chain: ActiveChainId;
+  walletAddress: string;
+  tokenAddress: string;
+  type: LedgerEventType;
+  amount: number;
+  /** Total USD paid for a buy or received for a sell (not a unit price). */
+  valueUsd?: number;
+  /** Required on both sides of an internal transfer. */
+  transferId?: string;
+}
+
+export interface LedgerPosition {
+  chain: ActiveChainId;
+  walletAddress: string;
+  tokenAddress: string;
+  balance: number;
+  costBasisUsd: number;
+  averageCostUsd: number | null;
+}
+
+export interface TransactionLedgerResult {
+  positions: LedgerPosition[];
+  totalCostBasisUsd: number;
+  realizedPnlUsd: number;
+  complete: boolean;
+  issues: string[];
+}
+
+interface MutablePosition {
+  chain: ActiveChainId;
+  walletAddress: string;
+  tokenAddress: string;
+  balance: number;
+  costBasisUsd: number;
+}
+
+interface PendingTransfer {
+  amount: number;
+  costBasisUsd: number;
+}
+
+const EPSILON = 1e-9;
+
+function normalizeAddress(chain: ActiveChainId, address: string): string {
+  const clean = address.trim();
+  return chain === 'solana' ? clean : clean.toLowerCase();
+}
+
+function positionKey(chain: ActiveChainId, wallet: string, token: string): string {
+  return `${chain}:${normalizeAddress(chain, wallet)}:${normalizeAddress(chain, token)}`;
+}
+
+function isPositiveFinite(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+function isNonNegativeFinite(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+/**
+ * Calculates wallet-scoped weighted-average-cost accounting from explicitly
+ * classified events. It deliberately does not infer buys from inbound transfers.
+ * Incomplete histories and unclassified events are surfaced instead of guessed.
+ */
+export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLedgerResult {
+  const positions = new Map<string, MutablePosition>();
+  const pendingTransfers = new Map<string, PendingTransfer>();
+  const seenIds = new Set<string>();
+  const issues: string[] = [];
+  let realizedPnlUsd = 0;
+
+  const ordered = [...events].sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
+
+  const getPosition = (event: LedgerEvent): MutablePosition => {
+    const key = positionKey(event.chain, event.walletAddress, event.tokenAddress);
+    let position = positions.get(key);
+    if (!position) {
+      position = {
+        chain: event.chain,
+        walletAddress: event.walletAddress,
+        tokenAddress: event.tokenAddress,
+        balance: 0,
+        costBasisUsd: 0,
+      };
+      positions.set(key, position);
+    }
+    return position;
+  };
+
+  for (const event of ordered) {
+    if (
+      !event ||
+      typeof event.id !== 'string' ||
+      !event.id.trim() ||
+      !Number.isFinite(event.timestamp) ||
+      event.timestamp < 0 ||
+      !event.walletAddress?.trim() ||
+      !event.tokenAddress?.trim() ||
+      !isPositiveFinite(event.amount)
+    ) {
+      issues.push('Événement invalide ignoré.');
+      continue;
+    }
+
+    if (seenIds.has(event.id)) {
+      issues.push(`Événement dupliqué ignoré : ${event.id}.`);
+      continue;
+    }
+    seenIds.add(event.id);
+
+    if (event.type === 'unknown') {
+      issues.push(`Événement non classifié : ${event.id}.`);
+      continue;
+    }
+
+    const position = getPosition(event);
+
+    if (event.type === 'buy') {
+      if (!isPositiveFinite(event.valueUsd)) {
+        issues.push(`Achat sans montant USD valide : ${event.id}.`);
+        continue;
+      }
+      position.balance += event.amount;
+      position.costBasisUsd += event.valueUsd;
+      continue;
+    }
+
+    if (event.type === 'airdrop') {
+      // Airdrops add units without inventing an acquisition cost.
+      position.balance += event.amount;
+      continue;
+    }
+
+    if (event.type === 'transfer_out') {
+      if (!event.transferId?.trim() || pendingTransfers.has(event.transferId)) {
+        issues.push(`Transfert sortant sans identifiant unique : ${event.id}.`);
+        continue;
+      }
+      if (event.amount > position.balance + EPSILON) {
+        issues.push(`Solde insuffisant pour le transfert : ${event.id}.`);
+        continue;
+      }
+      const averageCost = position.balance > 0
+        ? position.costBasisUsd / position.balance
+        : 0;
+      const movedCost = Math.min(position.costBasisUsd, averageCost * event.amount);
+      position.balance = Math.max(0, position.balance - event.amount);
+      position.costBasisUsd = Math.max(0, position.costBasisUsd - movedCost);
+      pendingTransfers.set(event.transferId, { amount: event.amount, costBasisUsd: movedCost });
+      continue;
+    }
+
+    if (event.type === 'transfer_in') {
+      const transfer = event.transferId ? pendingTransfers.get(event.transferId) : undefined;
+      if (!transfer) {
+        issues.push(`Transfert entrant non rapproché : ${event.id}.`);
+        continue;
+      }
+      const tolerance = Math.max(EPSILON, transfer.amount * 1e-8);
+      if (Math.abs(transfer.amount - event.amount) > tolerance) {
+        issues.push(`Quantité incohérente sur le transfert : ${event.id}.`);
+        continue;
+      }
+      position.balance += event.amount;
+      position.costBasisUsd += transfer.costBasisUsd;
+      pendingTransfers.delete(event.transferId!);
+      continue;
+    }
+
+    if (event.type === 'sell' || event.type === 'fee') {
+      if (event.amount > position.balance + EPSILON) {
+        issues.push(`Solde insuffisant pour ${event.type === 'sell' ? 'la vente' : 'les frais'} : ${event.id}.`);
+        continue;
+      }
+      if (event.type === 'sell' && !isNonNegativeFinite(event.valueUsd)) {
+        issues.push(`Vente sans produit USD valide : ${event.id}.`);
+        continue;
+      }
+
+      const averageCost = position.balance > 0
+        ? position.costBasisUsd / position.balance
+        : 0;
+      const removedCost = Math.min(position.costBasisUsd, averageCost * event.amount);
+      position.balance = Math.max(0, position.balance - event.amount);
+      position.costBasisUsd = Math.max(0, position.costBasisUsd - removedCost);
+
+      if (event.type === 'sell') {
+        realizedPnlUsd += event.valueUsd! - removedCost;
+      } else {
+        // Token-denominated fees consume inventory and are treated as an expense.
+        realizedPnlUsd -= removedCost;
+      }
+    }
+  }
+
+  for (const transferId of pendingTransfers.keys()) {
+    issues.push(`Transfert non rapproché : ${transferId}.`);
+  }
+
+  const resultPositions = Array.from(positions.values())
+    .filter((position) => position.balance > EPSILON || position.costBasisUsd > EPSILON)
+    .map((position) => ({
+      ...position,
+      averageCostUsd: position.balance > EPSILON
+        ? position.costBasisUsd / position.balance
+        : null,
+    }));
+
+  const totalCostBasisUsd = resultPositions.reduce(
+    (total, position) => total + position.costBasisUsd,
+    0
+  );
+
+  return {
+    positions: resultPositions,
+    totalCostBasisUsd,
+    realizedPnlUsd,
+    complete: issues.length === 0,
+    issues,
+  };
+}
