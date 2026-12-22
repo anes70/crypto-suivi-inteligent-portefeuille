@@ -3,9 +3,10 @@ import type { ActiveChainId } from './chain';
 export type CostBasisSource = 'manual' | 'onchain-import';
 
 export interface CostBasisEntry {
-  key: string; // `${chain}:${tokenAddress.toLowerCase()}`
+  key: string; // Chain + token address, optionally scoped to a wallet.
   chain: ActiveChainId;
   tokenAddress: string;
+  walletAddress?: string;
   avgBuyPriceUsd: number;
   source: CostBasisSource;
   updatedAt: number;
