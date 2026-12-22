@@ -1071,6 +1071,7 @@ export function TokenDetailPage({
           portfolioPnl={portfolioPnl}
           technicalAnalysis={technicalAnalysis}
           timeframe={timeframe}
+          technicalLastCandleAt={candles.length > 0 ? candles[candles.length - 1].time : null}
           isDataLoading={metricsLoading || candlesLoading || socialLoading}
           socialPayload={socialPulse?.payload ?? null}
           socialAnalysis={socialPulse?.analysis ?? null}
