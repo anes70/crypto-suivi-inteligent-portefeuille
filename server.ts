@@ -1579,7 +1579,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         chain: 'solana',
         source: 'unavailable',
         apiKeyMissing: missingKey,
-        apiKeyName: missingKey ? 'NEXT_PUBLIC_HELIUS_API_KEY' : null,
+        apiKeyName: missingKey ? 'HELIUS_API_KEY' : null,
         error: missingKey
           ? 'Clé API Helius requise dans le gestionnaire de clés Meridian ou l’environnement serveur pour interroger Solana de manière fiable (le RPC public a limité la requête).'
           : error?.message || 'Erreur lors de la lecture du portefeuille Solana.',
@@ -2099,7 +2099,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
             chain: 'solana',
             source: 'unavailable',
             apiKeyMissing: true,
-            apiKeyName: 'NEXT_PUBLIC_HELIUS_API_KEY',
+            apiKeyName: 'HELIUS_API_KEY',
             error: 'Clé API Helius requise dans le gestionnaire de clés Meridian ou l’environnement serveur pour analyser l’historique des transactions Solana.',
             avgBuyPriceUsd: null,
             transactions: [],
