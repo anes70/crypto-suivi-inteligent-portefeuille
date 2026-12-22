@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import type { AnalyzeTokenPayload } from '../src/types/ai';
-import { assessAnalysisDataQuality } from './analyzeRoute';
+import { assessAnalysisDataQuality, validateSpotPriceLevels } from './analyzeRoute';
 
 function payload(): AnalyzeTokenPayload {
   return {
@@ -120,4 +120,34 @@ test('does not cap confidence when on-chain, technical and social sections are p
   assert.equal(quality.availableSections, 3);
   assert.equal(quality.confidenceCeiling, 100);
   assert.deepEqual(quality.warnings, []);
+});
+
+
+test('accepts coherent price levels for a spot position', () => {
+  assert.doesNotThrow(() => validateSpotPriceLevels(100, {
+    targetPriceUsd: 125,
+    takeProfitUsd: 120,
+    stopLossUsd: 90,
+  }));
+});
+
+test('rejects a target or take-profit at or below the reference price', () => {
+  assert.throws(() => validateSpotPriceLevels(100, {
+    targetPriceUsd: 100,
+    takeProfitUsd: 120,
+    stopLossUsd: 90,
+  }), /cible doit être supérieure/);
+  assert.throws(() => validateSpotPriceLevels(100, {
+    targetPriceUsd: 125,
+    takeProfitUsd: 95,
+    stopLossUsd: 90,
+  }), /take-profit doit être supérieur/);
+});
+
+test('rejects a stop-loss at or above the reference price', () => {
+  assert.throws(() => validateSpotPriceLevels(100, {
+    targetPriceUsd: 125,
+    takeProfitUsd: 120,
+    stopLossUsd: 100,
+  }), /stop-loss doit être inférieur/);
 });
