@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
+import { createCoinStatsRouter } from './server/coinstatsRoutes';
 import { isValidEvmAddress, isValidSolanaAddress } from './src/utils/validators';
 import { normalizeOhlcvRows } from './src/utils/ohlcv';
 import { formatUnits, parseRawTokenAmount } from './src/utils/units';
@@ -647,6 +648,7 @@ async function fetchDexScreenerPrices(
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+  app.use('/api/coinstats', createCoinStatsRouter());
 
   app.get('/api/config/status', (_req, res) => {
     const alchemyKey = getAlchemyKey();
