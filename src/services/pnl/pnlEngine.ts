@@ -89,6 +89,8 @@ function findSnapshotBefore(
   for (const snap of snapshots) {
     if (
       Number.isFinite(snap.timestamp) &&
+      Number.isFinite(snap.totalValueUsd) &&
+      snap.totalValueUsd > 0 &&
       snap.timestamp <= targetTimestampMs &&
       (!candidate || snap.timestamp > candidate.timestamp)
     ) {
@@ -116,22 +118,41 @@ function buildSnapshotPeriodMetric(
     };
   }
 
-  const now = Date.now();
-  const baseline = findSnapshotBefore(snapshots, now - windowMs);
-
-  if (baseline && baseline.totalValueUsd > 0) {
-    const pnlUsd = currentTotalUsd - baseline.totalValueUsd;
-    const pnlPercent = (pnlUsd / baseline.totalValueUsd) * 100;
+  if (!Number.isFinite(currentTotalUsd) || currentTotalUsd < 0) {
     return {
       label,
-      pnlUsd,
-      pnlPercent,
-      hasBaseline: true,
-      note: 'Basé sur instantané IndexedDB',
+      pnlUsd: null,
+      pnlPercent: null,
+      hasBaseline: false,
+      note: 'Valeur actuelle invalide — calcul suspendu',
     };
   }
 
-  if (fallbackDaily && currentTotalUsd > 0) {
+  const now = Date.now();
+  const baseline = findSnapshotBefore(snapshots, now - windowMs);
+
+  if (baseline) {
+    const pnlUsd = currentTotalUsd - baseline.totalValueUsd;
+    const pnlPercent = (pnlUsd / baseline.totalValueUsd) * 100;
+    if (Number.isFinite(pnlUsd) && Number.isFinite(pnlPercent)) {
+      return {
+        label,
+        pnlUsd,
+        pnlPercent,
+        hasBaseline: true,
+        note: 'Basé sur instantané IndexedDB',
+      };
+    }
+  }
+
+  const validFallback = fallbackDaily &&
+    Number.isFinite(fallbackDaily.pnlUsd) &&
+    Number.isFinite(fallbackDaily.pnlPct) &&
+    Number.isFinite(fallbackDaily.coveragePercent) &&
+    fallbackDaily.coveragePercent > 0 &&
+    fallbackDaily.coveragePercent <= 100;
+
+  if (validFallback && currentTotalUsd > 0) {
     return {
       label,
       pnlUsd: fallbackDaily.pnlUsd,
