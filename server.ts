@@ -1283,6 +1283,9 @@ async function startServer() {
             source: 'helius',
             apiKeyMissing: false,
             apiKeyName: null,
+            ...(items.length >= 200
+              ? { error: 'Helius a renvoyé 200 éléments (limite de la page demandée) : le portefeuille peut contenir d’autres tokens non affichés.' }
+              : {}),
             tokens,
           });
           return;
