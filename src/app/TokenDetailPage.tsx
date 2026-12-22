@@ -465,7 +465,7 @@ export function TokenDetailPage({
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Vérification du prix · CoinMarketCap</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Cours de référence global par symbole, indépendant du prix du pool on-chain.
+                Cours global recherché par symbole, indépendant du pool on-chain. Les tickers ne sont pas uniques : vérifiez le nom de l’actif retourné.
               </p>
             </div>
             <button
