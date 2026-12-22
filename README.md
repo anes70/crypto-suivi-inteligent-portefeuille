@@ -47,78 +47,70 @@
 
 ---
 
-## 2. Variables d'environnement gratuites & Liens officiels
+## 2. Clés API & secrets serveur
 
-Aucune clé payante n'est requise. Copiez `.env.example` vers `.env` et renseignez les clés gratuites souhaitées :
+Les clés API ne doivent jamais être préfixées par `VITE_` ou `NEXT_PUBLIC_` : ces préfixes peuvent les exposer dans le bundle navigateur.
 
-| Variable | Service & Usage | Tier Gratuit | Lien officiel pour obtenir la clé gratuitement |
-| :--- | :--- | :--- | :--- |
-| `GROQ_API_KEY` | **Groq Cloud** (`llama-3.3-70b-versatile`) — Moteur IA quantitatif ultra-rapide | Tier gratuit généreux (sans carte bancaire) | https://console.groq.com/keys |
-| `GEMINI_API_KEY` | **Google AI Studio** (`gemini-2.5-flash`) — Moteur IA quantitatif (alternatif / fallback) | Tier gratuit inclus via Google AI Studio | https://aistudio.google.com/apikey |
-| `HELIUS_API_KEY` | **Helius** (Solana) — Découverte complète des tokens SPL / Token-2022 et historique de swaps *(également lisible via `NEXT_PUBLIC_HELIUS_API_KEY`)* | 1 000 000 crédits/mois gratuits | https://www.helius.dev/ |
-| `ALCHEMY_API_KEY` | **Alchemy** (Base EVM) — Découverte étendue des tokens ERC-20 *(également lisible via `NEXT_PUBLIC_ALCHEMY_API_KEY`)* | 300M Compute Units/mois gratuits | https://www.alchemy.com/ |
-| `ROBINHOOD_ALCHEMY_API_KEY` | **Alchemy** (Robinhood Chain) — Soldes natifs ETH, ERC-20 et historique des transferts via `/api/chains/robinhood/*` *(optionnel au démarrage ; également lisible via `NEXT_PUBLIC_ROBINHOOD_ALCHEMY_API_KEY`)* | 300M Compute Units/mois gratuits | https://www.alchemy.com/ |
+### Clés configurables depuis Meridian
 
-> **Note** : Si `ALCHEMY_API_KEY` ou `HELIUS_API_KEY` sont absentes, Meridian utilise automatiquement les RPC publics (`https://mainnet.base.org` et `https://api.mainnet-beta.solana.com`). Si `ROBINHOOD_ALCHEMY_API_KEY` n'est pas encore renseignée, l'application démarre normalement sans erreur et affiche un indicateur discret invitant à configurer la clé Robinhood Alchemy.
+Après connexion à l'espace protégé, le gestionnaire de clés de l'interface permet de renseigner les clés CoinStats, Gemini, Groq, CoinMarketCap, CoinGecko, Alchemy Base, Alchemy Robinhood Chain, Helius et Basescan. Les clés saisies dans l'interface ne doivent pas être copiées dans le dépôt Git, dans le code source ou dans une conversation.
 
----
+Le serveur chiffre les clés avec AES-256-GCM avant de les placer dans des cookies `HttpOnly`, `Secure` et `SameSite=Strict`. Les valeurs déchiffrées ne sont utilisées que côté serveur et ne sont jamais renvoyées dans les réponses API. Ce mécanisme reste un stockage par navigateur : les clés ne sont pas synchronisées entre appareils et peuvent être perdues si les cookies sont effacés.
 
-## 3. Installation en local
+### Variables d'environnement
 
-### Prérequis
-- **Node.js ≥ 20** et **npm ≥ 10**
+| Variable | Usage | Obligatoire |
+| :--- | :--- | :--- |
+| `MERIDIAN_ACCESS_PASSWORD` | Mot de passe de l'espace protégé, 16 caractères minimum | Oui pour activer la connexion |
+| `COINSTATS_SESSION_SECRET` | Secret serveur d'au moins 32 caractères pour signer les sessions et chiffrer les clés | Oui pour activer la connexion et le gestionnaire |
+| `GROQ_API_KEY` | Clé serveur Groq, utilisée comme solution de secours si aucune clé utilisateur n'est disponible | Facultatif |
+| `GEMINI_API_KEY` | Clé serveur Google AI Studio, utilisée comme solution de secours | Facultatif |
+| `ALCHEMY_API_KEY` | Clé serveur Alchemy pour Base | Facultatif |
+| `ROBINHOOD_ALCHEMY_API_KEY` | Clé serveur Alchemy pour Robinhood Chain | Facultatif |
+| `HELIUS_API_KEY` | Clé serveur Helius pour Solana | Facultatif |
+| `APP_URL` | URL publique de l'application, selon l'environnement d'hébergement | Facultatif |
 
-### Étapes
-1. **Installer les dépendances** :
-   ```bash
-   npm install
-   ```
-2. **Configurer les variables d'environnement** :
-   ```bash
-   cp .env.example .env
-   ```
-   Éditez `.env` et ajoutez au moins `GROQ_API_KEY` ou `GEMINI_API_KEY` (et optionnellement `ALCHEMY_API_KEY` / `HELIUS_API_KEY`).
-3. **Lancer le serveur de développement (Express + Vite sur le port 3000)** :
-   ```bash
-   npm run dev
-   ```
-   Ouvrez ensuite [http://localhost:3000](http://localhost:3000).
-4. **Vérifier les types TypeScript et le build de production** :
-   ```bash
-   npm run lint
-   npm run build
-   ```
+Les clés CoinStats, CoinMarketCap et CoinGecko peuvent être ajoutées depuis le gestionnaire de Meridian ; elles ne sont pas requises comme variables d'environnement. Les services RPC publics restent disponibles en fallback lorsque les clés Alchemy ou Helius ne sont pas configurées.
 
----
+### Configuration locale
 
-## 4. Déploiement gratuit sur Vercel
+1. Copier `.env.example` vers `.env`.
+2. Définir un `MERIDIAN_ACCESS_PASSWORD` privé d'au moins 16 caractères.
+3. Générer un `COINSTATS_SESSION_SECRET` aléatoire d'au moins 32 caractères.
+4. Ajouter, si souhaité, les clés serveur facultatives listées ci-dessus.
+5. Ne jamais committer le fichier `.env`.
 
-Meridian est composé d'un frontend React/Vite (`dist/`) et de routes API Express (`/api/config/status`, `/api/chains/*`, `/api/prices/*`, `/api/news`, `/api/social/token-pulse`, `/api/analyze`) définies dans `server.ts`.
+Lancer ensuite :
 
-### Option A — Déploiement Vercel (Frontend statique + Serverless Functions)
-1. **Créer un compte Vercel gratuit** sur [https://vercel.com](https://vercel.com) et importer votre dépôt Git.
-2. **Exporter l'application Express vers Vercel Functions** (si vous ne déployez pas sur un runtime Node persistant) :
-   - Exposez les routes `/api/*` de `server.ts` via un point d'entrée `api/index.ts` compatible Vercel (`export default app;`), ou configurez `vercel.json` avec des `rewrites` vers `api/index.ts`.
-   - Build Command : `npm run build`
-   - Output Directory : `dist`
-3. **Ajouter vos variables d'environnement** dans **Vercel Dashboard → Project Settings → Environment Variables** :
-   - `GROQ_API_KEY`
-   - `GEMINI_API_KEY`
-   - `ALCHEMY_API_KEY`
-   - `ROBINHOOD_ALCHEMY_API_KEY`
-   - `HELIUS_API_KEY`
-   *(Aucune clé privée ou secret client n'est jamais exposé au navigateur : toutes les clés IA et RPC sensibles sont consommées côté serveur via `/api/*`, y compris `/api/chains/robinhood/balances` et `/api/chains/robinhood/transactions`.)*
-4. **Déployer** : cliquez sur **Deploy** (ou poussez sur `main`). Chaque déploiement obtient une URL HTTPS gratuite (nécessaire pour les notifications navigateur `Notification` API).
-
-### Option B — Hébergement Node.js classique (Cloud Run, Railway, Render Free)
-Exécutez simplement :
 ```bash
-npm run build
-npm run start
+npm install
+npm run dev
 ```
-(`server.ts` sert automatiquement les fichiers statiques compilés dans `dist/` en production lorsque `NODE_ENV=production`.)
+
+L'application locale est servie par Express et Vite sur le port 3000. Pour vérifier le projet :
+
+```bash
+npm run lint
+npm test
+npm run build
+```
 
 ---
+
+## 3. Déploiement Vercel
+
+Le frontend est compilé par Vite dans `dist/`. Les requêtes `/api/*` sont dirigées vers le catch-all `api/[...path].ts`, qui réutilise l'application Express définie dans `server.ts`.
+
+1. Importer le dépôt Git dans Vercel.
+2. Configurer la commande de build `npm run build` et le dossier de sortie `dist`.
+3. Dans **Project Settings → Environment Variables**, ajouter les secrets nécessaires, notamment `MERIDIAN_ACCESS_PASSWORD` et `COINSTATS_SESSION_SECRET`. Ajouter les clés RPC/IA serveur facultatives uniquement si elles sont utilisées.
+4. Appliquer les variables à l'environnement Preview ou Production souhaité, puis lancer un déploiement depuis Vercel.
+
+Utiliser des secrets distincts pour Preview et Production. Ne pas mettre de clé secrète dans une variable `VITE_*` ou `NEXT_PUBLIC_*`.
+
+### Limites actuelles du stockage
+
+L'historique des décisions IA, les comparaisons de cours et les préférences sont conservés dans le navigateur. Les clés API configurées dans le gestionnaire sont également stockées dans des cookies chiffrés propres au navigateur. Il n'existe pas encore de base de données partagée, de synchronisation multi-appareils, ni de collecteur de décisions en arrière-plan lorsque l'application est fermée.
 
 ## 5. Architecture & Extensibilité (`services/`)
 
