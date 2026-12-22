@@ -42,7 +42,7 @@ export function CoinStatsChatKeyPrompt() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'La clé n’a pas pu être enregistrée.');
       setConfigured(true);
-      setMessage('Clé vérifiée. Elle est enregistrée de manière chiffrée pour ce navigateur.');
+      setMessage('Clé vérifiée et enregistrée de manière chiffrée pour ce navigateur. Les appels CoinStats de Meridian restent à intégrer.');
       setApiKey('');
       setShowKey(false);
     } catch (err) {
@@ -92,7 +92,7 @@ export function CoinStatsChatKeyPrompt() {
           <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-300">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>CoinStats est connecté sur ce navigateur.</span>
+              <span>Clé API CoinStats enregistrée sur ce navigateur.</span>
             </div>
             <button type="button" onClick={handleDisconnect} disabled={busy} className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:underline disabled:opacity-50">
               Déconnecter
@@ -129,7 +129,7 @@ export function CoinStatsChatKeyPrompt() {
         {error && <p role="alert" className="mt-3 text-xs text-rose-600 dark:text-rose-400">{error}</p>}
         {message && <p role="status" className="mt-3 text-xs text-emerald-700 dark:text-emerald-300">{message}</p>}
         <p className="mt-3 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
-          La clé n’est jamais ajoutée aux messages ni au stockage local. Elle est envoyée au serveur en HTTPS, vérifiée, puis conservée dans un cookie chiffré, inaccessible au JavaScript. Tu peux la supprimer à tout moment.
+          La clé n’est jamais ajoutée aux messages ni au stockage local. Elle est envoyée au serveur en HTTPS, vérifiée, puis conservée dans un cookie chiffré inaccessible au JavaScript. Cette étape enregistre la clé ; les fonctionnalités Meridian qui consommeront l’API CoinStats devront être reliées séparément. Tu peux supprimer la clé à tout moment.
         </p>
       </div>
     </section>
