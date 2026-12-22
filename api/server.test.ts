@@ -101,6 +101,7 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
     assert.equal(payload.coinmarketcapConfigured, true);
     assert.equal(payload.geminiConfigured, true);
     assert.equal(payload.groqConfigured, true);
+    assert.equal(JSON.stringify(payload).includes('test-secret-'), false, 'provider API keys must never appear in the config status response');
   } finally {
     if (server?.listening) {
       server.close();
