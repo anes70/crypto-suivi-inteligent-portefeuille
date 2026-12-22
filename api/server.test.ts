@@ -104,8 +104,16 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
     assert.equal(JSON.stringify(payload).includes('test-secret-'), false, 'provider API keys must never appear in the config status response');
     const originalFetch = globalThis.fetch;
     let upstreamApiKey = '';
+    let coinStatsApiKey = '';
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const requestUrl = String(input);
+      if (requestUrl.startsWith('https://api.coinstats.app/v1/coins?')) {
+        coinStatsApiKey = new Headers(init?.headers).get('X-API-KEY') || '';
+        return new Response(JSON.stringify({ result: [
+          { id: 'bitcoin', name: 'Bitcoin', symbol: 'BTC', price: 98700, marketCap: 1900000000000, volume: 24000000000, priceChange1h: 0.1, priceChange1d: -1.2, priceChange1w: 2.8, rank: 1 },
+          { id: 'wrapped-bitcoin', name: 'Wrapped Bitcoin', symbol: 'BTC', price: 98650, marketCap: 500000000, volume: 1000000, priceChange1h: 0, priceChange1d: -1.1, priceChange1w: 2.5, rank: 18 },
+        ] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
       if (requestUrl.startsWith('https://pro-api.coinmarketcap.com/')) {
         upstreamApiKey = new Headers(init?.headers).get('X-CMC_PRO_API_KEY') || '';
         return new Response(JSON.stringify({
@@ -153,6 +161,31 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
         body: JSON.stringify({ symbols: ['BTC/USD'] }),
       });
       assert.equal(invalidResponse.status, 400, 'invalid symbols must be rejected before contacting CoinMarketCap');
+
+      const coinStatsResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinstats/quotes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: JSON.stringify({ symbol: 'btc' }),
+      });
+      assert.equal(coinStatsResponse.status, 200);
+      const coinStatsPayload = await coinStatsResponse.json() as {
+        source: string;
+        quotes: Array<{ id: string | null; symbol: string; priceUsd: number; percentChange24h: number | null }>;
+      };
+      assert.equal(coinStatsPayload.source, 'coinstats');
+      assert.equal(coinStatsPayload.quotes.length, 2, 'CoinStats symbol search may return multiple assets with the same ticker');
+      assert.equal(coinStatsPayload.quotes[0].id, 'bitcoin');
+      assert.equal(coinStatsPayload.quotes[0].priceUsd, 98700);
+      assert.equal(coinStatsPayload.quotes[0].percentChange24h, -1.2);
+      assert.equal(coinStatsApiKey, 'test-secret-coinstats-key-123456');
+      assert.equal(JSON.stringify(coinStatsPayload).includes('test-secret-'), false, 'CoinStats API key must never be returned to the browser');
+
+      const invalidCoinStatsResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinstats/quotes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: JSON.stringify({ symbol: 'BTC/USD' }),
+      });
+      assert.equal(invalidCoinStatsResponse.status, 400, 'invalid CoinStats symbols must be rejected before contacting the provider');
     } finally {
       globalThis.fetch = originalFetch;
     }
