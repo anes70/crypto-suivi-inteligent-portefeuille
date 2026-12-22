@@ -29,6 +29,7 @@ import type {
 } from '../types/ai';
 import type { ApiConfigStatus } from '../types/config';
 import type {
+  OhlcvCandle,
   OnChainTokenMetrics,
   TechnicalAnalysisResult,
   TokenClassification,
@@ -57,7 +58,8 @@ interface AiQuantPanelProps {
   portfolioPnl: PortfolioPnlSummary;
   technicalAnalysis: TechnicalAnalysisResult | null;
   timeframe: string;
-  technicalLastCandleAt: number | null;\n  ohlcvCandles: OhlcvCandle[];
+  technicalLastCandleAt: number | null;
+  ohlcvCandles: OhlcvCandle[];
   isDataLoading: boolean;
   socialPayload: SocialPulsePayload | null;
   socialAnalysis: SocialPulseAnalysis | null;
@@ -167,6 +169,7 @@ export function AiQuantPanel({
   technicalAnalysis,
   timeframe,
   technicalLastCandleAt,
+  ohlcvCandles,
   isDataLoading,
   socialPayload,
   socialAnalysis,
