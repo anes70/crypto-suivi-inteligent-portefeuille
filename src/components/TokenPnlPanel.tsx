@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Download, RotateCcw, Save, TrendingDown, TrendingUp } from 'lucide-react';
 import { importOnChainCostBasis } from '../services/pnl/pnlEngine';
 import type { CostBasisEntry, TokenPnlResult } from '../types/pnl';
@@ -32,6 +32,15 @@ export function TokenPnlPanel({
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
   const [missingApiKey, setMissingApiKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // TokenDetailPage stays mounted when the selected token changes. Keep the
+  // editable PMA field and transient feedback scoped to the current holding.
+  useEffect(() => {
+    setInputPrice(pnl.avgBuyPriceUsd !== null ? String(pnl.avgBuyPriceUsd) : '');
+    setImportFeedback(null);
+    setMissingApiKey(null);
+    setError(null);
+  }, [holding.chain, holding.address, holding.walletAddress, pnl.avgBuyPriceUsd]);
 
   const handleSaveManual = (e: FormEvent) => {
     e.preventDefault();
