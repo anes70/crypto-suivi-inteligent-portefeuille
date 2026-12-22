@@ -6,6 +6,7 @@ import { createServer as createViteServer } from 'vite';
 import { isValidEvmAddress, isValidSolanaAddress } from './src/utils/validators';
 import { normalizeOhlcvRows } from './src/utils/ohlcv';
 import { formatUnits, parseRawTokenAmount } from './src/utils/units';
+import { findPreviousCompletedDailyClose } from './src/services/pnl/historicalPrice';
 import { getUsableDexPairPrice, selectBestDexPairs } from './src/services/portfolio/dexscreenerPairSelection';
 import {
   getGeminiApiKey,
@@ -1901,21 +1902,8 @@ async function startServer() {
         }
       }
 
-      const findHistoricalPrice = (timestampSec: number): number | null => {
-        if (historicalCandles.length === 0) return null;
-        let closest = historicalCandles[0];
-        let minDiff = Math.abs(timestampSec - closest.time);
-        for (const c of historicalCandles) {
-          const diff = Math.abs(timestampSec - c.time);
-          if (diff < minDiff) {
-            minDiff = diff;
-            closest = c;
-          }
-        }
-        // Daily candles are only a rough proxy. Never attach a stale price to a
-        // transaction outside the available history window.
-        return minDiff <= 36 * 60 * 60 ? closest.close : null;
-      };
+      const findHistoricalPrice = (timestampSec: number): number | null =>
+        findPreviousCompletedDailyClose(historicalCandles, timestampSec);
 
       const inboundEvents: Array<{
         hash: string;
