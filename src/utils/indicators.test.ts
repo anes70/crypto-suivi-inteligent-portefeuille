@@ -5,6 +5,7 @@ import {
   calculateEMA,
   calculateRSI,
   calculateSMA,
+  findSupportResistance,
 } from './indicators';
 import type { OhlcvCandle } from '../types/onchain';
 
@@ -42,6 +43,7 @@ test('ATR and support/resistance reject impossible OHLC candles', () => {
     { time: 3, open: 13, high: 16, low: 10, close: 15, volume: 1 },
   ];
   assert.deepEqual(calculateATR(invalid, 3), [null, null, null]);
+  assert.deepEqual(findSupportResistance(invalid, 1), { supports: [], resistances: [] });
 });
 
 test('invalid indicator periods return empty values instead of throwing', () => {
