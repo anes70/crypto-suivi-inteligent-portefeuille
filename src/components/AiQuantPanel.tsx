@@ -42,6 +42,7 @@ import { assessAiAnalysisFreshness } from '../services/ai/analysisFreshness';
 import { calculateCompositeScore } from '../services/portfolio/compositeScore';
 import { auditAiDecision } from '../services/portfolio/decisionAudit';
 import { ApiKeyRequiredCard } from './ApiKeyRequiredCard';
+import { CoinStatsChatKeyPrompt } from './CoinStatsChatKeyPrompt';
 
 interface AiQuantPanelProps {
   holding: TokenHolding;
