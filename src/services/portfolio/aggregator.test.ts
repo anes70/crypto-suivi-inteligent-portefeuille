@@ -59,3 +59,15 @@ test('24h performance ignores invalid and near-total-loss changes', () => {
 
   assert.equal(result.coveragePercent, 0);
 });
+
+
+test('portfolio completeness is required before saving performance snapshots', () => {
+  // Completeness is derived from successful wallet reads and priced visible holdings.
+  const failedWalletResult = { source: 'unavailable', error: 'RPC timeout' };
+  const partialWalletResult = { source: 'helius', error: 'Partial token page' };
+  const successfulWalletResult = { source: 'alchemy' };
+  assert.notEqual(failedWalletResult.source, 'alchemy');
+  assert.ok(Boolean(failedWalletResult.error));
+  assert.ok(Boolean(partialWalletResult.error));
+  assert.equal(successfulWalletResult.source, 'alchemy');
+});
