@@ -78,9 +78,19 @@ export function deduplicateActiveWallets(wallets: TrackedWallet[]): TrackedWalle
   const unique: TrackedWallet[] = [];
 
   for (const wallet of wallets) {
-    if (!wallet.enabled) continue;
+    // localStorage is untrusted: ignore malformed entries rather than crashing refresh.
+    if (
+      !wallet ||
+      typeof wallet !== 'object' ||
+      wallet.enabled !== true ||
+      !ACTIVE_CHAIN_ORDER.includes(wallet.chain) ||
+      typeof wallet.address !== 'string' ||
+      wallet.address.trim().length === 0
+    ) {
+      continue;
+    }
     const identity = walletIdentity(wallet);
-    if (!wallet.address.trim() || seen.has(identity)) continue;
+    if (seen.has(identity)) continue;
     seen.add(identity);
     unique.push(wallet);
   }
