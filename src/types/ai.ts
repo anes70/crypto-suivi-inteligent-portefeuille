@@ -85,7 +85,7 @@ export interface AnalyzeTokenPayload {
     dexId: string | null;
     sector: string;
     riskLevel: string;
-    liquidityScore: number;
+    liquidityScore: number | null;
   };
   technical: {
     timeframe: string;
