@@ -434,7 +434,7 @@ async function fetchAlchemyTokenMetadata(
       const response = await rpcFetch(rpcUrl, requests);
       if (!Array.isArray(response)) continue;
       const byId = new Map<number, any>(
-        response.filter((item: any) => Number.isInteger(item?.id)).map((item: any) => [item.id, item])
+        response.filter((item: any) => Number.isInteger(item?.id)).map((item: any): [number, any] => [item.id, item])
       );
 
       chunk.forEach((address, index) => {
