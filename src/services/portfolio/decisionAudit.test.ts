@@ -77,3 +77,14 @@ test('evaluates wait and hold labels conservatively', () => {
     'contradicted'
   );
 });
+
+test('requires a positive return before RSI alone can corroborate profit-taking', () => {
+  assert.equal(
+    auditAiDecision({ ...complete, decision: 'PRENDRE PROFITS', roiPercent: 10, rsi14: 75 }).status,
+    'corroborated'
+  );
+  assert.equal(
+    auditAiDecision({ ...complete, decision: 'PRENDRE PROFITS', roiPercent: -5, rsi14: 75 }).status,
+    'contradicted'
+  );
+});
