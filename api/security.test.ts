@@ -24,20 +24,20 @@ function response(): FakeResponse {
   };
 }
 
-function request(method: string, body?: unknown, cookie?: string) {
+function request(method: string, body?: unknown, cookie?: string, origin = 'https://meridian.test') {
   return {
     method,
     body,
     headers: {
       host: 'meridian.test',
-      origin: 'https://meridian.test',
+      origin,
       ...(cookie ? { cookie } : {}),
     },
   } as unknown as IncomingMessage & { body?: unknown };
 }
 
-function invoke(handler: (req: never, res: never) => unknown, method: string, body?: unknown, cookie?: string) {
-  const req = request(method, body, cookie);
+function invoke(handler: (req: never, res: never) => unknown, method: string, body?: unknown, cookie?: string, origin?: string) {
+  const req = request(method, body, cookie, origin);
   const res = response();
   handler(req as never, res as never);
   return res;
@@ -167,4 +167,30 @@ test('API key endpoint rejects oversized keys to keep encrypted cookie headers b
   const rejected = invoke(keysHandler as never, 'POST', { provider: 'coingecko', apiKey: 'x'.repeat(257) }, sessionCookie);
   assert.equal(rejected.statusCode, 400);
   assert.equal(rejected.headers['set-cookie'], undefined);
+});
+
+
+test('auth endpoint rejects cross-origin login and logout requests', () => {
+  setup();
+  const login = invoke(authHandler as never, 'POST', { password: PASSWORD }, undefined, 'https://attacker.example');
+  assert.equal(login.statusCode, 403);
+  assert.equal(login.headers['set-cookie'], undefined);
+
+  const logout = invoke(authHandler as never, 'DELETE', undefined, 'meridian_access=invalid', 'https://attacker.example');
+  assert.equal(logout.statusCode, 403);
+  assert.equal(logout.headers['set-cookie'], undefined);
+});
+
+test('API key endpoint rejects cross-origin save and delete requests', () => {
+  setup();
+  const login = invoke(authHandler as never, 'POST', { password: PASSWORD });
+  const sessionCookie = cookieFrom(login);
+
+  const saved = invoke(keysHandler as never, 'POST', { provider: 'coinstats', apiKey: 'secret-api-key-123' }, sessionCookie, 'https://attacker.example');
+  assert.equal(saved.statusCode, 403);
+  assert.equal(saved.headers['set-cookie'], undefined);
+
+  const removed = invoke(keysHandler as never, 'DELETE', { provider: 'coinstats' }, sessionCookie, 'https://attacker.example');
+  assert.equal(removed.statusCode, 403);
+  assert.equal(removed.headers['set-cookie'], undefined);
 });
