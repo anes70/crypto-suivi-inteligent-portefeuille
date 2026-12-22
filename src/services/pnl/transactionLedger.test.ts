@@ -126,3 +126,15 @@ test('EVM addresses are case-insensitive while Solana addresses remain case-sens
   assert.equal(solana.complete, false);
   assert.ok(solana.issues.some((issue) => issue.includes('Solde insuffisant')));
 });
+
+test('same-timestamp transfer events debit before crediting even when IDs sort oppositely', () => {
+  const result = calculateTransactionLedger([
+    event({ id: '00-in', type: 'transfer_in', walletAddress: walletB, timestamp: 2, amount: 1, transferId: 'same-time' }),
+    event({ id: '99-out', type: 'transfer_out', timestamp: 2, amount: 1, transferId: 'same-time' }),
+    event({ id: 'buy', type: 'buy', timestamp: 1, amount: 2, valueUsd: 20 }),
+  ]);
+
+  assert.equal(result.complete, true);
+  assert.equal(result.totalCostBasisUsd, 20);
+  assert.equal(result.positions.find((p) => p.walletAddress === walletB)?.costBasisUsd, 10);
+});
