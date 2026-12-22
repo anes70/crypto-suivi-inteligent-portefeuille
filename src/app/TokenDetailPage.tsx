@@ -675,42 +675,43 @@ export function TokenDetailPage({
               </div>
             </div>
           )}
-          {marketPriceAnomaly.status !== 'insufficient-data' && (
-            <div className={`rounded-lg border p-3 space-y-1 ${marketPriceAnomaly.status === 'outlier' ? 'border-amber-300 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/20' : marketPriceAnomaly.status === 'divergence' ? 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/40' : 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/20'}`}>
-              <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                {marketPriceAnomaly.status === 'outlier'
-                  ? `Écart inhabituel détecté · ${marketPriceAnomaly.outlierProvider}`
-                  : marketPriceAnomaly.status === 'divergence'
-                    ? 'Les fournisseurs divergent'
-                    : 'Les fournisseurs sont cohérents'}
-              </div>
-              {marketPriceAnomaly.status === 'outlier' && (
-                <p className="text-xs text-slate-700 dark:text-slate-300">
-                  {marketPriceAnomaly.outlierProvider} s'écarte de {formatPercent(marketPriceAnomaly.outlierDeviationPercent)} du consensus de {marketPriceAnomaly.consensusProviders.join(' et ')}. C'est un signal à vérifier, pas une preuve que le cours est faux.
-                </p>
-              )}
-              {marketPriceAnomaly.status === 'divergence' && (
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  Écart global de {formatPercent(marketPriceAnomaly.spreadPercent)}. Les données disponibles ne permettent pas d'identifier une source fautive.
-                </p>
-              )}
-              {marketPriceAnomaly.status === 'agreement' && (
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  Écart maximal de {formatPercent(marketPriceAnomaly.spreadPercent)} entre les cours comparés.
-                </p>
-              )}
-              {marketPriceAnomaly.staleProviders.length > 0 && (
-                <p className="text-[10px] text-amber-700 dark:text-amber-300">
-                  Données écartées car trop anciennes : {marketPriceAnomaly.staleProviders.join(', ')}.
-                </p>
-              )}
-              {marketPriceAnomaly.unknownFreshnessProviders.length > 0 && (
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                  Horodatage fournisseur indisponible : {marketPriceAnomaly.unknownFreshnessProviders.join(', ')}.
-                </p>
-              )}
+          <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 p-3 space-y-1">
+            <div className="text-xs font-semibold text-slate-900 dark:text-white">
+              {marketPriceAnomaly.status === 'agreement'
+                ? 'Les cours horodatés sont cohérents'
+                : marketPriceAnomaly.status === 'divergence'
+                  ? 'Les cours horodatés divergent'
+                  : 'Pas assez de données fiables pour conclure'}
             </div>
-          )}
+            {marketPriceAnomaly.status === 'agreement' && (
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Écart maximal de {formatPercent(marketPriceAnomaly.spreadPercent)} entre les sources dont l'horodatage est connu.
+              </p>
+            )}
+            {marketPriceAnomaly.status === 'divergence' && (
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Écart de {formatPercent(marketPriceAnomaly.spreadPercent)}. Avec les données actuelles, impossible de désigner une source fautive.
+              </p>
+            )}
+            {marketPriceAnomaly.staleProviders.length > 0 && (
+              <p className="text-[10px] text-amber-700 dark:text-amber-300">
+                Données écartées car trop anciennes : {marketPriceAnomaly.staleProviders.join(', ')}.
+              </p>
+            )}
+            {marketPriceAnomaly.unknownFreshnessProviders.length > 0 && (
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                Horodatage de marché absent ou incohérent : {marketPriceAnomaly.unknownFreshnessProviders.join(', ')}. Ces sources ne servent pas à conclure.
+              </p>
+            )}
+            {marketPriceAnomaly.duplicateProviders.length > 0 && (
+              <p className="text-[10px] text-amber-700 dark:text-amber-300">
+                Sources dupliquées ignorées : {marketPriceAnomaly.duplicateProviders.join(', ')}.
+              </p>
+            )}
+            <p className="text-[10px] text-slate-400">
+              Seules les sources avec un horodatage valide et récent participent au contrôle de cohérence. Ce contrôle ne prouve jamais qu'un prix est exact.
+            </p>
+          </div>
 
           {coinGeckoQuote && (cmcQuote || comparableCoinStatsQuote) && (
             <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
