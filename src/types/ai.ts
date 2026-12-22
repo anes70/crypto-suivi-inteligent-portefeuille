@@ -51,6 +51,12 @@ export interface AiDecisionPriceObservation {
   priceUsd: number;
 }
 
+export interface AiDecisionCheckpoint {
+  horizon: '1h' | '24h' | '7d';
+  targetAt: number;
+  observation: AiDecisionPriceObservation | null;
+}
+
 export interface AiTokenAnalysis {
   id: string;
   decision: AiDecision;
@@ -65,7 +71,8 @@ export interface AiTokenAnalysis {
   dataQualityWarnings?: string[];
   dataSourceFreshness?: AiDataSourceFreshness[];
   decisionAudit?: AiDecisionAudit;
-  outcomeObservations?: AiDecisionPriceObservation[];\n  outcomeCheckpoints?: AiDecisionCheckpoint[];
+  outcomeObservations?: AiDecisionPriceObservation[];
+  outcomeCheckpoints?: AiDecisionCheckpoint[];
 }
 
 export interface AnalyzeDataFreshness {
