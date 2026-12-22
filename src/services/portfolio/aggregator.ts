@@ -10,6 +10,7 @@ import { savePortfolioSnapshot } from '../../utils/storage';
 import { isEvmChain } from '../../utils/validators';
 import { ACTIVE_ADAPTERS, ALL_CHAINS } from '../chains/registry';
 import { fetchDexScreenerPrices } from './dexscreener';
+import { sanitizeChainFetchResult } from './chainDataValidation';
 import { filterZeroAndDustTokens } from './dustFilter';
 
 const ACTIVE_CHAIN_ORDER: ActiveChainId[] = ['base', 'solana', 'robinhood'];
@@ -113,9 +114,10 @@ export async function aggregatePortfolio(
   const fetchJobs = activeWallets.map(async (wallet) => {
     const adapter = ACTIVE_ADAPTERS[wallet.chain];
     try {
-      const result = await adapter.fetchBalances(wallet.address, {
+      const rawResult = await adapter.fetchBalances(wallet.address, {
         customTokens: isEvmChain(wallet.chain) ? options?.customBaseTokens : undefined,
       });
+      const result = sanitizeChainFetchResult(wallet.chain, wallet.address, rawResult);
       return { wallet, result };
     } catch (error) {
       const result: ChainFetchResult = {
