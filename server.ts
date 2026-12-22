@@ -722,8 +722,6 @@ async function startServer() {
           rpcUrl,
           nonZeroContracts.map((item) => item.contractAddress)
         );
-        let missingMetadataCount = 0;
-
         for (const item of nonZeroContracts) {
           const addressKey = item.contractAddress.toLowerCase();
           const meta = metadataByAddress.get(addressKey);
@@ -747,9 +745,6 @@ async function startServer() {
               logoUrl: meta.logo,
             });
           }
-        }
-        if (missingMetadataCount > 0) {
-          // Missing metadata is surfaced as a partial-read warning in the response.
         }
       } else {
         // Fallback: Public Base RPC (https://mainnet.base.org) for core Base tokens + user custom tokens
