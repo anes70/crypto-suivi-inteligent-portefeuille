@@ -66,7 +66,7 @@ function isAiTokenAnalysis(value: any): value is AiTokenAnalysis {
     (value.dataQualityWarnings === undefined ||
       (Array.isArray(value.dataQualityWarnings) &&
         value.dataQualityWarnings.every((item: unknown) => typeof item === 'string'))) &&
-    (value.outcomeObservations === undefined ||
+    (value.outcomeCheckpoints === undefined ||\n      (Array.isArray(value.outcomeCheckpoints) &&\n        value.outcomeCheckpoints.length <= 3 &&\n        value.outcomeCheckpoints.every((item: any) =>\n          item !== null &&\n          typeof item === 'object' &&\n          ['1h', '24h', '7d'].includes(item.horizon) &&\n          isFiniteNumber(item.targetAt) &&\n          (item.observation === null ||\n            (item.observation !== null &&\n              typeof item.observation === 'object' &&\n              isFiniteNumber(item.observation.observedAt) &&\n              item.observation.observedAt >= value.generatedAt &&\n              isFiniteNumber(item.observation.priceUsd) &&\n              item.observation.priceUsd > 0))\n        ))) &&\n    (value.outcomeObservations === undefined ||
       (Array.isArray(value.outcomeObservations) &&
         value.outcomeObservations.length <= 20 &&
         value.outcomeObservations.every((item: any) =>
