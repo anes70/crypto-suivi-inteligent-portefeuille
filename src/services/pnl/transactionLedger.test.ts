@@ -209,6 +209,8 @@ test('malformed entries and invalid sequence indexes do not crash or alter balan
   const result = calculateTransactionLedger([
     null as unknown as LedgerEvent,
     event({ id: 'bad-sequence', type: 'buy', amount: 1, valueUsd: 10, sequence: -1 }),
+    event({ id: 'bad-wallet', type: 'buy', walletAddress: 123 as unknown as string, amount: 1, valueUsd: 10 }),
+    event({ id: 'bad-token', type: 'buy', tokenAddress: null as unknown as string, amount: 1, valueUsd: 10 }),
     event({ id: 'valid-buy', type: 'buy', timestamp: 2, amount: 2, valueUsd: 20 }),
   ]);
 
