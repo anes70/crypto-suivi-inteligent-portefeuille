@@ -124,6 +124,19 @@ test('selects fixed 1h, 24h and 7d checkpoints only within their tolerance windo
   assert.deepEqual(checkpoints.map((item) => item.observation?.priceUsd ?? null), [101, 102, null]);
 });
 
+test('checkpoint selection chooses the closest observation and rejects samples outside tolerance', async () => {
+  const { collectDecisionCheckpoints } = await import('./decisionOutcome');
+  const item = analysis();
+  const target = item.generatedAt + 60 * 60_000;
+  const checkpoints = collectDecisionCheckpoints(item, [
+    { observedAt: target - 20 * 60_000, priceUsd: 90 },
+    { observedAt: target + 9 * 60_000, priceUsd: 101, source: 'ohlcv' },
+    { observedAt: target + 25 * 60_000, priceUsd: 102 },
+  ], target + 30 * 60_000);
+  assert.equal(checkpoints[0].observation?.priceUsd, 101);
+  assert.equal(checkpoints[0].observation?.observedAt, target + 9 * 60_000);
+});
+
 test('future fixed checkpoints remain pending and missing past checkpoints stay empty', async () => {
   const { collectDecisionCheckpoints } = await import('./decisionOutcome');
   const item = analysis();
