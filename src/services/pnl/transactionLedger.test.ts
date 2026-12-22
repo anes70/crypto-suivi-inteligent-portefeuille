@@ -228,3 +228,14 @@ test('relative quantity tolerance does not allow overselling tiny balances', () 
   assert.equal(result.positions[0].balance, 5e-18);
   assert.ok(result.issues.some((issue) => issue.includes('Solde insuffisant')));
 });
+
+
+test('duplicate sequence indexes at the same timestamp mark ordering as incomplete', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 'buy-a', type: 'buy', amount: 1, valueUsd: 10, sequence: 4 }),
+    event({ id: 'buy-b', type: 'buy', amount: 1, valueUsd: 10, sequence: 4 }),
+  ]);
+
+  assert.equal(result.complete, false);
+  assert.ok(result.issues.some((issue) => issue.includes('index de séquence uniques')));
+});
