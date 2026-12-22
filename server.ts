@@ -1593,7 +1593,7 @@ async function startServer() {
         res.status(400).json({ error: 'Agrégation OHLCV invalide (entier entre 1 et 60 attendu).' });
         return;
       }
-      if (!Number.isFinite(requestedLimit)) {
+      if (!Number.isInteger(requestedLimit)) {
         res.status(400).json({ error: 'Limite OHLCV invalide.' });
         return;
       }
