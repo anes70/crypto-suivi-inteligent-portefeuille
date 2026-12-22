@@ -75,3 +75,32 @@ test('DexScreener sanitizer preserves case-sensitive Solana token addresses', ()
     },
   })), []);
 });
+
+
+test('DexScreener sanitizer rejects non-HTTP metadata URLs', () => {
+  const result = sanitizeDexPriceMap('base', {
+    '0xabc': {
+      address: '0xabc',
+      priceUsd: 1,
+      priceChange24h: 0,
+      liquidityUsd: 100,
+      fdv: 1000,
+      imageUrl: 'javascript:alert(1)',
+      pairUrl: 'data:text/html,malicious',
+    },
+    '0xdef': {
+      address: '0xdef',
+      priceUsd: 1,
+      priceChange24h: 0,
+      liquidityUsd: 100,
+      fdv: 1000,
+      imageUrl: 'https://example.com/token.png',
+      pairUrl: 'https://dexscreener.com/base/0xdef',
+    },
+  });
+
+  assert.equal(result['0xabc'].imageUrl, undefined);
+  assert.equal(result['0xabc'].pairUrl, undefined);
+  assert.equal(result['0xdef'].imageUrl, 'https://example.com/token.png');
+  assert.equal(result['0xdef'].pairUrl, 'https://dexscreener.com/base/0xdef');
+});
