@@ -145,3 +145,25 @@ test('malformed persisted wallet entries are ignored safely', () => {
   ] as unknown as TrackedWallet[];
   assert.equal(deduplicateActiveWallets([...malformed, valid]).length, 1);
 });
+
+
+test('24h performance skips holdings whose reconstructed previous value overflows', () => {
+  const result = calculatePortfolio24hChange([
+    { priceUsd: 1, priceChange24h: -99.89, valueUsd: 1e308 },
+  ]);
+
+  assert.equal(result.coveragePercent, 0);
+  assert.equal(Number.isFinite(result.change24hUsd), true);
+  assert.equal(Number.isFinite(result.change24hPercent), true);
+});
+
+test('24h coverage and performance remain finite when portfolio values approach numeric limits', () => {
+  const result = calculatePortfolio24hChange([
+    { priceUsd: 1, priceChange24h: 10, valueUsd: 1e308 },
+    { priceUsd: 1, priceChange24h: 10, valueUsd: 1e308 },
+  ]);
+
+  assert.equal(Number.isFinite(result.change24hUsd), true);
+  assert.equal(Number.isFinite(result.change24hPercent), true);
+  assert.equal(Number.isFinite(result.coveragePercent), true);
+});
