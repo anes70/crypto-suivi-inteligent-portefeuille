@@ -41,6 +41,18 @@ test('records valid later observations and keeps only the newest sample per minu
   assert.equal(replaced.outcomeObservations?.[0].source, 'manual');
 });
 
+test('preserves a manual quote when a timeframe reload supplies an OHLCV close in the same minute', () => {
+  const manual = recordDecisionPriceObservation(analysis(), 104.25, 61_500, 'manual');
+  const afterTimeframeChange = recordDecisionPriceObservation(manual, 104.1, 61_900, 'ohlcv');
+
+  assert.equal(afterTimeframeChange.outcomeObservations?.length, 1);
+  assert.deepEqual(afterTimeframeChange.outcomeObservations?.[0], {
+    observedAt: 61_500,
+    priceUsd: 104.25,
+    source: 'manual',
+  });
+});
+
 test('rejects invalid prices and observations before analysis time', () => {
   assert.throws(() => recordDecisionPriceObservation(analysis(), 0, 2_000));
   assert.throws(() => recordDecisionPriceObservation(analysis(), 101, 999));
