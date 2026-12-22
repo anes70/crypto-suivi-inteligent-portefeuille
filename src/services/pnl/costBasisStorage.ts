@@ -104,13 +104,14 @@ export function saveCostBasisEntry(
   return map;
 }
 
-export function deleteCostBasisEntry(
+export function deleteCostBasisEntryFromMap(
+  source: Record<string, CostBasisEntry>,
   chain: ActiveChainId,
   tokenAddress: string,
   walletAddress?: string,
   preserveWalletAddresses: string[] = []
 ): Record<string, CostBasisEntry> {
-  const map = loadCostBasisMap();
+  const map = { ...source };
   const scopedKey = makeCostBasisKey(chain, tokenAddress, walletAddress);
   delete map[scopedKey];
 
@@ -134,7 +135,22 @@ export function deleteCostBasisEntry(
       if (preserveWalletAddresses.length > 0) delete map[legacyKey];
     }
   }
+  return map;
+}
 
+export function deleteCostBasisEntry(
+  chain: ActiveChainId,
+  tokenAddress: string,
+  walletAddress?: string,
+  preserveWalletAddresses: string[] = []
+): Record<string, CostBasisEntry> {
+  const map = deleteCostBasisEntryFromMap(
+    loadCostBasisMap(),
+    chain,
+    tokenAddress,
+    walletAddress,
+    preserveWalletAddresses
+  );
   try {
     localStorage.setItem(COST_BASIS_KEY, JSON.stringify(map));
   } catch {
