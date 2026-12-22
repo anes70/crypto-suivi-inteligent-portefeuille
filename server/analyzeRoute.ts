@@ -347,6 +347,7 @@ function normalizeAiOutput(
     generatedAt: Date.now(),
     priceAtAnalysisUsd: currentPriceUsd,
     dataQualityWarnings: dataQuality.warnings,
+    dataSourceFreshness: dataQuality.sourceFreshness,
   };
 }
 
@@ -371,11 +372,11 @@ function buildSystemInstruction(): string {
   ].join('\n');
 }
 
-function buildUserPrompt(payload: AnalyzeTokenPayload): string {
+function buildUserPrompt(payload: AnalyzeTokenPayload, dataQuality: AnalysisDataQuality): string {
   return [
     `Analyse quantitative complète pour l'actif ${payload.token.name} (${payload.token.symbol}) sur ${payload.token.chain.toUpperCase()}.`,
     'Données réelles collectées :',
-    JSON.stringify(payload, null, 2),
+    JSON.stringify({ ...payload, dataQuality: { sourceFreshness: dataQuality.sourceFreshness, warnings: dataQuality.warnings, confidenceCeiling: dataQuality.confidenceCeiling } }, null, 2),
     '',
     'Retourne exactement un objet JSON avec la structure suivante :',
     JSON.stringify(
@@ -413,6 +414,7 @@ async function callGroqAnalyze(
   apiKey: string,
   payload: AnalyzeTokenPayload
 ): Promise<AiTokenAnalysis> {
+  const dataQuality = assessAnalysisDataQuality(payload);
   const response = await fetch(
     'https://api.groq.com/openai/v1/chat/completions',
     {
@@ -427,7 +429,7 @@ async function callGroqAnalyze(
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: buildSystemInstruction() },
-          { role: 'user', content: buildUserPrompt(payload) },
+          { role: 'user', content: buildUserPrompt(payload, dataQuality) },
         ],
       }),
     }
@@ -452,7 +454,7 @@ async function callGroqAnalyze(
     payload.token.currentPriceUsd,
     'groq',
     GROQ_MODEL,
-    assessAnalysisDataQuality(payload)
+    dataQuality
   );
 }
 
@@ -469,10 +471,11 @@ async function callGeminiAnalyze(
     },
   });
 
+  const dataQuality = assessAnalysisDataQuality(payload);
   const runWithModel = async (modelName: string) => {
     const response = await ai.models.generateContent({
       model: modelName,
-      contents: buildUserPrompt(payload),
+      contents: buildUserPrompt(payload, dataQuality),
       config: {
         systemInstruction: buildSystemInstruction(),
         ...(modelName === 'gemini-4-hydrogen'
@@ -566,7 +569,7 @@ async function callGeminiAnalyze(
       payload.token.currentPriceUsd,
       'gemini',
       modelName,
-      assessAnalysisDataQuality(payload)
+      dataQuality
     );
   };
 
