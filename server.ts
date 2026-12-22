@@ -1270,30 +1270,55 @@ async function startServer() {
 
       if (usingHelius) {
         try {
-          const dasRes = await rpcFetch(rpcUrl, {
-            jsonrpc: '2.0',
-            id: 1,
-            method: 'getAssetsByOwner',
-            params: {
-              ownerAddress: address,
-              page: 1,
-              limit: 200,
-              displayOptions: {
-                showFungible: true,
-                showNativeBalance: true,
-              },
-            },
-          });
+          const itemsById = new Map<string, any>();
+          let page = 1;
+          let nativeBalanceLamports = 0n;
+          let paginationWarning: string | null = null;
 
-          if (dasRes?.error) {
-            throw new Error(dasRes.error.message || 'Erreur Helius DAS.');
+          while (true) {
+            const dasRes = await rpcFetch(rpcUrl, {
+              jsonrpc: '2.0',
+              id: page,
+              method: 'getAssetsByOwner',
+              params: {
+                ownerAddress: address,
+                page,
+                limit: 200,
+                displayOptions: {
+                  showFungible: true,
+                  showNativeBalance: page === 1,
+                },
+              },
+            });
+
+            if (dasRes?.error) {
+              throw new Error(dasRes.error.message || 'Erreur Helius DAS.');
+            }
+            const result = dasRes?.result;
+            if (!result || !Array.isArray(result.items)) {
+              throw new Error('Réponse Helius DAS invalide ou incomplète.');
+            }
+
+            if (page === 1) {
+              nativeBalanceLamports = BigInt(result?.nativeBalance?.lamports ?? 0);
+            }
+
+            let addedOnPage = 0;
+            for (const item of result.items) {
+              if (typeof item?.id !== 'string' || itemsById.has(item.id)) continue;
+              itemsById.set(item.id, item);
+              addedOnPage += 1;
+            }
+
+            if (result.items.length < 200) break;
+            if (addedOnPage === 0) {
+              paginationWarning = 'La pagination Helius n’a pas progressé : certains actifs peuvent manquer.';
+              break;
+            }
+            page += 1;
           }
-          const result = dasRes?.result;
-          if (!result || !Array.isArray(result.items)) {
-            throw new Error('Réponse Helius DAS invalide ou incomplète.');
-          }
-          const lamports = BigInt(result?.nativeBalance?.lamports ?? 0);
-          const solBalance = formatUnits(lamports, 9);
+
+          const solBalance = formatUnits(nativeBalanceLamports, 9);
           if (solBalance > 0) {
             tokens.push({
               address: WSOL_MINT,
@@ -1301,12 +1326,12 @@ async function startServer() {
               name: 'Solana',
               decimals: 9,
               balance: solBalance,
-              rawBalance: lamports.toString(),
+              rawBalance: nativeBalanceLamports.toString(),
               isNative: true,
             });
           }
 
-          const items: any[] = result.items;
+          const items: any[] = Array.from(itemsById.values());
           for (const item of items) {
             if (item.interface !== 'FungibleToken' && item.interface !== 'FungibleAsset') continue;
             const tokenInfo = item.token_info;
@@ -1334,9 +1359,7 @@ async function startServer() {
             source: 'helius',
             apiKeyMissing: false,
             apiKeyName: null,
-            ...(items.length >= 200
-              ? { error: 'Helius a renvoyé 200 éléments (limite de la page demandée) : le portefeuille peut contenir d’autres tokens non affichés.' }
-              : {}),
+            ...(paginationWarning ? { error: paginationWarning } : {}),
             tokens,
           });
           return;
