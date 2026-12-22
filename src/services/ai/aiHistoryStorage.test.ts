@@ -73,6 +73,85 @@ test('exports and restores a token history with its audit data intact', () => {
   assert.deepEqual(loadTokenAiHistory('base', '0xabc'), restored);
 });
 
+test('merges repeated imports without replacing a newer local snapshot or manual observations', () => {
+  storage.clear();
+  const local = {
+    ...analysis('shared-id', 1_000),
+    summary: 'Version locale conservée',
+    outcomeObservations: [
+      { observedAt: 61_000, priceUsd: 105, source: 'manual' as const },
+    ],
+    outcomeCheckpoints: [{
+      horizon: '1h' as const,
+      targetAt: 3_601_000,
+      observation: { observedAt: 3_721_000, priceUsd: 106, source: 'manual' as const },
+    }],
+  };
+  saveTokenAiAnalysis('base', '0xabc', local);
+
+  const staleBackupAnalysis = {
+    ...analysis('shared-id', 1_000),
+    summary: 'Ancienne version de sauvegarde',
+    outcomeObservations: [
+      { observedAt: 61_500, priceUsd: 104, source: 'ohlcv' as const },
+      { observedAt: 120_000, priceUsd: 107, source: 'ohlcv' as const },
+    ],
+    outcomeCheckpoints: [{
+      horizon: '1h' as const,
+      targetAt: 3_601_000,
+      observation: { observedAt: 3_961_000, priceUsd: 108, source: 'ohlcv' as const },
+    }],
+  };
+  const backup = JSON.stringify({
+    format: 'meridian-ai-history',
+    version: 1,
+    chain: 'base',
+    tokenAddress: '0xabc',
+    exportedAt: Date.now(),
+    analyses: [staleBackupAnalysis],
+  });
+
+  restoreTokenAiHistoryBackup('base', '0xabc', backup);
+  const restored = restoreTokenAiHistoryBackup('base', '0xabc', backup);
+  assert.equal(restored.length, 1);
+  assert.equal(restored[0].summary, 'Version locale conservée');
+  assert.deepEqual(restored[0].outcomeObservations, [
+    { observedAt: 61_000, priceUsd: 105, source: 'manual' },
+    { observedAt: 120_000, priceUsd: 107, source: 'ohlcv' },
+  ]);
+  assert.deepEqual(restored[0].outcomeCheckpoints?.[0].observation, {
+    observedAt: 3_721_000,
+    priceUsd: 106,
+    source: 'manual',
+  });
+});
+
+test('does not combine observations when duplicate analysis IDs have different generation times', () => {
+  storage.clear();
+  saveTokenAiAnalysis('base', '0xabc', {
+    ...analysis('reused-id', 1_000),
+    outcomeObservations: [{ observedAt: 2_000, priceUsd: 101, source: 'manual' }],
+  });
+  const backup = JSON.stringify({
+    format: 'meridian-ai-history',
+    version: 1,
+    chain: 'base',
+    tokenAddress: '0xabc',
+    exportedAt: Date.now(),
+    analyses: [{
+      ...analysis('reused-id', 5_000),
+      outcomeObservations: [{ observedAt: 6_000, priceUsd: 102, source: 'ohlcv' }],
+    }],
+  });
+
+  const restored = restoreTokenAiHistoryBackup('base', '0xabc', backup);
+  assert.equal(restored.length, 1);
+  assert.equal(restored[0].generatedAt, 5_000);
+  assert.deepEqual(restored[0].outcomeObservations, [
+    { observedAt: 6_000, priceUsd: 102, source: 'ohlcv' },
+  ]);
+});
+
 test('rejects a backup belonging to another token without changing local history', () => {
   storage.clear();
   saveTokenAiAnalysis('base', '0xabc', analysis('keep-me', 1_000));
