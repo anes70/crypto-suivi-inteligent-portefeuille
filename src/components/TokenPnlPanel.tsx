@@ -116,6 +116,9 @@ export function TokenPnlPanel({
                 : 'Helius API'}
             ).
           </p>
+          <p className="mt-1 text-[11px] leading-relaxed text-amber-600 dark:text-amber-400">
+            L’import repère des transferts entrants et leur associe un cours historique : il ne distingue pas automatiquement un achat d’un airdrop, d’un bridge ou d’un transfert entre wallets. Vérifiez le PMA estimé avant de l’utiliser.
+          </p>
         </div>
 
         {costBasisEntry && (
