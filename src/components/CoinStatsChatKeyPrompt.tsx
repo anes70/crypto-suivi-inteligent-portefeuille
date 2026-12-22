@@ -7,7 +7,8 @@ const PROVIDERS = [
   { id: 'groq', name: 'Groq', detail: 'Inférence IA rapide' },
   { id: 'coinmarketcap', name: 'CoinMarketCap', detail: 'Marché, capitalisation et données crypto' },
   { id: 'coingecko', name: 'CoinGecko', detail: 'Prix, tendances et données crypto' },
-  { id: 'alchemy', name: 'Alchemy', detail: 'RPC et données blockchain' },
+  { id: 'alchemy', name: 'Alchemy · Base', detail: 'RPC et données blockchain Base' },
+  { id: 'robinhood_alchemy', name: 'Alchemy · Robinhood Chain', detail: 'RPC et données blockchain Robinhood Chain' },
   { id: 'helius', name: 'Helius', detail: 'Infrastructure et données Solana' },
   { id: 'basescan', name: 'Basescan', detail: 'Explorateur et données Base' },
 ] as const;
