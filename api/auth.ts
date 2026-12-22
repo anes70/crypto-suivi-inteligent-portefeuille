@@ -30,16 +30,16 @@ function cookies(req: ApiRequest): Record<string, string> {
   }
   return result;
 }
-function signingKey(): Buffer | null {
+function signingKey(expectedPassword: string | undefined): Buffer | null {
   const secret = process.env.COINSTATS_SESSION_SECRET;
-  if (!secret || secret.length < 32) return null;
-  return createHash('sha256').update('meridian-auth-session-v1:').update(secret).digest();
+  if (!secret || secret.length < 32 || !expectedPassword || expectedPassword.length < 16) return null;
+  return createHash('sha256').update('meridian-auth-session-v1:').update(secret).update(':').update(expectedPassword).digest();
 }
 function signature(expires: string, key: Buffer): string {
   return createHmac('sha256', key).update(expires).digest('base64url');
 }
-function isAuthenticated(req: ApiRequest): boolean {
-  const key = signingKey();
+function isAuthenticated(req: ApiRequest, expectedPassword: string): boolean {
+  const key = signingKey(expectedPassword);
   const token = cookies(req)[COOKIE];
   if (!key || !token) return false;
   const [expires, supplied] = token.split('.');
@@ -61,13 +61,13 @@ function passwordMatches(candidate: string, expected: string): boolean {
 }
 
 export default function handler(req: ApiRequest, res: ApiResponse) {
-  const key = signingKey();
   const expectedPassword = process.env.MERIDIAN_ACCESS_PASSWORD;
+  const key = signingKey(expectedPassword);
   if (!key || !expectedPassword || expectedPassword.length < 16) {
     return json(res, 503, { error: 'Accès protégé non configuré. Le propriétaire doit définir MERIDIAN_ACCESS_PASSWORD (16 caractères minimum) dans les variables Preview.' });
   }
 
-  if (req.method === 'GET') return json(res, 200, { authenticated: isAuthenticated(req) });
+  if (req.method === 'GET') return json(res, 200, { authenticated: isAuthenticated(req, expectedPassword) });
   if (req.method !== 'POST' && req.method !== 'DELETE') {
     res.setHeader('Allow', 'GET, POST, DELETE');
     return json(res, 405, { error: 'Méthode non autorisée.' });
