@@ -41,7 +41,7 @@ import { calculatePortfolioFit } from '../services/portfolio/portfolioFit';
 import { assessAiAnalysisFreshness } from '../services/ai/analysisFreshness';
 import { calculateCompositeScore } from '../services/portfolio/compositeScore';
 import { auditAiDecision } from '../services/portfolio/decisionAudit';
-import { evaluateDecisionOutcome, recordDecisionPriceObservation } from '../services/portfolio/decisionOutcome';
+import { collectCompletedCandleObservations, evaluateDecisionOutcome, recordDecisionPriceObservation } from '../services/portfolio/decisionOutcome';
 import { ApiKeyRequiredCard } from './ApiKeyRequiredCard';
 import { CoinStatsChatKeyPrompt } from './CoinStatsChatKeyPrompt';
 
@@ -57,7 +57,7 @@ interface AiQuantPanelProps {
   portfolioPnl: PortfolioPnlSummary;
   technicalAnalysis: TechnicalAnalysisResult | null;
   timeframe: string;
-  technicalLastCandleAt: number | null;
+  technicalLastCandleAt: number | null;\n  ohlcvCandles: OhlcvCandle[];
   isDataLoading: boolean;
   socialPayload: SocialPulsePayload | null;
   socialAnalysis: SocialPulseAnalysis | null;
@@ -350,6 +350,28 @@ export function AiQuantPanel({
       setIsAnalyzing(false);
     }
   };
+
+  // Automatically backfill only completed GeckoTerminal candle closes after this decision.
+  // A candle is timestamped at its close, never at its open, to avoid look-ahead.
+  useEffect(() => {
+    if (!activeAnalysis || ohlcvCandles.length === 0) return;
+    const recovered = collectCompletedCandleObservations(
+      activeAnalysis,
+      ohlcvCandles,
+      timeframe as '15m' | '1H' | '4H' | '1D'
+    );
+    const knownTimes = new Set((activeAnalysis.outcomeObservations ?? []).map((item) => item.observedAt));
+    const missing = recovered.filter((item) => !knownTimes.has(item.observedAt));
+    if (missing.length === 0) return;
+
+    let updated = activeAnalysis;
+    for (const item of missing) {
+      updated = recordDecisionPriceObservation(updated, item.priceUsd, item.observedAt);
+    }
+    const nextHistory = saveTokenAiAnalysis(holding.chain, holding.address, updated);
+    setHistory(nextHistory);
+    setActiveAnalysis(updated);
+  }, [activeAnalysis?.id, activeAnalysis?.generatedAt, ohlcvCandles, timeframe, holding.chain, holding.address]);
 
   const handleClearHistory = () => {
     const next = clearTokenAiHistory(holding.chain, holding.address);
@@ -654,7 +676,7 @@ export function AiQuantPanel({
             <div className="space-y-1">
               <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Suivi du cours après la décision</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Prix de référence : {formatTokenPrice(activeAnalysis.priceAtAnalysisUsd)} · observation manuelle du cours actuel.
+                Prix de référence : {formatTokenPrice(activeAnalysis.priceAtAnalysisUsd)} · clôtures OHLCV historiques disponibles et relevés manuels.
               </p>
             </div>
             <button
@@ -696,7 +718,7 @@ export function AiQuantPanel({
             </div>
           ) : (
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Aucun cours postérieur enregistré. Meridian ne reconstitue pas de prix historiques manquants.
+              Aucune clôture postérieure disponible dans les bougies chargées. Meridian n’invente pas les cours manquants.
             </p>
           )}
           <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
