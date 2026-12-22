@@ -38,6 +38,7 @@ import type { TokenHolding } from '../types/portfolio';
 import type { SocialPulseAnalysis, SocialPulsePayload } from '../types/social';
 import { formatRelativeTime, formatTokenPrice } from '../utils/format';
 import { calculatePortfolioFit } from '../services/portfolio/portfolioFit';
+import { assessAiAnalysisFreshness } from '../services/ai/analysisFreshness';
 import { calculateCompositeScore } from '../services/portfolio/compositeScore';
 import { ApiKeyRequiredCard } from './ApiKeyRequiredCard';
 
@@ -361,6 +362,10 @@ export function AiQuantPanel({
     },
   });
 
+  const analysisFreshness = activeAnalysis
+    ? assessAiAnalysisFreshness(activeAnalysis, livePriceUsd)
+    : null;
+
   const portfolioFit = activeAnalysis
     ? calculatePortfolioFit({
         holding,
@@ -373,6 +378,7 @@ export function AiQuantPanel({
         confidenceScore: activeAnalysis.scores.confidence,
         compositeScore: compositeScore.globalScore,
         compositeCoveragePct: compositeScore.coveragePct,
+        analysisIsFresh: analysisFreshness?.fresh ?? false,
       })
     : null;
 
@@ -541,6 +547,16 @@ export function AiQuantPanel({
       )}
 
       {/* Active Analysis Results */}
+      {activeAnalysis && analysisFreshness && !analysisFreshness.fresh && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 flex items-start gap-3">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-300 mt-0.5" />
+          <div className="space-y-1">
+            <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">Analyse historique — propositions de positionnement désactivées</p>
+            <p className="text-xs leading-relaxed text-amber-800/90 dark:text-amber-100/90">{analysisFreshness.reason}</p>
+            <p className="text-[11px] text-amber-700 dark:text-amber-300">L’ancien verdict reste consultable dans l’historique, mais aucun montant indicatif d’achat ou de vente ne sera calculé à partir de cette analyse.</p>
+          </div>
+        </div>
+      )}
       {activeAnalysis && decisionStyle && (
         <div className="space-y-5">
           {/* Verdict + 4 Quantitative Scores */}
