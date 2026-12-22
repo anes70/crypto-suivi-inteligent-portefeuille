@@ -56,6 +56,7 @@ export interface PortfolioSummary {
   totalValueUsd: number;
   change24hUsd: number;
   change24hPercent: number;
+  change24hCoveragePercent: number;
   holdings: TokenHolding[];
   unpricedTokenCount: number;
   allocations: ChainAllocation[];
