@@ -18,7 +18,7 @@ function getEncryptionKey(): Buffer | null {
   return secret && secret.length >= 32 ? createHash('sha256').update(secret, 'utf8').digest() : null;
 }
 function cookieName(provider: Provider) { return 'meridian_key_' + provider; }
-function parseCookies(req: ApiRequest): Record<string, string> {
+function parseCookies(req: Pick<ApiRequest, 'headers'>): Record<string, string> {
   const header = req.headers.cookie;
   const raw = Array.isArray(header) ? header.join(';') : header || '';
   const result: Record<string, string> = {};
@@ -30,7 +30,7 @@ function parseCookies(req: ApiRequest): Record<string, string> {
   }
   return result;
 }
-function hasAccessSession(req: ApiRequest): boolean {
+function hasAccessSession(req: Pick<ApiRequest, 'headers'>): boolean {
   const secret = process.env.COINSTATS_SESSION_SECRET;
   if (!secret || secret.length < 32) return false;
   const token = parseCookies(req)['meridian_access'];
