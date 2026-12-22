@@ -32,7 +32,7 @@ export function formatTokenPrice(price: number | null | undefined): string {
       useGrouping: false,
       maximumSignificantDigits: 8,
     }).format(price);
-    return '
+    return '$' + precisePrice;
   }
   if (price < 1) {
     return `$${price.toFixed(4)}`;
