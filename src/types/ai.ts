@@ -33,6 +33,12 @@ export interface AiStrategicLevels {
   dangerZone: AiPriceRange;
 }
 
+export interface AiDataSourceFreshness {
+  source: 'on-chain' | 'technique' | 'social';
+  status: 'fresh' | 'stale' | 'unknown' | 'invalid';
+  ageMs: number | null;
+}
+
 export interface AiTokenAnalysis {
   id: string;
   decision: AiDecision;
@@ -45,6 +51,7 @@ export interface AiTokenAnalysis {
   generatedAt: number;
   priceAtAnalysisUsd: number;
   dataQualityWarnings?: string[];
+  dataSourceFreshness?: AiDataSourceFreshness[];
 }
 
 export interface AnalyzeDataFreshness {
