@@ -241,3 +241,22 @@ test('uses RSI for profit-taking only when the position has a positive return', 
   }));
   assert.equal(negative.suggestedSellPct, 0);
 });
+
+
+test('does not size a buy or sell when quantitative coverage is outside 0-100%', () => {
+  const invalidHigh = calculatePortfolioFit(input(300, { compositeCoveragePct: 150 }));
+  assert.equal(invalidHigh.status, 'unavailable');
+  assert.equal(invalidHigh.suggestedBuyPct, 0);
+  assert.equal(invalidHigh.suggestedSellPct, 0);
+
+  const invalidInfinite = calculatePortfolioFit(input(300, {
+    decision: 'VENDRE',
+    technicalCompositeScore: 25,
+    compositeCoveragePct: Number.POSITIVE_INFINITY,
+  }));
+  assert.equal(invalidInfinite.status, 'unavailable');
+  assert.equal(invalidInfinite.suggestedSellPct, 0);
+
+  const invalidNegative = calculatePortfolioFit(input(300, { compositeCoveragePct: -1 }));
+  assert.equal(invalidNegative.status, 'unavailable');
+});
