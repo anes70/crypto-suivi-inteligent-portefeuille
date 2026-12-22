@@ -14,6 +14,16 @@ import { filterZeroAndDustTokens } from './dustFilter';
 
 const ACTIVE_CHAIN_ORDER: ActiveChainId[] = ['base', 'solana', 'robinhood'];
 
+export function isPortfolioDataComplete(
+  results: Pick<ChainFetchResult, 'source' | 'error'>[],
+  unpricedTokenCount: number
+): boolean {
+  return (
+    unpricedTokenCount === 0 &&
+    results.every((result) => result.source !== 'unavailable' && !result.error)
+  );
+}
+
 export function calculatePortfolio24hChange(
   holdings: Pick<TokenHolding, 'priceUsd' | 'priceChange24h' | 'valueUsd'>[]
 ): { change24hUsd: number; change24hPercent: number; coveragePercent: number } {
@@ -219,9 +229,10 @@ export async function aggregatePortfolio(
     options?.dustThresholdUsd
   );
   const unpricedTokenCount = holdings.filter((holding) => holding.priceUsd === null).length;
-  const portfolioDataComplete =
-    unpricedTokenCount === 0 &&
-    chainResults.every(({ result }) => result.source !== 'unavailable' && !result.error);
+  const portfolioDataComplete = isPortfolioDataComplete(
+    chainResults.map(({ result }) => result),
+    unpricedTokenCount
+  );
 
   let totalValueUsd = 0;
   const valueByChain: Record<ActiveChainId, number> = {
