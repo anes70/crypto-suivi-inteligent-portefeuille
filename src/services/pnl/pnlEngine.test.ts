@@ -125,3 +125,54 @@ test('portfolio PnL returns null rather than Infinity when tracked values overfl
   assert.equal(result.unrealizedPnlUsd, null);
   assert.equal(Number.isFinite(result.totalTrackedValueUsd), true);
 });
+
+test('period PnL ignores snapshots with invalid or non-positive portfolio values', () => {
+  const now = Date.now();
+  const result = computePortfolioPnlSummary(
+    portfolio(),
+    [
+      { timestamp: now - 25 * 60 * 60 * 1000, totalValueUsd: Number.POSITIVE_INFINITY, baseValueUsd: 0, solanaValueUsd: 0, walletSignature: 'wallets' },
+      { timestamp: now - 26 * 60 * 60 * 1000, totalValueUsd: -10, baseValueUsd: 0, solanaValueUsd: 0, walletSignature: 'wallets' },
+    ],
+    {}
+  );
+
+  assert.equal(result.daily.hasBaseline, false);
+  assert.equal(result.daily.pnlUsd, null);
+  assert.equal(result.daily.pnlPercent, null);
+});
+
+test('period PnL suppresses invalid current portfolio totals', () => {
+  const now = Date.now();
+  const result = computePortfolioPnlSummary(
+    portfolio({
+      totalValueUsd: Number.NaN,
+      change24hUsd: Number.POSITIVE_INFINITY,
+      change24hPercent: Number.NaN,
+    }),
+    [
+      { timestamp: now - 25 * 60 * 60 * 1000, totalValueUsd: 80, baseValueUsd: 80, solanaValueUsd: 0, walletSignature: 'wallets' },
+    ],
+    {}
+  );
+
+  assert.equal(result.daily.pnlUsd, null);
+  assert.equal(result.daily.pnlPercent, null);
+  assert.match(result.daily.note ?? '', /Valeur actuelle invalide/);
+});
+
+test('period PnL ignores malformed fallback daily metrics', () => {
+  const result = computePortfolioPnlSummary(
+    portfolio({
+      change24hUsd: Number.POSITIVE_INFINITY,
+      change24hPercent: Number.NaN,
+      change24hCoveragePercent: 100,
+    }),
+    [],
+    {}
+  );
+
+  assert.equal(result.daily.pnlUsd, null);
+  assert.equal(result.daily.pnlPercent, null);
+  assert.equal(result.daily.hasBaseline, false);
+});
