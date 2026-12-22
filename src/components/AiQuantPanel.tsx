@@ -38,6 +38,7 @@ import type { TokenHolding } from '../types/portfolio';
 import type { SocialPulseAnalysis, SocialPulsePayload } from '../types/social';
 import { formatRelativeTime, formatTokenPrice } from '../utils/format';
 import { calculatePortfolioFit } from '../services/portfolio/portfolioFit';
+import { calculateCompositeScore } from '../services/portfolio/compositeScore';
 import { ApiKeyRequiredCard } from './ApiKeyRequiredCard';
 
 interface AiQuantPanelProps {
@@ -334,6 +335,32 @@ export function AiQuantPanel({
     ? getDecisionStyle(activeAnalysis.decision)
     : null;
 
+  const compositeScore = calculateCompositeScore({
+    technical: {
+      trend: technicalAnalysis?.globalTrend ?? null,
+      rsi: technicalAnalysis?.latestRsi14 ?? null,
+      macdBias: technicalAnalysis?.macd.bias ?? null,
+      price: livePriceUsd > 0 ? livePriceUsd : null,
+      ema20: technicalAnalysis?.ema20.at(-1) ?? null,
+      ema50: technicalAnalysis?.ema50.at(-1) ?? null,
+      ema200: technicalAnalysis?.ema200.at(-1) ?? null,
+    },
+    market: {
+      priceChange24hPct: metrics?.priceChange24h ?? holding.priceChange24h,
+      buyPressurePct: classification.buyPressurePercent,
+      volume24hUsd: metrics?.volume24h ?? null,
+      liquidityUsd: metrics?.liquidityUsd ?? holding.liquidityUsd,
+    },
+    risk: {
+      liquidityScore: classification.liquidityScore,
+      atrPercent: technicalAnalysis?.atrPercent ?? null,
+    },
+    sentiment: {
+      positivePct: socialAnalysis?.positivePct ?? null,
+      coingeckoVotesUpPct: socialPayload?.coingeckoSentiment.votesUpPercent ?? null,
+    },
+  });
+
   const portfolioFit = activeAnalysis
     ? calculatePortfolioFit({
         holding,
@@ -442,6 +469,51 @@ export function AiQuantPanel({
           </button>
         </div>
       )}
+
+      {/* Deterministic multi-signal score, independent from the AI provider */}
+      <section className="glass-panel rounded-xl p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Score quantitatif Meridian
+            </h3>
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              Calcul déterministe à partir des données disponibles ; indépendant de la réponse IA.
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="font-mono text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+              {compositeScore.globalScore === null ? '—' : `${compositeScore.globalScore}/100`}
+            </p>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400">
+              Couverture {compositeScore.coveragePct}% · {compositeScore.availableCategories}/4 catégories
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {([
+            ['Technique', compositeScore.categories.technical],
+            ['Marché / activité', compositeScore.categories.market],
+            ['Liquidité / risque mesuré', compositeScore.categories.risk],
+            ['Sentiment', compositeScore.categories.sentiment],
+          ] as const).map(([label, value]) => (
+            <div key={label} className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3 flex items-center justify-between gap-3">
+              <span className="text-xs text-slate-600 dark:text-slate-300">{label}</span>
+              <span className="font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
+                {value === null ? 'Indisponible' : `${Math.round(value)}/100`}
+              </span>
+            </div>
+          ))}
+        </div>
+        {compositeScore.warnings.length > 0 && (
+          <ul className="list-disc pl-4 space-y-1 text-[11px] text-amber-700 dark:text-amber-300">
+            {compositeScore.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+          </ul>
+        )}
+        <p className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
+          Les catégories disponibles ont le même poids ; les catégories absentes sont exclues, jamais remplacées par zéro. Le score reste heuristique et n’évalue pas la sécurité du contrat faute de données dédiées.
+        </p>
+      </section>
 
       {/* Empty State before first run */}
       {!activeAnalysis && !isAnalyzing && !apiKeyMissing && !noServerKeyConfigured && (
