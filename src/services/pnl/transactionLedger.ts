@@ -10,6 +10,7 @@ export type LedgerEventType =
   | 'unknown';
 
 export interface LedgerEvent {
+  /** Unique event ID, not merely a transaction hash (include log/instruction index when needed). */
   id: string;
   timestamp: number;
   /** Optional log/event index for deterministic ordering within one block/transaction. */
@@ -116,8 +117,13 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
     timestampGroups.set(key, group);
   }
   for (const group of timestampGroups.values()) {
-    if (group.length > 1 && group.some((event) => event.sequence === undefined)) {
-      issues.push('Ordre des événements ambigu à un même horodatage ; fournissez leur index de séquence.');
+    const sequences = group
+      .map((event) => event.sequence)
+      .filter((sequence): sequence is number => Number.isInteger(sequence) && sequence >= 0);
+    const hasMissingSequence = group.length > 1 && sequences.length !== group.length;
+    const hasDuplicateSequence = new Set(sequences).size !== sequences.length;
+    if (hasMissingSequence || hasDuplicateSequence) {
+      issues.push('Ordre des événements ambigu à un même horodatage ; fournissez des index de séquence uniques.');
     }
   }
 
