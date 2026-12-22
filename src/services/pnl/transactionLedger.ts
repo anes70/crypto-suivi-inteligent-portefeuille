@@ -51,6 +51,9 @@ interface MutablePosition {
 }
 
 interface PendingTransfer {
+  chain: ActiveChainId;
+  tokenAddress: string;
+  sourceWalletAddress: string;
   amount: number;
   costBasisUsd: number;
 }
@@ -187,7 +190,13 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
       const movedCost = Math.min(position.costBasisUsd, averageCost * event.amount);
       position.balance = Math.max(0, position.balance - event.amount);
       position.costBasisUsd = Math.max(0, position.costBasisUsd - movedCost);
-      pendingTransfers.set(event.transferId, { amount: event.amount, costBasisUsd: movedCost });
+      pendingTransfers.set(event.transferId, {
+        chain: event.chain,
+        tokenAddress: normalizeAddress(event.chain, event.tokenAddress),
+        sourceWalletAddress: normalizeAddress(event.chain, event.walletAddress),
+        amount: event.amount,
+        costBasisUsd: movedCost,
+      });
       continue;
     }
 
@@ -195,6 +204,14 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
       const transfer = event.transferId ? pendingTransfers.get(event.transferId) : undefined;
       if (!transfer) {
         issues.push(`Transfert entrant non rapproché : ${event.id}.`);
+        continue;
+      }
+      if (
+        transfer.chain !== event.chain ||
+        transfer.tokenAddress !== normalizeAddress(event.chain, event.tokenAddress) ||
+        transfer.sourceWalletAddress === normalizeAddress(event.chain, event.walletAddress)
+      ) {
+        issues.push(`Réseau, token ou portefeuille incohérent sur le transfert : ${event.id}.`);
         continue;
       }
       const tolerance = Math.max(EPSILON, transfer.amount * 1e-8);
