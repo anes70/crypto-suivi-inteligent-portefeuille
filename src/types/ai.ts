@@ -44,6 +44,7 @@ export interface AiTokenAnalysis {
   model: string;
   generatedAt: number;
   priceAtAnalysisUsd: number;
+  dataQualityWarnings?: string[];
 }
 
 export interface AnalyzeTokenPayload {
