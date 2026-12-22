@@ -31,6 +31,11 @@
   - Agrégation serveur 100 % gratuite et sans clé : **CryptoCompare Public News**, flux **RSS** (CoinDesk, CoinTelegraph, Decrypt), **Reddit Public JSON**, **CoinGecko Free API** et **DexScreener**.
 - **Moteur d'Analyse IA Quantitative (`server/analyzeRoute.ts`)** :
   - Synthèse structurée en JSON strict via **Groq (`llama-3.3-70b-versatile`)** ou **Google Gemini (`gemini-2.5-flash`)** : décision (`CONSERVER`, `RENFORCER`, `VENDRE`, `PRENDRE PROFITS`, `ATTENDRE`, `ÉVITER`), scores sur 100, niveaux cibles / TP / SL / zone d'achat / danger, et historique local des décisions.
+- **Comparaison multi-fournisseurs & historique des cours (`src/services/market/`)** :
+  - Comparaisons manuelles CoinMarketCap, CoinStats et CoinGecko, avec rapprochement par identité de l'actif et contrat lorsque disponible.
+  - Contrôle de cohérence qui écarte les données périmées, non horodatées ou ambiguës au lieu de leur attribuer une fiabilité artificielle.
+  - Historique local des vérifications et graphique des écarts entre fournisseurs, uniquement lorsque les observations sont suffisamment rapprochées (5 minutes maximum).
+  - Rétention limitée à 120 observations par actif dans le stockage local du navigateur ; aucune clé API n'est enregistrée dans cet historique et aucune synchronisation cloud n'est effectuée.
 - **Alertes Intelligentes, Favoris, Notes & Exports (`src/services/alerts/`, `src/services/notes/`, `src/services/export/`)** :
   - Alertes locales avec notifications navigateur (`Notification` API) + bannière in-app : **Prix cible**, **Take Profit**, **Stop Loss**, **Seuil RSI (< 30 / > 70)**, **Variation brutale de volume** et **Chute de liquidité (alerte Rug Pull)**.
   - Favoris, tags personnalisés, notes privées locales par token, et export **CSV / JSON** de l'historique des décisions IA et du journal PMA / trades.
