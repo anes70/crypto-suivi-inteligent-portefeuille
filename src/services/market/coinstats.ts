@@ -2,6 +2,7 @@ export interface CoinStatsQuote {
   id: string | null;
   name: string | null;
   symbol: string;
+  contractAddresses: string[];
   priceUsd: number;
   marketCapUsd: number | null;
   volume24hUsd: number | null;
@@ -11,7 +12,7 @@ export interface CoinStatsQuote {
   rank: number | null;
 }
 
-export async function fetchCoinStatsQuotes(symbol: string): Promise<CoinStatsQuote[]> {
+export async function fetchCoinStatsQuotes(symbol: string, contractAddress?: string): Promise<CoinStatsQuote[]> {
   const normalizedSymbol = symbol.trim().toUpperCase();
   if (!/^[A-Z0-9]{2,15}$/.test(normalizedSymbol)) {
     throw new Error('Symbole crypto invalide.');
@@ -20,7 +21,7 @@ export async function fetchCoinStatsQuotes(symbol: string): Promise<CoinStatsQuo
   const response = await fetch('/api/market/coinstats/quotes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ symbol: normalizedSymbol }),
+    body: JSON.stringify({ symbol: normalizedSymbol, ...(contractAddress ? { contractAddress } : {}) }),
   });
   const payload = await response.json();
   if (!response.ok) {
