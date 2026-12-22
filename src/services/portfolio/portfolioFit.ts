@@ -116,14 +116,16 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     input.compositeCoveragePct >= 50 && categoryScores.length >= 1;
   const hasProfitTakingTrigger =
     (input.roiPercent !== null && Number.isFinite(input.roiPercent) && input.roiPercent >= 20) ||
-    (input.rsi14 !== null && Number.isFinite(input.rsi14) && input.rsi14 >= 70);
+    (input.roiPercent !== null && Number.isFinite(input.roiPercent) && input.roiPercent > 0 &&
+      input.rsi14 !== null && Number.isFinite(input.rsi14) && input.rsi14 >= 70);
 
   let suggestedSellPct = 0;
   if (currentWeightPct > 0 && input.confidenceScore >= 60) {
     if (input.decision === 'PRENDRE PROFITS' && hasExitCoverage && hasProfitTakingTrigger) {
       const strongProfitSignal =
         (input.roiPercent !== null && Number.isFinite(input.roiPercent) && input.roiPercent >= 50) ||
-        (input.rsi14 !== null && Number.isFinite(input.rsi14) && input.rsi14 >= 80);
+        (input.roiPercent !== null && Number.isFinite(input.roiPercent) && input.roiPercent > 0 &&
+          input.rsi14 !== null && Number.isFinite(input.rsi14) && input.rsi14 >= 80);
       suggestedSellPct = strongProfitSignal ? 50 : 25;
     } else if (input.decision === 'VENDRE' && hasExitCoverage && weakCategoryCount >= 1) {
       // A full exit requires at least two independent weak categories and high model confidence.
@@ -146,7 +148,7 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
 
   if (input.decision !== 'RENFORCER') {
     if (input.decision === 'PRENDRE PROFITS' && suggestedSellPct === 0) {
-      return blocked('La prise de profits proposée par le modèle ne dispose pas d’un déclencheur mesuré suffisant (ROI ≥ 20 % ou RSI ≥ 70). Aucun pourcentage de vente n’est affiché.');
+      return blocked('La prise de profits proposée par le modèle ne dispose pas d’un déclencheur mesuré suffisant (ROI ≥ 20 % ou RSI ≥ 70 avec un ROI positif). Aucun pourcentage de vente n’est affiché.');
     }
     if (input.decision === 'PRENDRE PROFITS') {
       return blocked('La prise de profits est corroborée par le ROI ou le RSI. Le pourcentage affiché reste une estimation, pas un ordre.');
