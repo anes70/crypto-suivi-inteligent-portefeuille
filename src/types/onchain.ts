@@ -50,7 +50,7 @@ export type TokenSector =
 export interface TokenClassification {
   sector: TokenSector;
   riskLevel: RiskLevel;
-  liquidityScore: number; // 0-100 derived strictly from real liquidity USD & Liq/FDV ratio
+  liquidityScore: number; // 0-100 from pool liquidity USD; use liquidityLabel to distinguish missing from zero
   liquidityLabel: string;
   buyPressurePercent: number | null;
   poolAgeLabel: string;
