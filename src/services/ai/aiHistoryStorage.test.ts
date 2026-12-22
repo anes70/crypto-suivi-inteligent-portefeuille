@@ -85,6 +85,52 @@ test('rejects a backup belonging to another token without changing local history
   assert.deepEqual(loadTokenAiHistory('base', '0xabc').map((item) => item.id), ['keep-me']);
 });
 
+test('rejects restored checkpoints with an incorrect target or an observation outside its horizon tolerance', () => {
+  storage.clear();
+  saveTokenAiAnalysis('base', '0xabc', analysis('keep-me', 1_000));
+  const base = analysis('import-me');
+
+  const invalidBackups = [
+    {
+      ...base,
+      outcomeCheckpoints: [{
+        horizon: '1h' as const,
+        targetAt: base.generatedAt + 2 * 60 * 60_000,
+        observation: null,
+      }],
+    },
+    {
+      ...base,
+      outcomeCheckpoints: [{
+        horizon: '1h' as const,
+        targetAt: base.generatedAt + 60 * 60_000,
+        observation: {
+          observedAt: base.generatedAt + 60 * 60_000 + 21 * 60_000,
+          priceUsd: 101,
+          source: 'ohlcv' as const,
+        },
+      }],
+    },
+  ];
+
+  for (const invalidAnalysis of invalidBackups) {
+    const backup = JSON.stringify({
+      format: 'meridian-ai-history',
+      version: 1,
+      chain: 'base',
+      tokenAddress: '0xabc',
+      exportedAt: Date.now(),
+      analyses: [invalidAnalysis],
+    });
+    assert.throws(
+      () => restoreTokenAiHistoryBackup('base', '0xabc', backup),
+      /analyses invalides/
+    );
+  }
+
+  assert.deepEqual(loadTokenAiHistory('base', '0xabc').map((item) => item.id), ['keep-me']);
+});
+
 test('rejects malformed or partially invalid backups instead of importing partial data', () => {
   storage.clear();
   assert.throws(
