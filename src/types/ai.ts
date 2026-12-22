@@ -39,6 +39,13 @@ export interface AiDataSourceFreshness {
   ageMs: number | null;
 }
 
+export interface AiDecisionAudit {
+  status: 'corroborated' | 'mixed' | 'contradicted' | 'insufficient';
+  title: string;
+  explanation: string;
+  evidence: string[];
+}
+
 export interface AiTokenAnalysis {
   id: string;
   decision: AiDecision;
@@ -52,6 +59,7 @@ export interface AiTokenAnalysis {
   priceAtAnalysisUsd: number;
   dataQualityWarnings?: string[];
   dataSourceFreshness?: AiDataSourceFreshness[];
+  decisionAudit?: AiDecisionAudit;
 }
 
 export interface AnalyzeDataFreshness {
