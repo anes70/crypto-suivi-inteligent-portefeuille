@@ -115,12 +115,12 @@ test('wallet sanitizer preserves distinct Solana addresses that differ by case',
   const first = wallet({
     id: 'sol-1',
     chain: 'solana',
-    address: 'Abcdefghijklmnopqrstuvwxyz123456789',
+    address: 'So11111111111111111111111111111111111111112',
   });
   const second = wallet({
     id: 'sol-2',
     chain: 'solana',
-    address: 'abcdefghijklmnopqrstuvwxyz123456789',
+    address: 'so11111111111111111111111111111111111111112',
   });
 
   const result = sanitizeTrackedWallets([first, second]);
