@@ -84,14 +84,14 @@ export function auditAiDecision(input: DecisionAuditInput): DecisionAuditResult 
 
     case 'PRENDRE PROFITS': {
       const roiTrigger = validMetric(input.roiPercent) && input.roiPercent >= 20;
-      const rsiTrigger = validMetric(input.rsi14) && input.rsi14 >= 70;
+      const rsiTrigger = validMetric(input.rsi14) && input.rsi14 >= 70 && validMetric(input.roiPercent) && input.roiPercent > 0;
       if (!validMetric(input.roiPercent) && !validMetric(input.rsi14)) {
         return insufficient('Le ROI et le RSI sont indisponibles : la prise de profits ne peut pas être vérifiée indépendamment.');
       }
       if (roiTrigger || rsiTrigger) {
-        return corroborated('Le ROI atteint 20 % ou plus, ou le RSI atteint la zone de surachat (70+).');
+        return corroborated('Le ROI atteint 20 % ou plus, ou le RSI atteint la zone de surachat (70+) avec un ROI positif.');
       }
-      return contradicted('Ni le ROI (seuil 20 %) ni le RSI (seuil 70) ne confirment actuellement une prise de profits.');
+      return contradicted('Ni le ROI (seuil 20 %) ni le RSI (seuil 70, avec ROI positif) ne confirment actuellement une prise de profits.');
     }
 
     case 'ÉVITER':
