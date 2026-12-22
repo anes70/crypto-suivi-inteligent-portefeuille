@@ -86,6 +86,24 @@ function positionKey(chain: ActiveChainId, wallet: string, token: string): strin
   return `${chain}:${normalizeAddress(chain, wallet)}:${normalizeAddress(chain, token)}`;
 }
 
+function transferKey(
+  chain: ActiveChainId,
+  token: string,
+  sourceWallet: string,
+  destinationWallet: string,
+  transferId: string
+): string {
+  // A transaction hash/log ID can repeat across networks or assets. Scope the
+  // match to the exact chain, token, source and destination as well.
+  return JSON.stringify([
+    chain,
+    normalizeAddress(chain, token),
+    normalizeAddress(chain, sourceWallet),
+    normalizeAddress(chain, destinationWallet),
+    transferId,
+  ]);
+}
+
 function isPositiveFinite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
@@ -262,10 +280,13 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
     }
 
     if (event.type === 'transfer_out') {
+      const matchKey =
+        event.transferId?.trim() && event.counterpartyWalletAddress?.trim()
+          ? transferKey(event.chain, event.tokenAddress, event.walletAddress, event.counterpartyWalletAddress, event.transferId)
+          : null;
       if (
-        !event.transferId?.trim() ||
-        !event.counterpartyWalletAddress?.trim() ||
-        pendingTransfers.has(event.transferId)
+        !matchKey ||
+        pendingTransfers.has(matchKey)
       ) {
         issues.push(`Transfert sortant sans identifiant unique : ${event.id}.`);
         continue;
@@ -283,7 +304,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
       }
       position.balance = nextBalance;
       position.costBasisUsd = nextCostBasis;
-      pendingTransfers.set(event.transferId, {
+      pendingTransfers.set(matchKey, {
         chain: event.chain,
         tokenAddress: normalizeAddress(event.chain, event.tokenAddress),
         sourceWalletAddress: normalizeAddress(event.chain, event.walletAddress),
@@ -295,7 +316,11 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
     }
 
     if (event.type === 'transfer_in') {
-      const transfer = event.transferId ? pendingTransfers.get(event.transferId) : undefined;
+      const matchKey =
+        event.transferId?.trim() && event.counterpartyWalletAddress?.trim()
+          ? transferKey(event.chain, event.tokenAddress, event.counterpartyWalletAddress, event.walletAddress, event.transferId)
+          : null;
+      const transfer = matchKey ? pendingTransfers.get(matchKey) : undefined;
       if (!transfer) {
         issues.push(`Transfert entrant non rapproché : ${event.id}.`);
         continue;
@@ -323,7 +348,7 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
       }
       position.balance = nextBalance;
       position.costBasisUsd = nextCostBasis;
-      pendingTransfers.delete(event.transferId!);
+      pendingTransfers.delete(matchKey!);
       continue;
     }
 
@@ -358,8 +383,10 @@ export function calculateTransactionLedger(events: LedgerEvent[]): TransactionLe
     }
   }
 
-  for (const transferId of pendingTransfers.keys()) {
-    issues.push(`Transfert non rapproché : ${transferId}.`);
+  for (const transfer of pendingTransfers.values()) {
+    issues.push(
+      `Transfert non rapproché : ${transfer.chain}/${transfer.tokenAddress} ${transfer.sourceWalletAddress} → ${transfer.destinationWalletAddress}.`
+    );
   }
 
   const resultPositions = Array.from(positions.values())
