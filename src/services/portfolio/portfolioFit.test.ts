@@ -260,3 +260,14 @@ test('does not size a buy or sell when quantitative coverage is outside 0-100%',
   const invalidNegative = calculatePortfolioFit(input(300, { compositeCoveragePct: -1 }));
   assert.equal(invalidNegative.status, 'unavailable');
 });
+
+
+test('does not use an out-of-range RSI to trigger profit taking', () => {
+  const result = calculatePortfolioFit(input(300, {
+    decision: 'PRENDRE PROFITS',
+    roiPercent: 10,
+    rsi14: 150,
+  }));
+  assert.equal(result.suggestedSellPct, 0);
+  assert.match(result.reason, /déclencheur mesuré/);
+});
