@@ -16,6 +16,9 @@ export interface PortfolioFitResult {
   currentWeightPct: number | null;
   suggestedBuyPct: number;
   suggestedAmountUsd: number;
+  currentPositionUsd: number;
+  suggestedSellPct: number;
+  suggestedSellAmountUsd: number;
   maxAssetWeightPct: number;
   reason: string;
 }
@@ -42,6 +45,9 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     currentWeightPct: null,
     suggestedBuyPct: 0,
     suggestedAmountUsd: 0,
+    currentPositionUsd: 0,
+    suggestedSellPct: 0,
+    suggestedSellAmountUsd: 0,
     maxAssetWeightPct: MAX_ASSET_WEIGHT_PCT,
     reason,
   });
@@ -84,11 +90,27 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     return unavailable('Impossible de calculer le poids actuel de cet actif.');
   }
 
+  // Sell sizing is expressed as a percentage of the current position, not of the portfolio.
+  // These conservative first-pass rules require a minimum confidence score.
+  let suggestedSellPct = 0;
+  if (currentWeightPct > 0 && input.confidenceScore >= 60) {
+    if (input.decision === 'PRENDRE PROFITS') {
+      suggestedSellPct = input.riskScore >= 75 ? 50 : 25;
+    } else if (input.decision === 'VENDRE') {
+      suggestedSellPct =
+        input.riskScore >= 80 && input.confidenceScore >= 70 ? 100 : 50;
+    }
+  }
+  const suggestedSellAmountUsd = assetValueUsd * (suggestedSellPct / 100);
+
   const blocked = (reason: string): PortfolioFitResult => ({
     status: 'blocked',
     currentWeightPct,
     suggestedBuyPct: 0,
     suggestedAmountUsd: 0,
+    currentPositionUsd: assetValueUsd,
+    suggestedSellPct: 0,
+    suggestedSellAmountUsd: 0,
     maxAssetWeightPct: MAX_ASSET_WEIGHT_PCT,
     reason,
   });
@@ -125,6 +147,9 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     currentWeightPct,
     suggestedBuyPct,
     suggestedAmountUsd,
+    currentPositionUsd: assetValueUsd,
+    suggestedSellPct,
+    suggestedSellAmountUsd,
     maxAssetWeightPct: MAX_ASSET_WEIGHT_PCT,
     reason:
       currentWeightPct >= 40
