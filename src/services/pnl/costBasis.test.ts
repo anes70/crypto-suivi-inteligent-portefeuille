@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { makeCostBasisKey } from './costBasisStorage';
+import { makeCostBasisKey, sanitizeCostBasisMap } from './costBasisStorage';
 import { computeTokenPnl } from './pnlEngine';
 import type { TokenHolding } from '../../types/portfolio';
 import type { CostBasisEntry } from '../../types/pnl';
@@ -80,6 +80,43 @@ test('missing current price does not fabricate a -100% unrealized loss', () => {
   assert.equal(result.costBasisUsd, 4);
   assert.equal(result.unrealizedPnlUsd, null);
   assert.equal(result.roiPercent, null);
+});
+
+test('persisted cost-basis data drops malformed and mismatched entries', () => {
+  const wallet = '0x0000000000000000000000000000000000000005';
+  const valid = entry(wallet, 2.5);
+  const malformed = {
+    ...valid,
+    avgBuyPriceUsd: Number.NaN,
+  };
+  const mismatched = {
+    ...valid,
+    key: makeCostBasisKey('base', tokenAddress, '0x0000000000000000000000000000000000000006'),
+  };
+
+  const sanitized = sanitizeCostBasisMap({
+    [valid.key]: valid,
+    [makeCostBasisKey('base', tokenAddress, '0x0000000000000000000000000000000000000007')]: malformed,
+    [makeCostBasisKey('base', tokenAddress, '0x0000000000000000000000000000000000000008')]: mismatched,
+    unexpected: 'not an entry',
+  });
+
+  assert.deepEqual(Object.keys(sanitized), [valid.key]);
+  assert.equal(sanitized[valid.key].avgBuyPriceUsd, 2.5);
+});
+
+test('persisted cost-basis data rejects invalid chains and negative transaction counts', () => {
+  const wallet = '0x0000000000000000000000000000000000000009';
+  const valid = entry(wallet, 1.25);
+  const invalidChain = { ...valid, chain: 'arbitrum' };
+  const invalidTxCount = { ...valid, txCount: -1 };
+
+  const sanitized = sanitizeCostBasisMap({
+    [valid.key]: invalidChain,
+    [valid.key + ':bad']: invalidTxCount,
+  });
+
+  assert.deepEqual(Object.keys(sanitized), []);
 });
 
 test('legacy token-wide cost basis remains readable for existing saved data', () => {
