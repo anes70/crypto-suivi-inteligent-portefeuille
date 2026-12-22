@@ -39,7 +39,7 @@ export function computeTokenPnl(
     return {
       avgBuyPriceUsd: entry.avgBuyPriceUsd,
       costBasisUsd: null,
-      currentValueUsd: validCurrentValue ? holding.valueUsd : 0,
+      currentValueUsd: validCurrentValue ? holding.valueUsd : null,
       unrealizedPnlUsd: null,
       roiPercent: null,
       source: entry.source,
