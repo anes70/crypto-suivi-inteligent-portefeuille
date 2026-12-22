@@ -42,7 +42,7 @@ import { calculatePortfolioFit } from '../services/portfolio/portfolioFit';
 import { assessAiAnalysisFreshness } from '../services/ai/analysisFreshness';
 import { calculateCompositeScore } from '../services/portfolio/compositeScore';
 import { auditAiDecision } from '../services/portfolio/decisionAudit';
-import { collectCompletedCandleObservations, collectDecisionCheckpoints, evaluateDecisionOutcome, recordDecisionPriceObservation } from '../services/portfolio/decisionOutcome';
+import { collectCompletedCandleObservations, collectDecisionCheckpoints, evaluateDecisionOutcome, mergeDecisionCheckpoints, recordDecisionPriceObservation } from '../services/portfolio/decisionOutcome';
 import { ApiKeyRequiredCard } from './ApiKeyRequiredCard';
 import { CoinStatsChatKeyPrompt } from './CoinStatsChatKeyPrompt';
 
@@ -372,7 +372,10 @@ export function AiQuantPanel({
       updated = recordDecisionPriceObservation(updated, item.priceUsd, item.observedAt);
     }
 
-    const checkpoints = collectDecisionCheckpoints(updated, recovered);
+    const checkpoints = mergeDecisionCheckpoints(
+      activeAnalysis.outcomeCheckpoints,
+      collectDecisionCheckpoints(updated, recovered)
+    );
     const checkpointsChanged = JSON.stringify(checkpoints) !== JSON.stringify(activeAnalysis.outcomeCheckpoints ?? []);
     if (missing.length === 0 && !checkpointsChanged) return;
 
@@ -722,7 +725,9 @@ export function AiQuantPanel({
                         </p>
                       </>
                     ) : (
-                      <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">En attente de données proches de cette échéance</p>
+                      <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+                        {checkpoint.targetAt > Date.now() ? 'Échéance à venir' : 'Données historiques indisponibles à proximité de cette échéance'}
+                      </p>
                     )}
                   </div>
                 );
