@@ -32,6 +32,7 @@ function input(weightValue: number, overrides: Partial<PortfolioFitInput> = {}) 
     confidenceScore: 75,
     compositeScore: 80,
     compositeCoveragePct: 100,
+    analysisIsFresh: true,
     ...overrides,
   };
 }
@@ -159,4 +160,16 @@ test('keeps sell sizing available even when composite buy coverage is insufficie
   }));
   assert.equal(result.suggestedSellPct, 25);
   assert.equal(result.suggestedSellAmountUsd, 75);
+});
+
+test('does not use a stale AI analysis to suggest buying or selling sizes', () => {
+  const buy = calculatePortfolioFit(input(300, { analysisIsFresh: false }));
+  assert.equal(buy.status, 'unavailable');
+  assert.equal(buy.suggestedBuyPct, 0);
+
+  const sell = calculatePortfolioFit(input(300, {
+    decision: 'PRENDRE PROFITS',
+    analysisIsFresh: false,
+  }));
+  assert.equal(sell.suggestedSellPct, 0);
 });
