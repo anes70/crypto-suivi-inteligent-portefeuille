@@ -73,7 +73,7 @@ Sur `audit/fixes-runtime-and-indicators`, les modifications suivantes ont été 
 - Tests Node natifs ajoutés pour SMA, EMA, RSI, ATR, les périodes invalides et la classification de liquidité, les faux positifs du moteur de sentiment et l'isolation du PMA entre wallets ; commande `npm test` / `bun run test`.
 - Workflow GitHub Actions `.github/workflows/ci.yml` ajouté pour installer avec Bun, exécuter le type-check, les tests et le build sur les PR et les pushes concernés.
 
-La PR est encore en brouillon. Une exécution GitHub Actions sur le commit `8bc2c2b` a réussi : installation Bun, type-check, 18 tests et build Vite. Les changements ajoutés ensuite (notamment validation des chaînes et nettoyage de config Vite) attendent une nouvelle exécution CI avant d'être considérés comme entièrement validés.
+La PR est encore en brouillon. Une exécution GitHub Actions sur le commit `a4817a0` a réussi : installation Bun, type-check, 19 tests et build Vite. Le build a encore un avertissement de taille de chunk (environ 526 kB minifiés, 157 kB gzip) ; la page de détail du token a été extraite en chunk lazy d'environ 104 kB.
 
 ## Prochain axe d'audit envisagé
 
