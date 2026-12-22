@@ -131,3 +131,15 @@ test('future fixed checkpoints remain pending and missing past checkpoints stay 
   assert.equal(checkpoints[0].targetAt, item.generatedAt + 60 * 60_000);
   assert.equal(checkpoints[2].horizon, '7d');
 });
+
+
+test('keeps an existing checkpoint when the newly loaded chart window has no matching candle', async () => {
+  const { collectDecisionCheckpoints, mergeDecisionCheckpoints } = await import('./decisionOutcome');
+  const item = analysis();
+  const previous = collectDecisionCheckpoints(item, [
+    { observedAt: item.generatedAt + 60 * 60_000 + 2 * 60_000, priceUsd: 111 },
+  ], item.generatedAt + 2 * 60 * 60_000);
+  const next = collectDecisionCheckpoints(item, [], item.generatedAt + 2 * 60 * 60_000);
+  const merged = mergeDecisionCheckpoints(previous, next);
+  assert.equal(merged[0].observation?.priceUsd, 111);
+});
