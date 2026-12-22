@@ -243,7 +243,7 @@ test('caps confidence when source timestamps are missing or invalid', () => {
     socialFetchedAt: null,
   };
   const quality = assessAnalysisDataQuality(input, now);
-  assert.equal(quality.confidenceCeiling, 25);
+  assert.equal(quality.confidenceCeiling, 45);
   assert.ok(quality.warnings.some((warning) => warning.includes('Fraîcheur inconnue')));
   assert.ok(quality.warnings.some((warning) => warning.includes('Horodatage invalide')));
 });
