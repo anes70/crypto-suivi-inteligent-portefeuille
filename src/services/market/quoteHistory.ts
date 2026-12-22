@@ -119,7 +119,7 @@ export function loadMarketQuoteHistory(assetKey: string): MarketQuoteHistoryEntr
     if (!raw) return [];
     return sanitizeMarketQuoteHistory(JSON.parse(raw)).filter((entry) => entry.assetKey === assetKey);
   } catch {
-    return [];
+    throw new Error('Impossible de lire l’historique des cours sur cet appareil.');
   }
 }
 
