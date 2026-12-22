@@ -184,7 +184,14 @@ export async function savePortfolioSnapshot(snapshot: PortfolioSnapshot): Promis
             undefined
           );
 
-          if (duplicate && snapshot.timestamp < duplicate.timestamp) return;
+          if (duplicate && snapshot.timestamp < duplicate.timestamp) {
+            for (const obsoleteDuplicate of sameMinute) {
+              if (obsoleteDuplicate.id !== undefined && obsoleteDuplicate.id !== duplicate.id) {
+                store.delete(obsoleteDuplicate.id);
+              }
+            }
+            return;
+          }
 
           const writeRequest = duplicate?.id !== undefined
             ? store.put({ ...snapshot, id: duplicate.id })
