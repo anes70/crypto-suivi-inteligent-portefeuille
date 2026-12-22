@@ -652,6 +652,7 @@ async function startServer() {
 
   app.post('/api/chains/base/balances', async (req, res) => {
     try {
+      let missingMetadataCount = 0;
       const address = String(req.body?.address || '').trim();
       const customTokens: string[] = Array.isArray(req.body?.customTokens)
         ? req.body.customTokens.filter((t: unknown) => typeof t === 'string' && isValidEvmAddress(t))
@@ -748,8 +749,7 @@ async function startServer() {
           }
         }
         if (missingMetadataCount > 0) {
-          (req as any).tokenMetadataWarning =
-            `${missingMetadataCount} token(s) ignoré(s) : métadonnées/decimals Alchemy indisponibles.`;
+          // Missing metadata is surfaced as a partial-read warning in the response.
         }
       } else {
         // Fallback: Public Base RPC (https://mainnet.base.org) for core Base tokens + user custom tokens
@@ -849,7 +849,9 @@ async function startServer() {
         apiKeyMissing: !usingAlchemy,
         apiKeyName: !usingAlchemy ? 'NEXT_PUBLIC_ALCHEMY_API_KEY' : null,
         tokens,
-        ...((req as any).tokenMetadataWarning ? { error: (req as any).tokenMetadataWarning } : {}),
+        ...(missingMetadataCount > 0
+          ? { error: `${missingMetadataCount} token(s) ignoré(s) : métadonnées/decimals Alchemy indisponibles.` }
+          : {}),
       });
     } catch (error: any) {
       res.status(502).json({
