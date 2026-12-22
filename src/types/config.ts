@@ -2,6 +2,10 @@ export interface ApiConfigStatus {
   alchemyConfigured: boolean;
   robinhoodAlchemyConfigured: boolean;
   heliusConfigured: boolean;
+  basescanConfigured?: boolean;
+  coingeckoConfigured?: boolean;
+  coinstatsConfigured?: boolean;
+  coinmarketcapConfigured?: boolean;
   groqConfigured: boolean;
   geminiConfigured: boolean;
   basePublicRpc: string;
