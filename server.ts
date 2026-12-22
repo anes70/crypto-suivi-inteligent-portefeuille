@@ -6,6 +6,7 @@ import { createServer as createViteServer } from 'vite';
 import { isValidEvmAddress, isValidSolanaAddress } from './src/utils/validators';
 import { normalizeOhlcvRows } from './src/utils/ohlcv';
 import { formatUnits, parseRawTokenAmount } from './src/utils/units';
+import { getUsableDexPairPrice, selectBestDexPairs } from './src/services/portfolio/dexscreenerPairSelection';
 import {
   getGeminiApiKey,
   getGroqApiKey,
@@ -542,62 +543,44 @@ async function fetchDexScreenerPrices(
       }
     }
 
-    // Keep only pairs whose base token is one of the requested assets.
     // DexScreener's priceUsd is the base-token price, not the quote-token price.
-    const bestPairByAddress = new Map<string, any>();
-    const liquidityByAddress = new Map<string, number>();
-    for (const pair of pairs) {
-      if (!pair || pair.chainId !== chain || !pair.baseToken?.address) continue;
-      const addrKey = isEvm ? pair.baseToken.address.toLowerCase() : pair.baseToken.address;
-      if (!chunk.includes(addrKey)) continue;
-
-      const rawLiquidity = Number(pair.liquidity?.usd);
-      const liquidity = Number.isFinite(rawLiquidity) && rawLiquidity >= 0 ? rawLiquidity : -1;
-      const rawPrice = Number(pair.priceUsd);
-      const hasValidPrice = Number.isFinite(rawPrice) && rawPrice > 0;
-      const existing = bestPairByAddress.get(addrKey);
-      const existingLiquidity = liquidityByAddress.get(addrKey) ?? -1;
-      const existingHasValidPrice =
-        existing !== undefined &&
-        Number.isFinite(Number(existing.priceUsd)) &&
-        Number(existing.priceUsd) > 0;
-
-      // Prefer a pair with a usable price, then the deepest available liquidity.
-      if (
-        !existing ||
-        (hasValidPrice && !existingHasValidPrice) ||
-        (hasValidPrice === existingHasValidPrice && liquidity > existingLiquidity)
-      ) {
-        bestPairByAddress.set(addrKey, pair);
-        liquidityByAddress.set(addrKey, liquidity);
-      }
-    }
+    // Select the deepest valid market, and never trust a price from a zero-liquidity pool.
+    const bestPairByAddress = selectBestDexPairs(chain, chunk, pairs);
 
     for (const addr of chunk) {
       const pair = bestPairByAddress.get(addr);
       if (pair) {
-        const parsedPrice = Number(pair.priceUsd);
-        const parsedChange = Number(pair.priceChange?.h24);
-        const parsedLiquidity = Number(pair.liquidity?.usd);
-        const parsedFdv = Number(pair.fdv);
+        const parsedPrice = getUsableDexPairPrice(pair);
+        const parsedChange = Number((pair as any).priceChange?.h24);
+        const rawLiquidity = (pair as any).liquidity?.usd;
+        const parsedLiquidity = Number(rawLiquidity);
+        const rawFdv = (pair as any).fdv;
+        const parsedFdv = Number(rawFdv);
         results[addr] = {
           address: addr,
-          priceUsd:
-            Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : null,
+          priceUsd: parsedPrice,
           priceChange24h:
-            pair.priceChange?.h24 !== undefined &&
+            (pair as any).priceChange?.h24 !== undefined &&
+            (pair as any).priceChange?.h24 !== null &&
+            (pair as any).priceChange?.h24 !== '' &&
             Number.isFinite(parsedChange) &&
             parsedChange > -100
               ? parsedChange
               : null,
           liquidityUsd:
-            pair.liquidity?.usd !== undefined &&
+            rawLiquidity !== undefined &&
+            rawLiquidity !== null &&
+            rawLiquidity !== '' &&
             Number.isFinite(parsedLiquidity) &&
             parsedLiquidity >= 0
               ? parsedLiquidity
               : null,
           fdv:
-            pair.fdv !== undefined && Number.isFinite(parsedFdv) && parsedFdv >= 0
+            rawFdv !== undefined &&
+            rawFdv !== null &&
+            rawFdv !== '' &&
+            Number.isFinite(parsedFdv) &&
+            parsedFdv >= 0
               ? parsedFdv
               : null,
           symbol: pair.baseToken?.symbol || undefined,
