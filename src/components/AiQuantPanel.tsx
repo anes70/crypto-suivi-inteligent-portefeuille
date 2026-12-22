@@ -375,7 +375,7 @@ export function AiQuantPanel({
     const missing = recovered.filter((item) => !knownTimes.has(item.observedAt));
     let updated = activeAnalysis;
     for (const item of missing) {
-      updated = recordDecisionPriceObservation(updated, item.priceUsd, item.observedAt);
+      updated = recordDecisionPriceObservation(updated, item.priceUsd, item.observedAt, item.source);
     }
 
     const checkpoints = mergeDecisionCheckpoints(
@@ -761,7 +761,7 @@ export function AiQuantPanel({
                           {formatTokenPrice(checkpoint.observation.priceUsd)} · {outcome.returnPct >= 0 ? '+' : ''}{outcome.returnPct.toFixed(2)}%
                         </p>
                         <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                          {outcome.status === 'aligned' ? 'Direction cohérente'
+                          {checkpoint.observation.source === 'ohlcv' ? 'Clôture OHLCV' : 'Relevé manuel'} · {outcome.status === 'aligned' ? 'Direction cohérente'
                             : outcome.status === 'opposed' ? 'Direction opposée'
                             : outcome.status === 'neutral' ? 'Variation neutre'
                             : outcome.status === 'not_directional' ? 'Non directionnel' : 'Non évaluable'}
@@ -797,7 +797,7 @@ export function AiQuantPanel({
                   <div key={observation.observedAt} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/70 dark:border-slate-700/70 px-3 py-2">
                     <div className="space-y-0.5">
                       <p className="text-xs font-mono text-slate-800 dark:text-slate-100">{formatTokenPrice(observation.priceUsd)} · {delta}{outcome.returnPct.toFixed(2)}%</p>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400">{date} · {Math.floor(outcome.elapsedMs / 3_600_000)} h après l’analyse</p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">{observation.source === 'ohlcv' ? 'Clôture OHLCV' : 'Relevé manuel'} · {date} · {Math.floor(outcome.elapsedMs / 3_600_000)} h après l’analyse</p>
                     </div>
                     <span className={`text-[10px] font-semibold ${statusClass}`}>{statusLabel}</span>
                   </div>
