@@ -63,7 +63,7 @@ interface PendingTransfer {
 // a minimum balance threshold.
 function quantityTolerance(...values: number[]): number {
   const scale = Math.max(...values.map((value) => Math.abs(value)), Number.MIN_VALUE);
-  return Math.max(Number.EPSILON * 16, scale * 1e-10);
+  return Math.max(Number.MIN_VALUE, scale * 1e-10);
 }
 
 function subtractWithoutNegativeRemainder(balance: number, amount: number): number {
