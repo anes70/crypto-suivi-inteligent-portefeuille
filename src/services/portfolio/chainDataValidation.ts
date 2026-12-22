@@ -57,7 +57,7 @@ export function sanitizeChainFetchResult(
       (decimals as number) < 0 ||
       (decimals as number) > (isEvmChain(expectedChain) ? 36 : 255) ||
       typeof rawBalance !== 'string' ||
-      !/^\\d+$/.test(rawBalance) ||
+      !/^\d+$/.test(rawBalance) ||
       typeof token.isNative !== 'boolean'
     ) {
       rejectedCount += 1;
