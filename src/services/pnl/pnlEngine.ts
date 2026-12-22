@@ -32,7 +32,20 @@ export function computeTokenPnl(
     };
   }
 
-  const costBasisUsd = entry.avgBuyPriceUsd * holding.balance;
+  const validBalance = Number.isFinite(holding.balance) && holding.balance >= 0;
+  const validCurrentValue = Number.isFinite(holding.valueUsd) && holding.valueUsd >= 0;
+  const costBasisUsd = validBalance ? entry.avgBuyPriceUsd * holding.balance : Number.NaN;
+  if (!Number.isFinite(costBasisUsd) || costBasisUsd < 0 || !validCurrentValue) {
+    return {
+      avgBuyPriceUsd: entry.avgBuyPriceUsd,
+      costBasisUsd: null,
+      currentValueUsd: validCurrentValue ? holding.valueUsd : 0,
+      unrealizedPnlUsd: null,
+      roiPercent: null,
+      source: entry.source,
+    };
+  }
+
   if (holding.priceUsd === null || !Number.isFinite(holding.priceUsd) || holding.priceUsd <= 0) {
     return {
       avgBuyPriceUsd: entry.avgBuyPriceUsd,
@@ -46,6 +59,16 @@ export function computeTokenPnl(
 
   const unrealizedPnlUsd = holding.valueUsd - costBasisUsd;
   const roiPercent = costBasisUsd > 0 ? (unrealizedPnlUsd / costBasisUsd) * 100 : null;
+  if (!Number.isFinite(unrealizedPnlUsd) || (roiPercent !== null && !Number.isFinite(roiPercent))) {
+    return {
+      avgBuyPriceUsd: entry.avgBuyPriceUsd,
+      costBasisUsd,
+      currentValueUsd: holding.valueUsd,
+      unrealizedPnlUsd: null,
+      roiPercent: null,
+      source: entry.source,
+    };
+  }
 
   return {
     avgBuyPriceUsd: entry.avgBuyPriceUsd,
