@@ -605,6 +605,8 @@ export function TokenDetailPage({
         <AiQuantPanel
           holding={holding}
           totalPortfolioUsd={totalPortfolioUsd}
+          allHoldings={allHoldings}
+          portfolioDataComplete={portfolio.portfolioDataComplete}
           livePriceUsd={livePrice ?? 0}
           metrics={metrics}
           classification={classification}
