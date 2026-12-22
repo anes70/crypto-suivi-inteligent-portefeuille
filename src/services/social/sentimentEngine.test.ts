@@ -1,0 +1,68 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { analyzeSocialPulse } from './sentimentEngine';
+import type { SocialPulsePayload } from '../../types/social';
+
+function makePayload(title: string, symbol = 'TEST', name = 'Test Token'): SocialPulsePayload {
+  return {
+    chain: 'base',
+    address: '0x0000000000000000000000000000000000000001',
+    symbol,
+    name,
+    coingeckoId: null,
+    categories: [],
+    officialLinks: {
+      website: null,
+      twitter: null,
+      telegram: null,
+      discord: null,
+      github: null,
+      reddit: null,
+      coingeckoUrl: null,
+    },
+    coingeckoSentiment: {
+      votesUpPercent: null,
+      votesDownPercent: null,
+      watchlistUsers: null,
+    },
+    communityMetrics: {
+      twitterFollowers: null,
+      redditSubscribers: null,
+      redditAvgPosts48h: null,
+      redditAvgComments48h: null,
+      telegramUsers: null,
+    },
+    developerActivity: {
+      githubStars: null,
+      githubForks: null,
+      commits4Weeks: null,
+      pullRequestsMerged: null,
+      closedIssues: null,
+    },
+    redditPosts: [],
+    news: [{
+      id: '1',
+      title,
+      body: '',
+      source: 'Test',
+      url: 'https://example.com',
+      imageUrl: null,
+      publishedAt: Date.now(),
+      categories: '',
+    }],
+    fetchedAt: Date.now(),
+  };
+}
+
+test('the substring "sec" in "security" does not create a negative sentiment', () => {
+  const result = analyzeSocialPulse(makePayload('Security update'));
+  assert.equal(result.feed[0].sentiment, 'Neutre');
+  assert.equal(result.sentimentLabel, 'Neutre');
+});
+
+test('the letters "ai" inside "paid" do not create an AI narrative match', () => {
+  const result = analyzeSocialPulse(makePayload('Paid feature update', 'PAID', 'Paid Project'));
+  const aiNarrative = result.narratives.find((item) => item.narrative === 'AI');
+  assert.equal(aiNarrative?.score, 0);
+  assert.equal(result.dominantNarrative, 'Infrastructure / Autre');
+});
