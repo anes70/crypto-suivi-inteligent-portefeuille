@@ -19,7 +19,7 @@ Each candle must provide:
 A signal includes:
 
 - `decision`: Meridian decision label.
-- `generatedAtMs`: when the decision became available.
+- `generatedAtMs`: when the decision became available. It must be at or after the signal candle's close and strictly before the next candle's open; a signal timestamp equal to the next open is rejected because it cannot be assumed available before that execution.
 - `suggestedBuyPortfolioPct`: buy notional as a percentage of total portfolio equity.
 - `suggestedSellPositionPct`: sale as a percentage of the current asset units.
 
