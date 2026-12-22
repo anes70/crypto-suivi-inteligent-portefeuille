@@ -33,6 +33,7 @@ export function sanitizeChainFetchResult(
   }
 
   const tokens: RawChainToken[] = [];
+  const seenTokenKeys = new Set<string>();
   let rejectedCount = 0;
 
   for (const candidate of data.tokens) {
@@ -51,11 +52,17 @@ export function sanitizeChainFetchResult(
       !validAddress ||
       !Number.isInteger(decimals) ||
       (decimals as number) < 0 ||
-      (decimals as number) > 255 ||
+      (decimals as number) > (isEvmChain(expectedChain) ? 36 : 255) ||
       typeof rawBalance !== 'string' ||
       !/^\d+$/.test(rawBalance) ||
       typeof token.isNative !== 'boolean'
     ) {
+      rejectedCount += 1;
+      continue;
+    }
+
+    const tokenKey = `${normalizeAddress(address)}:${token.isNative ? 'native' : 'token'}`;
+    if (seenTokenKeys.has(tokenKey)) {
       rejectedCount += 1;
       continue;
     }
@@ -73,6 +80,7 @@ export function sanitizeChainFetchResult(
       continue;
     }
 
+    seenTokenKeys.add(tokenKey);
     tokens.push({
       address,
       symbol: typeof token.symbol === 'string' && token.symbol.trim() ? token.symbol.slice(0, 40) : 'TOKEN',
@@ -87,7 +95,7 @@ export function sanitizeChainFetchResult(
 
   const existingError = typeof data.error === 'string' && data.error.trim() ? data.error.trim() : '';
   const validationError = rejectedCount > 0
-    ? `${rejectedCount} actif(s) ignoré(s) : solde brut ou métadonnées invalides.`
+    ? `${rejectedCount} actif(s) ignoré(s) : solde brut, métadonnées invalides ou doublons.`
     : '';
   const combinedError = [existingError, validationError].filter(Boolean).join(' ');
 
