@@ -102,7 +102,7 @@ test('unclassified events make the ledger incomplete instead of changing cost ba
 test('unmatched transfers and oversold balances are flagged as incomplete', () => {
   const result = calculateTransactionLedger([
     event({ id: 'buy', type: 'buy', amount: 1, valueUsd: 5 }),
-    event({ id: 'out', type: 'transfer_out', timestamp: 2, transferId: 'missing', amount: 1 }),
+    event({ id: 'out', type: 'transfer_out', timestamp: 2, transferId: 'missing', amount: 1, counterpartyWalletAddress: walletB }),
     event({ id: 'sell', type: 'sell', timestamp: 3, amount: 1, valueUsd: 10 }),
   ]);
 
@@ -153,8 +153,8 @@ test('EVM addresses are case-insensitive while Solana addresses remain case-sens
 
 test('same-timestamp transfer events debit before crediting even when IDs sort oppositely', () => {
   const result = calculateTransactionLedger([
-    event({ id: '00-in', type: 'transfer_in', walletAddress: walletB, timestamp: 2, amount: 1, transferId: 'same-time', counterpartyWalletAddress: walletB }),
-    event({ id: '99-out', type: 'transfer_out', timestamp: 2, amount: 1, transferId: 'same-time', counterpartyWalletAddress: walletA }),
+    event({ id: '00-in', type: 'transfer_in', walletAddress: walletB, timestamp: 2, amount: 1, transferId: 'same-time', counterpartyWalletAddress: walletA }),
+    event({ id: '99-out', type: 'transfer_out', timestamp: 2, amount: 1, transferId: 'same-time', counterpartyWalletAddress: walletB }),
     event({ id: 'buy', type: 'buy', timestamp: 1, amount: 2, valueUsd: 20 }),
   ]);
 
