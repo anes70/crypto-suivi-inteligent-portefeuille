@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
+import { isValidEvmAddress, isValidSolanaAddress } from './src/utils/validators';
 import {
   getGeminiApiKey,
   getGroqApiKey,
@@ -1422,8 +1423,11 @@ async function startServer() {
       const rawAddress = String(req.body?.address || '').trim();
       const address = chain !== 'solana' ? rawAddress.toLowerCase() : rawAddress;
 
-      if (!address) {
-        res.status(400).json({ error: 'Adresse du contrat manquante.' });
+      const validAddress = chain === 'solana'
+        ? isValidSolanaAddress(address)
+        : isValidEvmAddress(address);
+      if (!validAddress) {
+        res.status(400).json({ error: 'Adresse de token invalide pour ce réseau.' });
         return;
       }
 
@@ -1565,15 +1569,32 @@ async function startServer() {
     try {
       const chain = normalizeActiveChain(req.body?.chain);
       const poolAddress = String(req.body?.poolAddress || '').trim();
+      const rawTimeframe = req.body?.timeframe ?? 'hour';
       const timeframe =
-        req.body?.timeframe === 'day' || req.body?.timeframe === 'minute'
-          ? req.body.timeframe
-          : 'hour';
-      const aggregate = Number(req.body?.aggregate || 1);
-      const limit = Math.min(300, Math.max(30, Number(req.body?.limit || 220)));
+        rawTimeframe === 'day' || rawTimeframe === 'minute' || rawTimeframe === 'hour'
+          ? rawTimeframe
+          : null;
+      const aggregate = Number(req.body?.aggregate ?? 1);
+      const requestedLimit = Number(req.body?.limit ?? 220);
+      const limit = Math.min(300, Math.max(30, requestedLimit));
+      const validPoolAddress = chain === 'solana'
+        ? isValidSolanaAddress(poolAddress)
+        : isValidEvmAddress(poolAddress);
 
-      if (!poolAddress) {
-        res.status(400).json({ error: 'Adresse de pool requise pour les bougies OHLCV.' });
+      if (!validPoolAddress) {
+        res.status(400).json({ error: 'Adresse de pool invalide pour ce réseau.' });
+        return;
+      }
+      if (!timeframe) {
+        res.status(400).json({ error: 'Unité OHLCV invalide.' });
+        return;
+      }
+      if (!Number.isInteger(aggregate) || aggregate < 1 || aggregate > 60) {
+        res.status(400).json({ error: 'Agrégation OHLCV invalide (entier entre 1 et 60 attendu).' });
+        return;
+      }
+      if (!Number.isFinite(requestedLimit)) {
+        res.status(400).json({ error: 'Limite OHLCV invalide.' });
         return;
       }
 
