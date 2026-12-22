@@ -181,3 +181,22 @@ test('rejects invalid technical and social values when assessing data coverage',
   assert.equal(quality.confidenceCeiling, 45);
   assert.equal(quality.warnings.length, 2);
 });
+
+
+test('rejects non-finite or non-positive strategic price levels', () => {
+  assert.throws(() => validateSpotPriceLevels(100, {
+    targetPriceUsd: Number.NaN,
+    takeProfitUsd: 120,
+    stopLossUsd: 90,
+  }), /doit être un nombre positif et fini/);
+  assert.throws(() => validateSpotPriceLevels(100, {
+    targetPriceUsd: 125,
+    takeProfitUsd: Number.POSITIVE_INFINITY,
+    stopLossUsd: 90,
+  }), /doit être un nombre positif et fini/);
+  assert.throws(() => validateSpotPriceLevels(100, {
+    targetPriceUsd: 125,
+    takeProfitUsd: 120,
+    stopLossUsd: 0,
+  }), /doit être un nombre positif et fini/);
+});
