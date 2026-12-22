@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   isValidPortfolioSnapshot,
+  isValidTrackedWallet,
+  sanitizeTrackedWallets,
   MAX_SNAPSHOTS_PER_WALLET,
   SNAPSHOT_INTERVAL_MS,
   upsertPortfolioSnapshots,
@@ -73,4 +75,54 @@ test('history is capped independently for each wallet signature', () => {
 
   assert.equal(bounded.length, MAX_SNAPSHOTS_PER_WALLET);
   assert.equal(bounded[0].timestamp, 11 * SNAPSHOT_INTERVAL_MS);
+});
+
+
+function wallet(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'wallet-1',
+    chain: 'base',
+    address: '0x0000000000000000000000000000000000000001',
+    label: 'Main wallet',
+    mode: 'watch',
+    addedAt: 1,
+    enabled: true,
+    ...overrides,
+  };
+}
+
+test('tracked wallet validation rejects malformed persisted records', () => {
+  assert.equal(isValidTrackedWallet(wallet()), true);
+  assert.equal(isValidTrackedWallet(wallet({ chain: 'unknown' })), false);
+  assert.equal(isValidTrackedWallet(wallet({ address: 'not-an-address' })), false);
+  assert.equal(isValidTrackedWallet(wallet({ enabled: 'true' })), false);
+  assert.equal(isValidTrackedWallet(wallet({ addedAt: Number.NaN })), false);
+});
+
+test('wallet sanitizer drops malformed records and deduplicates EVM addresses case-insensitively', () => {
+  const result = sanitizeTrackedWallets([
+    wallet(),
+    wallet({ id: 'duplicate-evm', address: '0x0000000000000000000000000000000000000001'.toUpperCase().replace('0X', '0x') }),
+    wallet({ id: 'bad', address: 123 }),
+    null,
+  ]);
+
+  assert.equal(result.length, 1);
+  assert.equal(result[0].id, 'wallet-1');
+});
+
+test('wallet sanitizer preserves distinct Solana addresses that differ by case', () => {
+  const first = wallet({
+    id: 'sol-1',
+    chain: 'solana',
+    address: 'Abcdefghijklmnopqrstuvwxyz123456789',
+  });
+  const second = wallet({
+    id: 'sol-2',
+    chain: 'solana',
+    address: 'abcdefghijklmnopqrstuvwxyz123456789',
+  });
+
+  const result = sanitizeTrackedWallets([first, second]);
+  assert.equal(result.length, 2);
 });
