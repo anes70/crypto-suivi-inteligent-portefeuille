@@ -49,18 +49,15 @@ test('calculates only finite positive provider prices', () => {
 });
 
 
-test('detects an outlier only when two fresh providers agree', () => {
+test('requires timestamps before using three providers for anomaly detection', () => {
   const result = detectMarketPriceAnomaly([
     { provider: 'CoinMarketCap', priceUsd: 100, updatedAt: '2026-12-22T12:00:00.000Z' },
     { provider: 'CoinStats', priceUsd: 101 },
     { provider: 'CoinGecko', priceUsd: 120, updatedAt: '2026-12-22T12:01:00.000Z' },
   ], { nowMs: Date.parse('2026-12-22T12:02:00.000Z') });
-  assert.equal(result.status, 'outlier');
-  if (result.status === 'outlier') {
-    assert.equal(result.outlierProvider, 'CoinGecko');
-    assert.deepEqual(result.consensusProviders, ['CoinMarketCap', 'CoinStats']);
-    assert.ok(result.outlierDeviationPercent > 18);
-  }
+  assert.equal(result.status, 'divergence');
+  assert.deepEqual(result.comparedProviders, ['CoinMarketCap', 'CoinGecko']);
+  assert.deepEqual(result.unknownFreshnessProviders, ['CoinStats']);
 });
 
 test('does not assign blame when two providers disagree', () => {
@@ -71,31 +68,51 @@ test('does not assign blame when two providers disagree', () => {
   assert.equal(result.status, 'divergence');
 });
 
-test('ignores stale observations and reports their providers', () => {
+test('ignores stale and future observations', () => {
   const result = detectMarketPriceAnomaly([
     { provider: 'CoinMarketCap', priceUsd: 100, updatedAt: '2026-12-22T11:00:00.000Z' },
-    { provider: 'CoinStats', priceUsd: 101 },
+    { provider: 'CoinStats', priceUsd: 101, updatedAt: '2026-12-22T12:03:00.000Z' },
     { provider: 'CoinGecko', priceUsd: 120, updatedAt: '2026-12-22T12:01:00.000Z' },
   ], { nowMs: Date.parse('2026-12-22T12:02:00.000Z') });
-  assert.equal(result.status, 'divergence');
+  assert.equal(result.status, 'insufficient-data');
   assert.deepEqual(result.staleProviders, ['CoinMarketCap']);
-  assert.deepEqual(result.comparedProviders, ['CoinStats', 'CoinGecko']);
+  assert.deepEqual(result.unknownFreshnessProviders, ['CoinStats']);
+  assert.deepEqual(result.comparedProviders, ['CoinGecko']);
 });
 
-test('does not call close prices anomalous and handles invalid values', () => {
+test('rejects duplicate provider observations instead of counting them as consensus', () => {
+  const result = detectMarketPriceAnomaly([
+    { provider: 'CoinMarketCap', priceUsd: 100, updatedAt: '2026-12-22T12:00:00.000Z' },
+    { provider: 'CoinMarketCap', priceUsd: 101, updatedAt: '2026-12-22T12:00:00.000Z' },
+    { provider: 'CoinGecko', priceUsd: 102, updatedAt: '2026-12-22T12:00:00.000Z' },
+  ], { nowMs: Date.parse('2026-12-22T12:02:00.000Z') });
+  assert.equal(result.status, 'insufficient-data');
+  assert.deepEqual(result.duplicateProviders, ['CoinMarketCap']);
+});
+
+test('does not use a future timestamp as fresh market data', () => {
+  const result = detectMarketPriceAnomaly([
+    { provider: 'CoinMarketCap', priceUsd: 100, updatedAt: '2026-12-22T12:03:00.000Z' },
+    { provider: 'CoinGecko', priceUsd: 102, updatedAt: '2026-12-22T12:01:00.000Z' },
+  ], { nowMs: Date.parse('2026-12-22T12:02:00.000Z') });
+  assert.equal(result.status, 'insufficient-data');
+  assert.deepEqual(result.unknownFreshnessProviders, ['CoinMarketCap']);
+});
+
+test('classifies agreement only from two fresh, timestamped providers', () => {
   const agreement = detectMarketPriceAnomaly([
-    { provider: 'CoinMarketCap', priceUsd: 100 },
-    { provider: 'CoinStats', priceUsd: 102 },
-    { provider: 'CoinGecko', priceUsd: 101 },
-  ]);
+    { provider: 'CoinMarketCap', priceUsd: 100, updatedAt: '2026-12-22T12:00:00.000Z' },
+    { provider: 'CoinGecko', priceUsd: 102, updatedAt: '2026-12-22T12:01:00.000Z' },
+  ], { nowMs: Date.parse('2026-12-22T12:02:00.000Z') });
   assert.equal(agreement.status, 'agreement');
+  if (agreement.status === 'agreement') assert.ok(agreement.spreadPercent < 3);
+
   const insufficient = detectMarketPriceAnomaly([
-    { provider: 'CoinMarketCap', priceUsd: Number.NaN },
-    { provider: 'CoinGecko', priceUsd: -2 },
+    { provider: 'CoinMarketCap', priceUsd: Number.NaN, updatedAt: '2026-12-22T12:00:00.000Z' },
+    { provider: 'CoinGecko', priceUsd: -2, updatedAt: '2026-12-22T12:00:00.000Z' },
   ]);
   assert.equal(insufficient.status, 'insufficient-data');
 });
-
 
 test('resolves a unique CoinStats asset without requiring a CMC quote', () => {
   const match = resolveCoinStatsQuoteForAsset([quote()], {
