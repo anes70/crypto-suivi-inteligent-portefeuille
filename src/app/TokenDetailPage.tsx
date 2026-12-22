@@ -339,7 +339,7 @@ export function TokenDetailPage({
   };
 
   const normalizedAssetName = (value: string | null | undefined) =>
-    value?.trim().toLowerCase().replace(/\\s+/g, ' ') ?? '';
+    value?.trim().toLowerCase().replace(/\s+/g, ' ') ?? '';
   const comparableCoinStatsCandidates = cmcQuote
     ? coinStatsQuotes.filter((quote) => {
         if (quote.symbol.trim().toUpperCase() !== cmcQuote.symbol.trim().toUpperCase()) return false;
