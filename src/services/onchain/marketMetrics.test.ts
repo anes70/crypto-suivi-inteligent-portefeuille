@@ -16,6 +16,7 @@ test('unknown liquidity is not classified as measured zero liquidity', () => {
   assert.equal(result.sector, 'Écosystème / Mid-Cap');
   assert.equal(result.riskLevel, 'Modéré');
   assert.equal(result.liquidityLabel, 'Non mesurée');
+  assert.equal(result.liquidityScore, null);
 });
 
 test('known very low liquidity remains a high-risk signal', () => {
