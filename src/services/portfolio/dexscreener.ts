@@ -14,6 +14,16 @@ function nullableFiniteNumber(
     : null;
 }
 
+function safeHttpUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 2048) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Treat the API response as untrusted input. Keep only entries whose address
  * matches their map key and whose numeric fields are finite and in valid ranges.
@@ -47,8 +57,8 @@ export function sanitizeDexPriceMap(
       fdv,
       ...(typeof candidate.symbol === 'string' ? { symbol: candidate.symbol.slice(0, 40) } : {}),
       ...(typeof candidate.name === 'string' ? { name: candidate.name.slice(0, 100) } : {}),
-      ...(typeof candidate.imageUrl === 'string' ? { imageUrl: candidate.imageUrl } : {}),
-      ...(typeof candidate.pairUrl === 'string' ? { pairUrl: candidate.pairUrl } : {}),
+      ...(safeHttpUrl(candidate.imageUrl) ? { imageUrl: safeHttpUrl(candidate.imageUrl) } : {}),
+      ...(safeHttpUrl(candidate.pairUrl) ? { pairUrl: safeHttpUrl(candidate.pairUrl) } : {}),
       ...(typeof candidate.dexId === 'string' ? { dexId: candidate.dexId.slice(0, 80) } : {}),
     };
   }
