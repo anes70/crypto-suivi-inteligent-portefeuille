@@ -52,7 +52,7 @@ function setSession(res: ApiResponse, expires: string, key: Buffer) {
   res.setHeader('Set-Cookie', COOKIE + '=' + encodeURIComponent(expires + '.' + signature(expires, key)) + '; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=' + SESSION_SECONDS);
 }
 function clearSession(res: ApiResponse) {
-  res.setHeader('Set-Cookie', COOKIE + '=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0');
+  res.setHeader('Set-Cookie', COOKIE + '=; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=0');
 }
 function passwordMatches(candidate: string, expected: string): boolean {
   const a = createHash('sha256').update(candidate, 'utf8').digest();
