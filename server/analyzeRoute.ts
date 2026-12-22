@@ -95,11 +95,74 @@ function extractJsonObject(rawText: string): any {
   }
 }
 
+export interface AnalysisDataQuality {
+  availableSections: number;
+  totalSections: 3;
+  confidenceCeiling: number;
+  warnings: string[];
+}
+
+export function assessAnalysisDataQuality(payload: AnalyzeTokenPayload): AnalysisDataQuality {
+  const onchain = payload.onchain;
+  const technical = payload.technical;
+  const social = payload.social;
+
+  const hasOnchain =
+    [onchain.liquidityUsd, onchain.volume24hUsd, onchain.priceChange24hPct,
+      onchain.buys24h, onchain.sells24h].filter(
+      (value) => typeof value === 'number' && Number.isFinite(value)
+    ).length >= 2;
+
+  const technicalIndicators = [
+    technical.rsi14,
+    technical.macdHistogram,
+    technical.ema20,
+    technical.ema50,
+    technical.ema200,
+    technical.bollingerUpper,
+    technical.bollingerLower,
+  ].filter((value) => typeof value === 'number' && Number.isFinite(value)).length;
+  const hasTechnical =
+    Number.isInteger(technical.candleCount) &&
+    technical.candleCount >= 30 &&
+    technicalIndicators >= 3;
+
+  const hasSocial =
+    Boolean(social.sentimentLabel) ||
+    [social.positivePct, social.buzzIndex, social.cgVotesUpPct,
+      social.watchlistUsers, social.newsCount, social.redditCount].some(
+      (value) => typeof value === 'number' && Number.isFinite(value)
+    );
+
+  const sections = [
+    { label: 'métriques on-chain', available: hasOnchain },
+    { label: 'analyse technique', available: hasTechnical },
+    { label: 'données sociales', available: hasSocial },
+  ];
+  const availableSections = sections.filter((section) => section.available).length;
+  const warnings = sections
+    .filter((section) => !section.available)
+    .map((section) => `Données insuffisantes pour la section ${section.label}.`);
+
+  // A sparse payload must not receive a high model-generated confidence score.
+  const confidenceCeiling = availableSections === 3 ? 100
+    : availableSections === 2 ? 65
+      : availableSections === 1 ? 45 : 25;
+
+  return {
+    availableSections,
+    totalSections: 3,
+    confidenceCeiling,
+    warnings,
+  };
+}
+
 function normalizeAiOutput(
   parsed: any,
   currentPriceUsd: number,
   provider: AiProvider,
-  model: string
+  model: string,
+  dataQuality: AnalysisDataQuality
 ): AiTokenAnalysis {
   if (!Number.isFinite(currentPriceUsd) || currentPriceUsd <= 0) {
     throw new Error('Prix de référence invalide : impossible de valider les niveaux stratégiques.');
@@ -133,7 +196,10 @@ function normalizeAiOutput(
     decision: normalizeDecision(parsed?.decision),
     summary: parsed.summary.trim(),
     scores: {
-      confidence: requireScore(parsed?.scores?.confidence, 'confidence'),
+      confidence: Math.min(
+        requireScore(parsed?.scores?.confidence, 'confidence'),
+        dataQuality.confidenceCeiling
+      ),
       risk: requireScore(parsed?.scores?.risk, 'risk'),
       potential: requireScore(parsed?.scores?.potential, 'potential'),
       reinforcementStrength: requireScore(parsed?.scores?.reinforcementStrength, 'renforcement'),
@@ -157,6 +223,7 @@ function normalizeAiOutput(
     model,
     generatedAt: Date.now(),
     priceAtAnalysisUsd: currentPriceUsd,
+    dataQualityWarnings: dataQuality.warnings,
   };
 }
 
@@ -260,7 +327,8 @@ async function callGroqAnalyze(
     parsed,
     payload.token.currentPriceUsd,
     'groq',
-    GROQ_MODEL
+    GROQ_MODEL,
+    assessAnalysisDataQuality(payload)
   );
 }
 
@@ -373,7 +441,8 @@ async function callGeminiAnalyze(
       parsed,
       payload.token.currentPriceUsd,
       'gemini',
-      modelName
+      modelName,
+      assessAnalysisDataQuality(payload)
     );
   };
 
