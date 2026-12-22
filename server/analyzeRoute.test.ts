@@ -237,6 +237,13 @@ test('excludes stale source sections and lowers the confidence ceiling', () => {
 test('caps confidence when source timestamps are missing or invalid', () => {
   const input = payload();
   const now = 1_800_000_000_000;
+  input.onchain.liquidityUsd = 125000;
+  input.onchain.volume24hUsd = 25000;
+  input.technical.candleCount = 50;
+  input.technical.rsi14 = 55;
+  input.technical.macdHistogram = 0.02;
+  input.technical.ema20 = 1.02;
+  input.social.sentimentLabel = 'Neutre';
   input.dataFreshness = {
     onchainFetchedAt: null,
     technicalLastCandleAt: now + 5 * 60_000,
