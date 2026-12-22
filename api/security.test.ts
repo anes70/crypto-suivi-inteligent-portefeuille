@@ -87,10 +87,38 @@ test('auth endpoint rejects a wrong password and creates a signed HttpOnly sessi
   assert.deepEqual(JSON.parse(status.body), { authenticated: true });
 });
 
+test('changing the access password invalidates old sessions but preserves encrypted keys for the next login', async () => {
+  setup();
+  const { getDecryptedProviderKey } = await import('./keys');
+  const login = invoke(authHandler as never, 'POST', { password: PASSWORD });
+  const oldSessionCookie = cookieFrom(login);
+  const saved = invoke(keysHandler as never, 'POST', { provider: 'coinstats', apiKey: 'secret-api-key-123' }, oldSessionCookie);
+  const encryptedKeyCookie = cookieFrom(saved);
+
+  const replacementPassword = 'replacement-password-with-more-than-16-chars';
+  process.env.MERIDIAN_ACCESS_PASSWORD = replacementPassword;
+
+  const oldSessionStatus = invoke(authHandler as never, 'GET', undefined, oldSessionCookie);
+  assert.deepEqual(JSON.parse(oldSessionStatus.body), { authenticated: false });
+  const oldKeyAccess = invoke(keysHandler as never, 'GET', undefined, oldSessionCookie + '; ' + encryptedKeyCookie);
+  assert.equal(oldKeyAccess.statusCode, 401);
+  assert.equal(getDecryptedProviderKey(request('GET', undefined, oldSessionCookie + '; ' + encryptedKeyCookie), 'coinstats'), null);
+
+  const oldPasswordLogin = invoke(authHandler as never, 'POST', { password: PASSWORD });
+  assert.equal(oldPasswordLogin.statusCode, 401);
+  const newPasswordLogin = invoke(authHandler as never, 'POST', { password: replacementPassword });
+  assert.equal(newPasswordLogin.statusCode, 200);
+  const newSessionCookie = cookieFrom(newPasswordLogin);
+  const restoredKeys = invoke(keysHandler as never, 'GET', undefined, newSessionCookie + '; ' + encryptedKeyCookie);
+  assert.equal(restoredKeys.statusCode, 200);
+  assert.equal(JSON.parse(restoredKeys.body).configured.coinstats, true);
+  assert.equal(getDecryptedProviderKey(request('GET', undefined, newSessionCookie + '; ' + encryptedKeyCookie), 'coinstats'), 'secret-api-key-123');
+});
+
 test('auth endpoint rejects expired sessions and signatures that have been tampered with', async () => {
   setup();
   const { createHash, createHmac } = await import('node:crypto');
-  const signingKey = createHash('sha256').update('meridian-auth-session-v1:').update(SECRET).digest();
+  const signingKey = createHash('sha256').update('meridian-auth-session-v1:').update(SECRET).update(':').update(PASSWORD).digest();
   const expiredAt = String(Math.floor(Date.now() / 1000) - 60);
   const expiredSignature = createHmac('sha256', signingKey).update(expiredAt).digest('base64url');
   const expired = invoke(authHandler as never, 'GET', undefined, `meridian_access=${expiredAt}.${expiredSignature}`);
