@@ -124,7 +124,7 @@ export function PortfolioHistoryChart({
           Point initial enregistré : {formatUsd(only.totalValueUsd)}
         </span>
         <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 max-w-md">
-          Chaque actualisation enregistre un instantané réel en base locale (IndexedDB) pour tracer la courbe d&apos;évolution sans aucune donnée simulée.
+          Un point réel au maximum par minute est conservé en base locale (IndexedDB), sans donnée simulée.
         </p>
       </div>
     );
