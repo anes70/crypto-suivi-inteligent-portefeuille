@@ -132,7 +132,7 @@ export function deleteCostBasisEntryFromMap(
           };
         }
       }
-      if (preserveWalletAddresses.length > 0) delete map[legacyKey];
+      delete map[legacyKey];
     }
   }
   return map;
