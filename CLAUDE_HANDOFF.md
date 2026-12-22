@@ -65,7 +65,7 @@ Sur `audit/fixes-runtime-and-indicators`, les modifications suivantes ont été 
    - Le seuil de poussière est vérifié.
 7. `server.ts` :
    - Validation des adresses token et pool selon le réseau.
-   - Validation des paramètres de requêtes OHLCV.
+   - Validation des paramètres de requêtes OHLCV et rejet explicite des identifiants de réseau inconnus (au lieu de les convertir silencieusement en Base).
 - Tendance globale : exige au moins trois indicateurs exploitables avant de qualifier le marché de haussier ou baissier.
 - Import du PMA : validation du réseau et des adresses wallet/token/pool ; une transaction trop éloignée de l'historique OHLCV ne reçoit plus un cours journalier obsolète.
 - Classification du risque : une liquidité inconnue n'est plus assimilée à une liquidité mesurée de zéro ; les stablecoins sans liquidité mesurée ne sont plus automatiquement classés à faible risque.
