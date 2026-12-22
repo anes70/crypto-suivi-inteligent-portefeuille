@@ -45,6 +45,30 @@ export function shouldFallbackFromGroq(error: unknown): boolean {
   return error.status === 408 || error.status === 429 || error.status >= 500;
 }
 
+function getProviderHttpStatus(error: any): number | null {
+  const value = Number(error?.status ?? error?.statusCode ?? error?.code);
+  return Number.isInteger(value) && value >= 100 && value <= 599 ? value : null;
+}
+
+function sanitizeGeminiError(error: any): Error {
+  const status = getProviderHttpStatus(error);
+  if (status === 401 || status === 403) {
+    return new Error('Clé Gemini refusée : vérifiez la clé API enregistrée et ses autorisations.');
+  }
+  if (status === 429) {
+    return new Error('Limite ou quota Gemini atteint. Réessayez plus tard ou utilisez Groq.');
+  }
+  if (status !== null && status >= 500) {
+    return new Error('Gemini rencontre une indisponibilité temporaire. Réessayez dans quelques instants.');
+  }
+  if (status !== null && status >= 400) {
+    return new Error('Gemini a refusé la requête. Vérifiez la configuration et réessayez.');
+  }
+  return error instanceof Error
+    ? new Error('Gemini n’a pas pu terminer l’analyse. Vérifiez la connexion puis réessayez.')
+    : new Error('Erreur inconnue pendant la requête Gemini.');
+}
+
 function groqHttpError(status: number): AiProviderHttpError {
   if (status === 401 || status === 403) {
     return new AiProviderHttpError('Groq', status, 'Clé Groq refusée : vérifiez la clé API enregistrée.');
@@ -614,28 +638,32 @@ async function callGeminiAnalyze(
   try {
     return await runWithModel(GEMINI_MODEL);
   } catch (err: any) {
+    const status = getProviderHttpStatus(err);
     const msg = String(err?.message || '');
     const isTransientOrMissing =
-      msg.includes('404') ||
+      status === 404 ||
+      status === 503 ||
       msg.includes('NOT_FOUND') ||
-      msg.includes('503') ||
       msg.includes('UNAVAILABLE') ||
       msg.includes('high demand');
+    if (status === 401 || status === 403 || status === 429) {
+      throw sanitizeGeminiError(err);
+    }
     if (isTransientOrMissing) {
       await new Promise((r) => setTimeout(r, 600));
       try {
         return await runWithModel('gemini-4-hydrogen');
       } catch (fallbackErr: any) {
-        const fbMsg = String(fallbackErr?.message || '');
-        if (fbMsg.includes('503') || fbMsg.includes('UNAVAILABLE')) {
+        const fallbackStatus = getProviderHttpStatus(fallbackErr);
+        if (fallbackStatus === 503 || String(fallbackErr?.message || '').includes('UNAVAILABLE')) {
           throw new Error(
-            'Le modèle Gemini est temporairement saturé (503). Veuillez réessayer dans quelques secondes ou configurer GROQ_API_KEY.'
+            'Les modèles Gemini sont temporairement indisponibles. Réessayez dans quelques secondes ou configurez Groq.'
           );
         }
-        throw fallbackErr;
+        throw sanitizeGeminiError(fallbackErr);
       }
     }
-    throw err;
+    throw sanitizeGeminiError(err);
   }
 }
 
