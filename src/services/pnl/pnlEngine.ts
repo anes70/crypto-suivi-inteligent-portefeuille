@@ -76,8 +76,19 @@ function buildSnapshotPeriodMetric(
   currentTotalUsd: number,
   snapshots: PortfolioSnapshot[],
   windowMs: number,
-  fallbackDaily?: { pnlUsd: number; pnlPct: number; coveragePercent: number }
+  fallbackDaily?: { pnlUsd: number; pnlPct: number; coveragePercent: number },
+  dataComplete = true
 ): PeriodPnlMetric {
+  if (!dataComplete) {
+    return {
+      label,
+      pnlUsd: null,
+      pnlPercent: null,
+      hasBaseline: false,
+      note: 'Données portefeuille incomplètes — calcul suspendu',
+    };
+  }
+
   const now = Date.now();
   const baseline = findSnapshotBefore(snapshots, now - windowMs);
 
@@ -160,19 +171,24 @@ export function computePortfolioPnlSummary(
             pnlPct: portfolio.change24hPercent,
             coveragePercent: portfolio.change24hCoveragePercent,
           }
-        : undefined
+        : undefined,
+      portfolio.portfolioDataComplete
     ),
     weekly: buildSnapshotPeriodMetric(
       'PnL 7j',
       portfolio.totalValueUsd,
       snapshots,
-      WEEK_MS
+      WEEK_MS,
+      undefined,
+      portfolio.portfolioDataComplete
     ),
     monthly: buildSnapshotPeriodMetric(
       'PnL 30j',
       portfolio.totalValueUsd,
       snapshots,
-      MONTH_MS
+      MONTH_MS,
+      undefined,
+      portfolio.portfolioDataComplete
     ),
   };
 }
