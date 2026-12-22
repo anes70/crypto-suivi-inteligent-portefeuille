@@ -5,7 +5,7 @@ import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
 import { isValidEvmAddress, isValidSolanaAddress } from './src/utils/validators';
 import { normalizeOhlcvRows } from './src/utils/ohlcv';
-import { formatUnits } from './src/utils/units';
+import { formatUnits, parseRawTokenAmount } from './src/utils/units';
 import {
   getGeminiApiKey,
   getGroqApiKey,
@@ -1912,11 +1912,9 @@ async function startServer() {
                 historyMayBeIncomplete = bsJson.result.length >= 50;
                 for (const tx of bsJson.result) {
                   if (String(tx.to || '').toLowerCase() !== walletAddress.toLowerCase()) continue;
-                  const dec = Number(tx.tokenDecimal ?? 18);
-                  if (!Number.isInteger(dec) || dec < 0 || dec > 36) continue;
-                  const amount = Number(tx.value || 0) / 10 ** dec;
+                  const amount = parseRawTokenAmount(tx.value, tx.tokenDecimal);
                   const ts = Number(tx.timeStamp || 0);
-                  if (amount > 0 && ts > 0) {
+                  if (amount !== null && amount > 0 && ts > 0) {
                     inboundEvents.push({
                       hash: tx.hash,
                       timestamp: ts,
@@ -1943,10 +1941,9 @@ async function startServer() {
               historyMayBeIncomplete = items.length >= 50 || Boolean(blkJson?.next_page_params);
               for (const tx of items) {
                 if (String(tx?.to?.hash || '').toLowerCase() !== walletAddress.toLowerCase()) continue;
-                const valWei = Number(tx?.value || 0);
-                const amount = valWei / 1e18;
+                const amount = parseRawTokenAmount(tx?.value, 18);
                 const ts = tx?.timestamp ? Math.floor(Date.parse(tx.timestamp) / 1000) : 0;
-                if (amount > 0 && ts > 0) {
+                if (amount !== null && amount > 0 && ts > 0) {
                   inboundEvents.push({
                     hash: tx.hash,
                     timestamp: ts,
@@ -1965,11 +1962,12 @@ async function startServer() {
               historyMayBeIncomplete = items.length >= 50 || Boolean(blkJson?.next_page_params);
               for (const item of items) {
                 if (String(item?.to?.hash || '').toLowerCase() !== walletAddress.toLowerCase()) continue;
-                const dec = Number(item?.total?.decimals ?? item?.token?.decimals ?? 18);
-                const rawVal = Number(item?.total?.value ?? 0);
-                const amount = rawVal / 10 ** dec;
+                const amount = parseRawTokenAmount(
+                  item?.total?.value,
+                  item?.total?.decimals ?? item?.token?.decimals
+                );
                 const ts = item?.timestamp ? Math.floor(Date.parse(item.timestamp) / 1000) : 0;
-                if (amount > 0 && ts > 0) {
+                if (amount !== null && amount > 0 && ts > 0) {
                   inboundEvents.push({
                     hash: item.transaction_hash,
                     timestamp: ts,
