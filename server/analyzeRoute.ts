@@ -216,9 +216,10 @@ export function assessAnalysisDataQuality(payload: AnalyzeTokenPayload, now = Da
     isNonNegative(social.redditCount),
     isNonNegative(social.buzzIndex),
   ];
-  const hasSocial =
+  const hasSocial = (
     (typeof social.sentimentLabel === 'string' && social.sentimentLabel.trim().length > 0) ||
-    socialMetrics.some(Boolean)) && !staleSources.has('social');
+    socialMetrics.some(Boolean)
+  ) && !staleSources.has('social');
 
   const sections = [
     { label: 'métriques on-chain', available: hasOnchain },
