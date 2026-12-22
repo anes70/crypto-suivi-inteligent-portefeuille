@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent } from 'react';
 import {
   AlertTriangle,
   BrainCircuit,
   Clock,
   Crosshair,
+  Download,
   History,
   RefreshCw,
   ShieldAlert,
@@ -11,6 +13,7 @@ import {
   Target,
   Trash2,
   TrendingUp,
+  Upload,
 } from 'lucide-react';
 import {
   MissingAiKeyError,
@@ -18,7 +21,9 @@ import {
 } from '../services/ai/aiAnalyzeService';
 import {
   clearTokenAiHistory,
+  createTokenAiHistoryBackup,
   loadTokenAiHistory,
+  restoreTokenAiHistoryBackup,
   saveTokenAiAnalysis,
 } from '../services/ai/aiHistoryStorage';
 import type {
@@ -187,6 +192,7 @@ export function AiQuantPanel({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [apiKeyMissing, setApiKeyMissing] = useState(false);
+  const historyImportInputRef = useRef<HTMLInputElement>(null);
 
   // Sync history when switching tokens
   useEffect(() => {
@@ -389,6 +395,42 @@ export function AiQuantPanel({
     const next = clearTokenAiHistory(holding.chain, holding.address);
     setHistory(next);
     setActiveAnalysis(null);
+  };
+  const handleExportHistory = () => {
+    const backup = createTokenAiHistoryBackup(holding.chain, holding.address);
+    const blob = new Blob([backup], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `meridian-${holding.chain}-${holding.symbol.toLowerCase()}-ai-history.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportHistory = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const backup = await file.text();
+      const restored = restoreTokenAiHistoryBackup(
+        holding.chain,
+        holding.address,
+        backup
+      );
+      setHistory(restored);
+      setActiveAnalysis(restored[0] ?? null);
+      setError(null);
+    } catch (importError) {
+      setError(
+        importError instanceof Error
+          ? importError.message
+          : 'Impossible de restaurer cette sauvegarde.'
+      );
+    } finally {
+      event.target.value = '';
+    }
   };
 
   const handleRecordOutcomeObservation = () => {
@@ -1110,7 +1152,7 @@ export function AiQuantPanel({
       )}
 
       {/* Saved AI Decision History */}
-      {history.length > 0 && (
+      {
         <section className="glass-panel rounded-xl overflow-hidden">
           <div className="p-4 sm:px-5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -1119,17 +1161,33 @@ export function AiQuantPanel({
                 Historique des décisions IA ({holding.symbol})
               </h3>
             </div>
-            <button
-              type="button"
-              onClick={handleClearHistory}
-              className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Effacer</span>
-            </button>
+            <div className="flex items-center gap-3">
+              <input
+                ref={historyImportInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportHistory}
+                className="hidden"
+                aria-label="Importer une sauvegarde de décisions IA"
+              />
+              <button type="button" onClick={() => historyImportInputRef.current?.click()} className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
+                <Upload className="w-3.5 h-3.5" /><span>Importer</span>
+              </button>
+              <button type="button" onClick={handleExportHistory} disabled={history.length === 0} className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                <Download className="w-3.5 h-3.5" /><span>Exporter</span>
+              </button>
+              <button type="button" onClick={handleClearHistory} disabled={history.length === 0} className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                <Trash2 className="w-3.5 h-3.5" /><span>Effacer</span>
+              </button>
+            </div>
           </div>
 
           <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
+            {history.length === 0 && (
+              <p className="p-4 text-xs text-slate-500 dark:text-slate-400">
+                Aucune décision sauvegardée pour ce token. Tu peux restaurer un fichier JSON créé depuis Meridian.
+              </p>
+            )}
             {history.map((item) => {
               const isSelected = activeAnalysis?.id === item.id;
               const style = getDecisionStyle(item.decision);
@@ -1172,7 +1230,7 @@ export function AiQuantPanel({
             })}
           </div>
         </section>
-      )}
+      }
     </div>
   );
 }
