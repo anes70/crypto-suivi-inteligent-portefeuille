@@ -202,3 +202,17 @@ test('very small token balances are preserved and checked with relative precisio
   assert.ok(oversell.issues.some((issue) => issue.includes('Solde insuffisant')));
   assert.equal(oversell.positions[0].balance, 5e-12);
 });
+
+
+test('malformed entries and invalid sequence indexes do not crash or alter balances', () => {
+  const result = calculateTransactionLedger([
+    null as unknown as LedgerEvent,
+    event({ id: 'bad-sequence', type: 'buy', amount: 1, valueUsd: 10, sequence: -1 }),
+    event({ id: 'valid-buy', type: 'buy', timestamp: 2, amount: 2, valueUsd: 20 }),
+  ]);
+
+  assert.equal(result.complete, false);
+  assert.equal(result.positions.length, 1);
+  assert.equal(result.positions[0].balance, 2);
+  assert.ok(result.issues.some((issue) => issue.includes('Événement invalide')));
+});
