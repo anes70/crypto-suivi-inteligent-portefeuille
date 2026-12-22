@@ -387,15 +387,25 @@ export function AiQuantPanel({
     if (missing.length === 0 && !checkpointsChanged) return;
 
     updated = { ...updated, outcomeCheckpoints: checkpoints };
-    const nextHistory = saveTokenAiAnalysis(holding.chain, holding.address, updated);
-    setHistory(nextHistory);
-    setActiveAnalysis(updated);
+    try {
+      const nextHistory = saveTokenAiAnalysis(holding.chain, holding.address, updated);
+      setHistory(nextHistory);
+      setActiveAnalysis(updated);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Impossible de sauvegarder le suivi de cette décision.');
+    }
   }, [activeAnalysis?.id, activeAnalysis?.generatedAt, activeAnalysis?.outcomeObservations, activeAnalysis?.outcomeCheckpoints, ohlcvCandles, timeframe, holding.chain, holding.address]);
 
   const handleClearHistory = () => {
-    const next = clearTokenAiHistory(holding.chain, holding.address);
-    setHistory(next);
-    setActiveAnalysis(null);
+    try {
+      const next = clearTokenAiHistory(holding.chain, holding.address);
+      setHistory(next);
+      setActiveAnalysis(null);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Impossible de supprimer cet historique.');
+    }
   };
   const handleExportHistory = () => {
     const backup = createTokenAiHistoryBackup(holding.chain, holding.address);
