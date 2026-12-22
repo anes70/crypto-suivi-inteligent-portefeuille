@@ -545,7 +545,7 @@ export function AiQuantPanel({
                     <div className="text-[11px] text-blue-600 dark:text-blue-400">
                       {formatDeltaPct(
                         activeAnalysis.priceLevels.targetPriceUsd,
-                        livePriceUsd
+                        activeAnalysis.priceAtAnalysisUsd
                       )}
                     </div>
                   </div>
@@ -563,7 +563,7 @@ export function AiQuantPanel({
                     <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
                       {formatDeltaPct(
                         activeAnalysis.priceLevels.takeProfitUsd,
-                        livePriceUsd
+                        activeAnalysis.priceAtAnalysisUsd
                       )}
                     </div>
                   </div>
@@ -581,7 +581,7 @@ export function AiQuantPanel({
                     <div className="text-[11px] text-rose-600 dark:text-rose-400">
                       {formatDeltaPct(
                         activeAnalysis.priceLevels.stopLossUsd,
-                        livePriceUsd
+                        activeAnalysis.priceAtAnalysisUsd
                       )}
                     </div>
                   </div>
