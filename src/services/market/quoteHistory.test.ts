@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   MAX_MARKET_QUOTE_HISTORY_PER_ASSET,
   findClosestProviderDifference,
+  buildMarketQuoteSpreadSeries,
   sanitizeMarketQuoteHistory,
   upsertMarketQuoteHistory,
 } from './quoteHistory';
@@ -78,4 +79,26 @@ test('calculates a provider difference only for a nearby observation from anothe
   assert.equal(result?.provider, 'CoinMarketCap');
   assert.equal(result?.differencePercent, 10);
   assert.equal(findClosestProviderDifference(current, [distant]), null);
+});
+
+test('builds a deduplicated chronological spread series with stable provider orientation', () => {
+  const history = [
+    entry({ provider: 'CoinMarketCap', priceUsd: 100, fetchedAt: 1_800_000_000_000 }),
+    entry({ provider: 'CoinGecko', priceUsd: 110, fetchedAt: 1_800_000_060_000 }),
+    entry({ provider: 'CoinStats', priceUsd: 105, fetchedAt: 1_800_000_120_000 }),
+  ];
+  const series = buildMarketQuoteSpreadSeries(history, 180_000);
+  assert.ok(series.length > 0);
+  assert.deepEqual(series, [...series].sort((a, b) => a.fetchedAt - b.fetchedAt));
+  assert.ok(series.every((point) => point.provider < point.comparedWith));
+  assert.ok(series.every((point) => Number.isFinite(point.differencePercent)));
+  assert.ok(series.length <= 3);
+});
+
+test('does not chart comparisons outside the permitted time window', () => {
+  const history = [
+    entry({ provider: 'CoinMarketCap', priceUsd: 100, fetchedAt: 1_800_000_000_000 }),
+    entry({ provider: 'CoinGecko', priceUsd: 110, fetchedAt: 1_800_000_600_000 }),
+  ];
+  assert.deepEqual(buildMarketQuoteSpreadSeries(history, 60_000), []);
 });
