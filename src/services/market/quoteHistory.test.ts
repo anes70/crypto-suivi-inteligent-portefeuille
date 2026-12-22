@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_MARKET_QUOTE_HISTORY_PER_ASSET,
+  findClosestProviderDifference,
   sanitizeMarketQuoteHistory,
   upsertMarketQuoteHistory,
 } from './quoteHistory';
@@ -67,4 +68,14 @@ test('keeps different providers as separate observations in the same minute', ()
     entry({ provider: 'CoinGecko', priceUsd: 102 }),
   );
   assert.equal(result.length, 2);
+});
+
+test('calculates a provider difference only for a nearby observation from another source', () => {
+  const current = entry({ provider: 'CoinGecko', priceUsd: 110, fetchedAt: 1_800_000_000_000 });
+  const nearby = entry({ provider: 'CoinMarketCap', priceUsd: 100, fetchedAt: 1_800_000_120_000 });
+  const distant = entry({ provider: 'CoinStats', priceUsd: 80, fetchedAt: 1_800_000_600_000 });
+  const result = findClosestProviderDifference(current, [nearby, distant]);
+  assert.equal(result?.provider, 'CoinMarketCap');
+  assert.equal(result?.differencePercent, 10);
+  assert.equal(findClosestProviderDifference(current, [distant]), null);
 });
