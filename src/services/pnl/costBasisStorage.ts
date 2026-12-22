@@ -3,9 +3,15 @@ import type { CostBasisEntry, CostBasisSource } from '../../types/pnl';
 
 const COST_BASIS_KEY = 'meridian.cost_basis.v1';
 
-export function makeCostBasisKey(chain: ActiveChainId, tokenAddress: string): string {
-  const normalized = chain !== 'solana' ? tokenAddress.toLowerCase() : tokenAddress.trim();
-  return `${chain}:${normalized}`;
+export function makeCostBasisKey(
+  chain: ActiveChainId,
+  tokenAddress: string,
+  walletAddress?: string
+): string {
+  const normalizedToken = chain !== 'solana' ? tokenAddress.toLowerCase() : tokenAddress.trim();
+  if (!walletAddress) return `${chain}:${normalizedToken}`;
+  const normalizedWallet = chain !== 'solana' ? walletAddress.toLowerCase() : walletAddress.trim();
+  return `${chain}:${normalizedToken}:${normalizedWallet}`;
 }
 
 export function loadCostBasisMap(): Record<string, CostBasisEntry> {
@@ -24,14 +30,16 @@ export function saveCostBasisEntry(
   tokenAddress: string,
   avgBuyPriceUsd: number,
   source: CostBasisSource,
-  txCount?: number
+  txCount?: number,
+  walletAddress?: string
 ): Record<string, CostBasisEntry> {
   const map = loadCostBasisMap();
-  const key = makeCostBasisKey(chain, tokenAddress);
+  const key = makeCostBasisKey(chain, tokenAddress, walletAddress);
   map[key] = {
     key,
     chain,
     tokenAddress,
+    ...(walletAddress ? { walletAddress } : {}),
     avgBuyPriceUsd,
     source,
     updatedAt: Date.now(),
@@ -47,11 +55,13 @@ export function saveCostBasisEntry(
 
 export function deleteCostBasisEntry(
   chain: ActiveChainId,
-  tokenAddress: string
+  tokenAddress: string,
+  walletAddress?: string
 ): Record<string, CostBasisEntry> {
   const map = loadCostBasisMap();
-  const key = makeCostBasisKey(chain, tokenAddress);
-  delete map[key];
+  delete map[makeCostBasisKey(chain, tokenAddress, walletAddress)];
+  // Remove the legacy token-wide entry too so it cannot reappear as a fallback.
+  if (walletAddress) delete map[makeCostBasisKey(chain, tokenAddress)];
   try {
     localStorage.setItem(COST_BASIS_KEY, JSON.stringify(map));
   } catch {
