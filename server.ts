@@ -7,6 +7,7 @@ import { isValidEvmAddress, isValidSolanaAddress } from './src/utils/validators'
 import { normalizeOhlcvRows } from './src/utils/ohlcv';
 import { formatUnits, parseRawTokenAmount } from './src/utils/units';
 import { findPreviousCompletedDailyClose } from './src/services/pnl/historicalPrice';
+import { isExternalInboundTransfer } from './src/services/pnl/transferClassification';
 import { getUsableDexPairPrice, selectBestDexPairs } from './src/services/portfolio/dexscreenerPairSelection';
 import {
   getGeminiApiKey,
@@ -1932,7 +1933,7 @@ async function startServer() {
                 fetchedViaBasescan = true;
                 historyMayBeIncomplete = bsJson.result.length >= 50;
                 for (const tx of bsJson.result) {
-                  if (String(tx.to || '').toLowerCase() !== walletAddress.toLowerCase()) continue;
+                  if (!isExternalInboundTransfer(chain, walletAddress, tx.from, tx.to)) continue;
                   const amount = parseRawTokenAmount(tx.value, tx.tokenDecimal);
                   const ts = Number(tx.timeStamp || 0);
                   if (amount !== null && amount > 0 && ts > 0) {
@@ -1984,7 +1985,7 @@ async function startServer() {
               const items: any[] = Array.isArray(blkJson?.items) ? blkJson.items : [];
               historyMayBeIncomplete = items.length >= 50 || Boolean(blkJson?.next_page_params);
               for (const item of items) {
-                if (String(item?.to?.hash || '').toLowerCase() !== walletAddress.toLowerCase()) continue;
+                if (!isExternalInboundTransfer(chain, walletAddress, item?.from?.hash, item?.to?.hash)) continue;
                 const amount = parseRawTokenAmount(
                   item?.total?.value,
                   item?.total?.decimals ?? item?.token?.decimals
@@ -2059,7 +2060,12 @@ async function startServer() {
               ? Date.parse(tr.metadata.blockTimestamp)
               : NaN;
             const ts = Number.isFinite(tsMs) ? Math.floor(tsMs / 1000) : 0;
-            if (amount > 0 && ts > 0 && tr?.hash) {
+            if (
+              amount > 0 &&
+              ts > 0 &&
+              tr?.hash &&
+              isExternalInboundTransfer(chain, walletAddress, tr?.from, tr?.to)
+            ) {
               inboundEvents.push({
                 hash: String(tr.hash),
                 timestamp: ts,
@@ -2104,7 +2110,10 @@ async function startServer() {
                   ? tx.nativeTransfers
                   : [];
                 for (const nt of nativeTransfers) {
-                  if (nt.toUserAccount === walletAddress && Number(nt.amount) > 0) {
+                  if (
+                    isExternalInboundTransfer(chain, walletAddress, nt.fromUserAccount, nt.toUserAccount) &&
+                    Number(nt.amount) > 0
+                  ) {
                     const solAmt = Number(nt.amount) / 1e9;
                     inboundEvents.push({
                       hash: tx.signature,
@@ -2121,7 +2130,7 @@ async function startServer() {
                 for (const tt of tokenTransfers) {
                   if (
                     tt.mint === tokenAddress &&
-                    tt.toUserAccount === walletAddress &&
+                    isExternalInboundTransfer(chain, walletAddress, tt.fromUserAccount, tt.toUserAccount) &&
                     Number(tt.tokenAmount) > 0
                   ) {
                     inboundEvents.push({
