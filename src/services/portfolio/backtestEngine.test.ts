@@ -69,7 +69,7 @@ test('sell percentage is applied to the current asset position, not total portfo
         suggestedBuyPortfolioPct: 0,
         suggestedSellPositionPct: 50,
       }),
-      candle(2_000, 3_000, 200, 200),
+      candle(2_001, 3_000, 200, 200),
     ],
     { ...zeroCosts, initialAssetWeightPct: 50 }
   );
