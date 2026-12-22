@@ -225,3 +225,19 @@ test('full exit requires two weak quantitative categories', () => {
   }));
   assert.equal(twoWeak.suggestedSellPct, 100);
 });
+
+test('uses RSI for profit-taking only when the position has a positive return', () => {
+  const positive = calculatePortfolioFit(input(300, {
+    decision: 'PRENDRE PROFITS',
+    roiPercent: 10,
+    rsi14: 75,
+  }));
+  assert.equal(positive.suggestedSellPct, 25);
+
+  const negative = calculatePortfolioFit(input(300, {
+    decision: 'PRENDRE PROFITS',
+    roiPercent: -10,
+    rsi14: 85,
+  }));
+  assert.equal(negative.suggestedSellPct, 0);
+});
