@@ -84,8 +84,6 @@ function getAlchemyKey(req?: RequestHeaders): string {
   return (
     (req ? getDecryptedProviderKey(req, 'alchemy') : null) ||
     process.env.ALCHEMY_API_KEY ||
-    process.env.NEXT_PUBLIC_ALCHEMY_API_KEY ||
-    process.env.VITE_ALCHEMY_API_KEY ||
     ''
   ).trim();
 }
@@ -94,8 +92,6 @@ function getRobinhoodAlchemyKey(req?: RequestHeaders): string {
   return (
     (req ? getDecryptedProviderKey(req, 'robinhood_alchemy') : null) ||
     process.env.ROBINHOOD_ALCHEMY_API_KEY ||
-    process.env.NEXT_PUBLIC_ROBINHOOD_ALCHEMY_API_KEY ||
-    process.env.VITE_ROBINHOOD_ALCHEMY_API_KEY ||
     ''
   ).trim();
 }
@@ -104,8 +100,6 @@ function getHeliusKey(req?: RequestHeaders): string {
   return (
     (req ? getDecryptedProviderKey(req, 'helius') : null) ||
     process.env.HELIUS_API_KEY ||
-    process.env.NEXT_PUBLIC_HELIUS_API_KEY ||
-    process.env.VITE_HELIUS_API_KEY ||
     ''
   ).trim();
 }
@@ -895,7 +889,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         address,
         source: usingAlchemy ? 'alchemy' : 'public-rpc',
         apiKeyMissing: !usingAlchemy,
-        apiKeyName: !usingAlchemy ? 'NEXT_PUBLIC_ALCHEMY_API_KEY' : null,
+        apiKeyName: !usingAlchemy ? 'ALCHEMY_API_KEY' : null,
         tokens,
         ...(missingMetadataCount > 0
           ? { error: `${missingMetadataCount} token(s) ignoré(s) : métadonnées/decimals Alchemy indisponibles.` }
@@ -1572,7 +1566,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         address,
         source: usingHelius ? 'helius' : 'public-rpc',
         apiKeyMissing: !usingHelius,
-        apiKeyName: !usingHelius ? 'NEXT_PUBLIC_HELIUS_API_KEY' : null,
+        apiKeyName: !usingHelius ? 'HELIUS_API_KEY' : null,
         ...(tokenReadWarnings.length > 0
           ? { error: `Lecture Solana partielle : ${tokenReadWarnings.join(' ; ')}` }
           : {}),
