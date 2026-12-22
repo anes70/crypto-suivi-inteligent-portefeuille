@@ -71,78 +71,64 @@ export interface MarketPriceObservation {
 }
 
 export type MarketPriceAnomaly =
-  | { status: 'insufficient-data'; comparedProviders: MarketPriceProvider[]; staleProviders: MarketPriceProvider[]; unknownFreshnessProviders: MarketPriceProvider[] }
-  | { status: 'agreement'; comparedProviders: MarketPriceProvider[]; staleProviders: MarketPriceProvider[]; unknownFreshnessProviders: MarketPriceProvider[]; spreadPercent: number }
-  | { status: 'divergence'; comparedProviders: MarketPriceProvider[]; staleProviders: MarketPriceProvider[]; unknownFreshnessProviders: MarketPriceProvider[]; spreadPercent: number }
-  | { status: 'outlier'; comparedProviders: MarketPriceProvider[]; staleProviders: MarketPriceProvider[]; unknownFreshnessProviders: MarketPriceProvider[]; outlierProvider: MarketPriceProvider; outlierDeviationPercent: number; consensusProviders: MarketPriceProvider[] };
-
-function relativeDifferencePercent(a: number, b: number): number {
-  return (Math.abs(a - b) / Math.min(a, b)) * 100;
-}
+  | { status: 'insufficient-data'; comparedProviders: MarketPriceProvider[]; staleProviders: MarketPriceProvider[]; unknownFreshnessProviders: MarketPriceProvider[]; duplicateProviders: MarketPriceProvider[] }
+  | { status: 'agreement'; comparedProviders: MarketPriceProvider[]; staleProviders: MarketPriceProvider[]; unknownFreshnessProviders: MarketPriceProvider[]; duplicateProviders: MarketPriceProvider[]; spreadPercent: number }
+  | { status: 'divergence'; comparedProviders: MarketPriceProvider[]; staleProviders: MarketPriceProvider[]; unknownFreshnessProviders: MarketPriceProvider[]; duplicateProviders: MarketPriceProvider[]; spreadPercent: number };
 
 export function detectMarketPriceAnomaly(
   observations: MarketPriceObservation[],
   options: { nowMs?: number; maxAgeMs?: number; agreementThresholdPercent?: number } = {},
 ): MarketPriceAnomaly {
-  const nowMs = options.nowMs ?? Date.now();
-  const maxAgeMs = options.maxAgeMs ?? 15 * 60 * 1000;
-  const threshold = options.agreementThresholdPercent ?? 3;
+  const nowMs = Number.isFinite(options.nowMs) ? options.nowMs! : Date.now();
+  const maxAgeMs = Number.isFinite(options.maxAgeMs) && options.maxAgeMs! > 0
+    ? options.maxAgeMs!
+    : 15 * 60 * 1000;
+  const threshold = Number.isFinite(options.agreementThresholdPercent) && options.agreementThresholdPercent! > 0
+    ? options.agreementThresholdPercent!
+    : 3;
   const staleProviders: MarketPriceProvider[] = [];
   const unknownFreshnessProviders: MarketPriceProvider[] = [];
-  const fresh: MarketPriceObservation[] = [];
-
+  const duplicateProviders: MarketPriceProvider[] = [];
+  const counts = new Map<MarketPriceProvider, number>();
   for (const observation of observations) {
+    counts.set(observation.provider, (counts.get(observation.provider) ?? 0) + 1);
+  }
+  for (const [provider, count] of counts) {
+    if (count > 1) duplicateProviders.push(provider);
+  }
+
+  const fresh: MarketPriceObservation[] = [];
+  for (const observation of observations) {
+    if (counts.get(observation.provider) !== 1) continue;
     if (!Number.isFinite(observation.priceUsd) || observation.priceUsd <= 0) continue;
     if (!observation.updatedAt) {
       unknownFreshnessProviders.push(observation.provider);
-      fresh.push(observation);
       continue;
     }
     const timestamp = Date.parse(observation.updatedAt);
-    if (!Number.isFinite(timestamp)) {
+    if (!Number.isFinite(timestamp) || timestamp > nowMs) {
       unknownFreshnessProviders.push(observation.provider);
-      fresh.push(observation);
-    } else if (nowMs - timestamp > maxAgeMs) {
-      staleProviders.push(observation.provider);
-    } else {
-      fresh.push(observation);
+      continue;
     }
+    if (nowMs - timestamp > maxAgeMs) {
+      staleProviders.push(observation.provider);
+      continue;
+    }
+    fresh.push(observation);
   }
 
   const comparedProviders = fresh.map((item) => item.provider);
-  const base = { comparedProviders, staleProviders, unknownFreshnessProviders };
+  const base = { comparedProviders, staleProviders, unknownFreshnessProviders, duplicateProviders };
   if (fresh.length < 2) return { status: 'insufficient-data', ...base };
 
   const sorted = [...fresh].sort((a, b) => a.priceUsd - b.priceUsd);
-  const spreadPercent = relativeDifferencePercent(sorted[0].priceUsd, sorted[sorted.length - 1].priceUsd);
-  if (fresh.length === 2) {
-    return spreadPercent <= threshold
-      ? { status: 'agreement', ...base, spreadPercent }
-      : { status: 'divergence', ...base, spreadPercent };
-  }
-
-  const lowPairSpread = relativeDifferencePercent(sorted[0].priceUsd, sorted[1].priceUsd);
-  const highPairSpread = relativeDifferencePercent(sorted[1].priceUsd, sorted[2].priceUsd);
-  if (spreadPercent <= threshold) return { status: 'agreement', ...base, spreadPercent };
-
-  if (lowPairSpread <= threshold && highPairSpread > threshold) {
-    return {
-      status: 'outlier',
-      ...base,
-      outlierProvider: sorted[2].provider,
-      outlierDeviationPercent: relativeDifferencePercent(sorted[2].priceUsd, (sorted[0].priceUsd + sorted[1].priceUsd) / 2),
-      consensusProviders: [sorted[0].provider, sorted[1].provider],
-    };
-  }
-  if (highPairSpread <= threshold && lowPairSpread > threshold) {
-    return {
-      status: 'outlier',
-      ...base,
-      outlierProvider: sorted[0].provider,
-      outlierDeviationPercent: relativeDifferencePercent(sorted[0].priceUsd, (sorted[1].priceUsd + sorted[2].priceUsd) / 2),
-      consensusProviders: [sorted[1].provider, sorted[2].provider],
-    };
-  }
-
-  return { status: 'divergence', ...base, spreadPercent };
+  const minimum = sorted[0].priceUsd;
+  const maximum = sorted[sorted.length - 1].priceUsd;
+  const median = sorted.length === 2
+    ? (minimum + maximum) / 2
+    : sorted[1].priceUsd;
+  const spreadPercent = ((maximum - minimum) / median) * 100;
+  return spreadPercent <= threshold
+    ? { status: 'agreement', ...base, spreadPercent }
+    : { status: 'divergence', ...base, spreadPercent };
 }
