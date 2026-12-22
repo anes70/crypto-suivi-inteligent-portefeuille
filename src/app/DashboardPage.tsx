@@ -161,6 +161,11 @@ export function DashboardPage({
                   {formatUsd(portfolio.totalValueUsd)}
                 </h1>
               )}
+              {portfolio.unpricedTokenCount > 0 && (
+                <p className="mt-2 text-xs leading-relaxed text-amber-600 dark:text-amber-400">
+                  {portfolio.unpricedTokenCount} actif(s) sans cours fiable : leur valeur est exclue du total. La valeur affichée peut donc être sous-estimée.
+                </p>
+              )}
 
               {portfolio.totalValueUsd > 0 && (
                 <div
