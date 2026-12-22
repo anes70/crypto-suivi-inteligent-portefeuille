@@ -1651,14 +1651,24 @@ async function startServer() {
 
   app.post('/api/pnl/cost-basis', async (req, res) => {
     try {
-      const chain = normalizeActiveChain(req.body?.chain);
+      const rawChain = req.body?.chain;
+      if (rawChain !== 'base' && rawChain !== 'solana' && rawChain !== 'robinhood') {
+        res.status(400).json({ error: 'Réseau non pris en charge.' });
+        return;
+      }
+      const chain = normalizeActiveChain(rawChain);
       const walletAddress = String(req.body?.walletAddress || '').trim();
       const tokenAddress = String(req.body?.tokenAddress || '').trim();
       const poolAddress = String(req.body?.poolAddress || '').trim();
       const isNative = Boolean(req.body?.isNative);
+      const validateAddress = chain === 'solana' ? isValidSolanaAddress : isValidEvmAddress;
 
-      if (!walletAddress || !tokenAddress) {
-        res.status(400).json({ error: 'Adresse wallet et contrat token requis.' });
+      if (!validateAddress(walletAddress) || !validateAddress(tokenAddress)) {
+        res.status(400).json({ error: 'Adresse wallet ou token invalide pour ce réseau.' });
+        return;
+      }
+      if (poolAddress && !validateAddress(poolAddress)) {
+        res.status(400).json({ error: 'Adresse de pool invalide pour ce réseau.' });
         return;
       }
 
@@ -1699,7 +1709,9 @@ async function startServer() {
             closest = c;
           }
         }
-        return closest.close;
+        // Daily candles are only a rough proxy. Never attach a stale price to a
+        // transaction outside the available history window.
+        return minDiff <= 36 * 60 * 60 ? closest.close : null;
       };
 
       const inboundEvents: Array<{
