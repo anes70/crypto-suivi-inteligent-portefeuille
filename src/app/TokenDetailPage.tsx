@@ -768,13 +768,15 @@ export function TokenDetailPage({
                 <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                   <div
                     className={`h-full transition-all ${
-                      classification.liquidityScore >= 70
-                        ? 'bg-emerald-500'
-                        : classification.liquidityScore >= 40
-                          ? 'bg-amber-500'
-                          : 'bg-rose-500'
+                      classification.liquidityScore === null
+                        ? 'bg-slate-400 dark:bg-slate-600'
+                        : classification.liquidityScore >= 70
+                          ? 'bg-emerald-500'
+                          : classification.liquidityScore >= 40
+                            ? 'bg-amber-500'
+                            : 'bg-rose-500'
                     }`}
-                    style={{ width: `${classification.liquidityScore}%` }}
+                    style={{ width: `${classification.liquidityScore ?? 0}%` }}
                   />
                 </div>
                 <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
