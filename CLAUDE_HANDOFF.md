@@ -70,7 +70,7 @@ Sur `audit/fixes-runtime-and-indicators`, les modifications suivantes ont été 
 - Import du PMA : validation du réseau et des adresses wallet/token/pool ; une transaction trop éloignée de l'historique OHLCV ne reçoit plus un cours journalier obsolète.
 - Classification du risque : une liquidité inconnue n'est plus assimilée à une liquidité mesurée de zéro ; les stablecoins sans liquidité mesurée ne sont plus automatiquement classés à faible risque.
 - Sentiment social : les mots-clés sont reconnus comme termes complets afin d'éviter les faux positifs de sous-chaînes (par exemple « sec » dans « security » ou « ai » dans « paid »).
-- Tests Node natifs ajoutés pour SMA, EMA, RSI, ATR, les périodes invalides et la classification de liquidité et les faux positifs du moteur de sentiment ; commande `npm test` / `bun run test`.
+- Tests Node natifs ajoutés pour SMA, EMA, RSI, ATR, les périodes invalides et la classification de liquidité, les faux positifs du moteur de sentiment et l'isolation du PMA entre wallets ; commande `npm test` / `bun run test`.
 - Workflow GitHub Actions `.github/workflows/ci.yml` ajouté pour installer avec Bun, exécuter le type-check, les tests et le build sur les PR et les pushes concernés.
 
 La PR est encore en brouillon. Les commandes complètes `npm install`, `bun install`, `npm run lint`, `npm run test` et `npm run build` n'ont pas été exécutées dans l'environnement de travail de ChatGPT. Ces changements doivent donc être considérés comme **préparés mais pas encore validés par une exécution complète**.
