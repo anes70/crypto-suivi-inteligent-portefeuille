@@ -45,6 +45,10 @@ function finiteScore(value: number): boolean {
   return Number.isFinite(value) && value >= 0 && value <= 100;
 }
 
+function validRsi(value: number | null): value is number {
+  return value !== null && Number.isFinite(value) && value >= 0 && value <= 100;
+}
+
 /**
  * Converts an asset-level signal into a portfolio-aware position suggestion.
  * This is a conservative first-pass policy, not a statistically validated strategy.
@@ -129,7 +133,7 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
       const strongProfitSignal =
         (input.roiPercent !== null && Number.isFinite(input.roiPercent) && input.roiPercent >= 50) ||
         (input.roiPercent !== null && Number.isFinite(input.roiPercent) && input.roiPercent > 0 &&
-          input.rsi14 !== null && Number.isFinite(input.rsi14) && input.rsi14 >= 80);
+          validRsi(input.rsi14) && input.rsi14 >= 80);
       suggestedSellPct = strongProfitSignal ? 50 : 25;
     } else if (input.decision === 'VENDRE' && hasExitCoverage && weakCategoryCount >= 1) {
       // A full exit requires at least two independent weak categories and high model confidence.
