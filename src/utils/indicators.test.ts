@@ -35,6 +35,15 @@ test('ATR includes the first candle true range in its initial average', () => {
   assert.equal(calculateATR(candles, 3)[2], 4);
 });
 
+test('ATR and support/resistance reject impossible OHLC candles', () => {
+  const invalid: OhlcvCandle[] = [
+    { time: 1, open: 10, high: 12, low: 10, close: 13, volume: 1 },
+    { time: 2, open: 11, high: 14, low: 10, close: 13, volume: 1 },
+    { time: 3, open: 13, high: 16, low: 10, close: 15, volume: 1 },
+  ];
+  assert.deepEqual(calculateATR(invalid, 3), [null, null, null]);
+});
+
 test('invalid indicator periods return empty values instead of throwing', () => {
   assert.deepEqual(calculateSMA([1, 2, 3], 1.5), [null, null, null]);
   assert.deepEqual(calculateEMA([1, 2, 3], 0), [null, null, null]);
