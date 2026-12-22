@@ -142,7 +142,12 @@ const NARRATIVE_KEYWORDS: Record<NarrativeCategory, string[]> = {
 };
 
 function containsKeyword(text: string, keyword: string): boolean {
-  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\function classifyTextSentiment(
+  const normalizedText = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  const normalizedKeyword = ` ${keyword.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  return normalizedText.includes(normalizedKeyword);
+}
+
+function classifyTextSentiment(
 ');
   return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(text);
 }
