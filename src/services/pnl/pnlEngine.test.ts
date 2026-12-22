@@ -129,7 +129,7 @@ test('portfolio PnL returns null rather than Infinity when tracked values overfl
 test('period PnL ignores snapshots with invalid or non-positive portfolio values', () => {
   const now = Date.now();
   const result = computePortfolioPnlSummary(
-    portfolio(),
+    portfolio({ change24hCoveragePercent: 0 }),
     [
       { timestamp: now - 25 * 60 * 60 * 1000, totalValueUsd: Number.POSITIVE_INFINITY, baseValueUsd: 0, solanaValueUsd: 0, walletSignature: 'wallets' },
       { timestamp: now - 26 * 60 * 60 * 1000, totalValueUsd: -10, baseValueUsd: 0, solanaValueUsd: 0, walletSignature: 'wallets' },
