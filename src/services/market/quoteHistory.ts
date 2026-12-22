@@ -130,7 +130,7 @@ export function recordMarketQuoteHistory(entry: MarketQuoteHistoryEntry): Market
     localStorage.setItem(MARKET_QUOTE_HISTORY_STORAGE_KEY, JSON.stringify(next));
     return next.filter((item) => item.assetKey === entry.assetKey);
   } catch {
-    return loadMarketQuoteHistory(entry.assetKey);
+    throw new Error('Impossible d’enregistrer l’historique des cours sur cet appareil.');
   }
 }
 
@@ -141,6 +141,6 @@ export function clearMarketQuoteHistory(assetKey: string): void {
       .filter((entry) => entry.assetKey !== assetKey);
     localStorage.setItem(MARKET_QUOTE_HISTORY_STORAGE_KEY, JSON.stringify(next));
   } catch {
-    // Browser storage can be disabled or full; history is optional.
+    throw new Error('Impossible d’effacer l’historique des cours sur cet appareil.');
   }
 }
