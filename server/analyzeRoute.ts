@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { Request, Response } from 'express';
+import { getDecryptedProviderKey } from '../api/keys';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import type {
   AiDecision,
@@ -549,8 +550,10 @@ export async function handleAnalyzeRequest(req: Request, res: Response) {
       return;
     }
 
-    const groqKey = getGroqApiKey();
-    const geminiKey = getGeminiApiKey();
+    // Personal credentials are decrypted only on the server for this authenticated request.
+    // Environment credentials remain a backwards-compatible fallback for existing deployments.
+    const groqKey = getDecryptedProviderKey(req, 'groq') || getGroqApiKey();
+    const geminiKey = getDecryptedProviderKey(req, 'gemini') || getGeminiApiKey();
 
     if (!groqKey && !geminiKey) {
       res.status(503).json({
