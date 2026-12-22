@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, Eye, EyeOff, KeyRound, LoaderCircle, ShieldCheck, Trash2 } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, KeyRound, LoaderCircle, ShieldCheck, Trash2, LockKeyhole, LogOut } from 'lucide-react';
 
 const PROVIDERS = [
   { id: 'coinstats', name: 'CoinStats', detail: 'Données de marché et portefeuille' },
@@ -14,7 +14,7 @@ const PROVIDERS = [
 
 type ProviderId = (typeof PROVIDERS)[number]['id'];
 
-export function CoinStatsChatKeyPrompt() {
+function ApiKeyManager() {
   const [configured, setConfigured] = useState<Partial<Record<ProviderId, boolean>>>({});
   const [values, setValues] = useState<Partial<Record<ProviderId, string>>>({});
   const [visible, setVisible] = useState<Partial<Record<ProviderId, boolean>>>({});
@@ -162,5 +162,110 @@ export function CoinStatsChatKeyPrompt() {
         Les clés sont envoyées au serveur en HTTPS puis conservées dans des cookies chiffrés, HttpOnly et propres à chaque service. Elles ne sont pas ajoutées aux messages ni au stockage local du navigateur. Pour le moment, cet espace prépare leur stockage : chaque fournisseur devra ensuite être relié aux fonctionnalités Meridian, et l’enregistrement ne garantit pas que la clé est valide.
       </p>
     </section>
+  );
+}
+
+
+export function CoinStatsChatKeyPrompt() {
+  const [authenticated, setAuthenticated] = useState<boolean | null>(null);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth', { credentials: 'same-origin', cache: 'no-store' })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'Accès sécurisé indisponible.');
+        if (active) setAuthenticated(Boolean(data.authenticated));
+      })
+      .catch((reason) => {
+        if (active) {
+          setAuthenticated(false);
+          setError(reason instanceof Error ? reason.message : 'Impossible de vérifier la connexion.');
+        }
+      });
+    return () => { active = false; };
+  }, []);
+
+  const signIn = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Connexion impossible.');
+      setPassword('');
+      setAuthenticated(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Connexion impossible.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signOut = async () => {
+    setBusy(true);
+    try {
+      await fetch('/api/auth', { method: 'DELETE', credentials: 'same-origin' });
+    } finally {
+      setAuthenticated(false);
+      setPassword('');
+      setBusy(false);
+    }
+  };
+
+  if (authenticated === null) {
+    return <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 text-xs text-slate-500">Vérification de la session sécurisée…</div>;
+  }
+
+  if (!authenticated) {
+    return (
+      <section className="rounded-2xl border border-amber-500/30 bg-white dark:bg-slate-950/70 p-4 sm:p-5 space-y-3">
+        <div className="flex items-center gap-2 text-slate-900 dark:text-white">
+          <LockKeyhole className="w-4 h-4 text-amber-500" />
+          <h3 className="text-sm font-semibold">Accès protégé · Gestionnaire API</h3>
+        </div>
+        <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+          Connecte-toi avec le mot de passe privé configuré par le propriétaire de Meridian. La gestion des clés reste bloquée tant que cette protection n'est pas configurée côté serveur.
+        </p>
+        <form onSubmit={signIn} className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            autoComplete="current-password"
+            maxLength={256}
+            placeholder="Mot de passe Meridian"
+            aria-label="Mot de passe Meridian"
+            className="min-w-0 flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2.5 text-xs text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/30"
+            disabled={busy || Boolean(error.startsWith('Accès protégé non configuré'))}
+          />
+          <button type="submit" disabled={busy || password.length < 16} className="rounded-lg bg-slate-900 dark:bg-white px-4 py-2.5 text-xs font-semibold text-white dark:text-slate-900 disabled:opacity-50">
+            {busy ? 'Connexion…' : 'Se connecter'}
+          </button>
+        </form>
+        {error && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
+        <p className="text-[10px] text-slate-500">Session valable 8 heures. Le mot de passe doit comporter au moins 16 caractères et être défini dans les variables d’environnement Preview de Vercel.</p>
+      </section>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex justify-end">
+        <button type="button" onClick={signOut} disabled={busy} className="inline-flex items-center gap-1.5 text-[10px] text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 disabled:opacity-50">
+          <LogOut className="w-3 h-3" /> Se déconnecter
+        </button>
+      </div>
+      <ApiKeyManager />
+    </div>
   );
 }
