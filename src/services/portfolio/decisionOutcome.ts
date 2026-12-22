@@ -172,3 +172,45 @@ export function collectCompletedCandleObservations(
 
   return Array.from(observations.values()).sort((a, b) => a.observedAt - b.observedAt);
 }
+
+
+export type DecisionCheckpointHorizon = '1h' | '24h' | '7d';
+
+const CHECKPOINTS: Array<{ horizon: DecisionCheckpointHorizon; elapsedMs: number; toleranceMs: number }> = [
+  { horizon: '1h', elapsedMs: 60 * 60_000, toleranceMs: 20 * 60_000 },
+  { horizon: '24h', elapsedMs: 24 * 60 * 60_000, toleranceMs: 3 * 60 * 60_000 },
+  { horizon: '7d', elapsedMs: 7 * 24 * 60 * 60_000, toleranceMs: 12 * 60 * 60_000 },
+];
+
+/**
+ * Selects the closest completed candle close to fixed post-decision horizons.
+ * A missing checkpoint stays null: it is not interpolated or fabricated.
+ */
+export function collectDecisionCheckpoints(
+  analysis: AiTokenAnalysis,
+  observations: AiDecisionPriceObservation[],
+  now = Date.now()
+): Array<{ horizon: DecisionCheckpointHorizon; targetAt: number; observation: AiDecisionPriceObservation | null }> {
+  if (!Number.isFinite(analysis.generatedAt) || !Number.isFinite(now)) return [];
+
+  return CHECKPOINTS.map(({ horizon, elapsedMs, toleranceMs }) => {
+    const targetAt = analysis.generatedAt + elapsedMs;
+    if (now < targetAt) return { horizon, targetAt, observation: null };
+
+    const closest = observations
+      .filter((item) =>
+        Number.isFinite(item.observedAt) &&
+        Number.isFinite(item.priceUsd) &&
+        item.priceUsd > 0 &&
+        item.observedAt >= analysis.generatedAt &&
+        item.observedAt <= now
+      )
+      .reduce<AiDecisionPriceObservation | null>((best, item) => {
+        if (Math.abs(item.observedAt - targetAt) > toleranceMs) return best;
+        if (!best || Math.abs(item.observedAt - targetAt) < Math.abs(best.observedAt - targetAt)) return item;
+        return best;
+      }, null);
+
+    return { horizon, targetAt, observation: closest };
+  });
+}
