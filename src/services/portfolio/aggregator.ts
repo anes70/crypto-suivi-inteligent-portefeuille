@@ -38,6 +38,7 @@ export async function aggregatePortfolio(
       change24hUsd: 0,
       change24hPercent: 0,
       holdings: [],
+      unpricedTokenCount: 0,
       allocations: ACTIVE_CHAIN_ORDER.map((chain) => ({
         chain,
         name: ALL_CHAINS[chain].name,
@@ -187,6 +188,8 @@ export async function aggregatePortfolio(
     options?.dustThresholdUsd
   );
 
+  const unpricedTokenCount = holdings.filter((holding) => holding.priceUsd === null).length;
+
   // 5. Compute totals & chain allocations
   let totalValueUsd = 0;
   let weightedPrevValueUsd = 0;
@@ -252,6 +255,7 @@ export async function aggregatePortfolio(
     change24hUsd,
     change24hPercent,
     holdings,
+    unpricedTokenCount,
     allocations,
     dustStats,
     lastUpdatedAt: now,
