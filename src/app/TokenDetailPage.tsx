@@ -171,8 +171,13 @@ export function TokenDetailPage({
   const marketHistoryAssetKey = `${holding.chain}:${holding.isNative ? 'native' : holding.address.trim().toLowerCase()}`;
 
   useEffect(() => {
-    setMarketQuoteHistory(loadMarketQuoteHistory(marketHistoryAssetKey));
-    setMarketHistoryError(null);
+    try {
+      setMarketQuoteHistory(loadMarketQuoteHistory(marketHistoryAssetKey));
+      setMarketHistoryError(null);
+    } catch (error) {
+      setMarketQuoteHistory([]);
+      setMarketHistoryError(error instanceof Error ? error.message : 'Historique local indisponible.');
+    }
   }, [marketHistoryAssetKey]);
 
   const saveMarketQuoteObservation = (entry: MarketQuoteHistoryEntry) => {
