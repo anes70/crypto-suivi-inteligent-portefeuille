@@ -38,7 +38,7 @@ test('weighted average cost updates after multiple buys and calculates realized 
 test('internal wallet transfer carries the original cost basis without realizing PnL', () => {
   const result = calculateTransactionLedger([
     event({ id: 'buy', type: 'buy', amount: 5, valueUsd: 50 }),
-    event({ id: 'out', type: 'transfer_out', timestamp: 2, amount: 2, transferId: 'move-1' }),
+    event({ id: 'out', type: 'transfer_out', timestamp: 2, amount: 2, transferId: 'move-1', counterpartyWalletAddress: walletB }),
     event({
       id: 'in',
       type: 'transfer_in',
@@ -46,6 +46,7 @@ test('internal wallet transfer carries the original cost basis without realizing
       walletAddress: walletB,
       amount: 2,
       transferId: 'move-1',
+      counterpartyWalletAddress: walletA,
     }),
   ]);
 
@@ -59,7 +60,7 @@ test('internal wallet transfer carries the original cost basis without realizing
 test('proportional cost basis remains correct when average cost division would overflow', () => {
   const result = calculateTransactionLedger([
     event({ id: 'huge-cost-buy', type: 'buy', amount: 1e-200, valueUsd: 1e200 }),
-    event({ id: 'huge-cost-out', type: 'transfer_out', timestamp: 2, amount: 5e-201, transferId: 'huge-move' }),
+    event({ id: 'huge-cost-out', type: 'transfer_out', timestamp: 2, amount: 5e-201, transferId: 'huge-move', counterpartyWalletAddress: walletB }),
     event({
       id: 'huge-cost-in',
       type: 'transfer_in',
@@ -67,6 +68,7 @@ test('proportional cost basis remains correct when average cost division would o
       walletAddress: walletB,
       amount: 5e-201,
       transferId: 'huge-move',
+      counterpartyWalletAddress: walletA,
     }),
   ]);
 
@@ -151,8 +153,8 @@ test('EVM addresses are case-insensitive while Solana addresses remain case-sens
 
 test('same-timestamp transfer events debit before crediting even when IDs sort oppositely', () => {
   const result = calculateTransactionLedger([
-    event({ id: '00-in', type: 'transfer_in', walletAddress: walletB, timestamp: 2, amount: 1, transferId: 'same-time' }),
-    event({ id: '99-out', type: 'transfer_out', timestamp: 2, amount: 1, transferId: 'same-time' }),
+    event({ id: '00-in', type: 'transfer_in', walletAddress: walletB, timestamp: 2, amount: 1, transferId: 'same-time', counterpartyWalletAddress: walletB }),
+    event({ id: '99-out', type: 'transfer_out', timestamp: 2, amount: 1, transferId: 'same-time', counterpartyWalletAddress: walletA }),
     event({ id: 'buy', type: 'buy', timestamp: 1, amount: 2, valueUsd: 20 }),
   ]);
 
@@ -165,7 +167,7 @@ test('a transfer cannot move cost basis to a different token', () => {
   const otherToken = '0x1111111111111111111111111111111111111111';
   const result = calculateTransactionLedger([
     event({ id: 'buy', type: 'buy', amount: 2, valueUsd: 20 }),
-    event({ id: 'out', type: 'transfer_out', timestamp: 2, amount: 1, transferId: 'move-token' }),
+    event({ id: 'out', type: 'transfer_out', timestamp: 2, amount: 1, transferId: 'move-token', counterpartyWalletAddress: walletB }),
     event({
       id: 'in-wrong-token',
       type: 'transfer_in',
@@ -174,6 +176,7 @@ test('a transfer cannot move cost basis to a different token', () => {
       tokenAddress: otherToken,
       amount: 1,
       transferId: 'move-token',
+      counterpartyWalletAddress: walletA,
     }),
   ]);
 
@@ -186,7 +189,7 @@ test('a transfer cannot move cost basis to a different token', () => {
 test('a transfer cannot move cost basis across chains', () => {
   const result = calculateTransactionLedger([
     event({ id: 'buy', type: 'buy', amount: 2, valueUsd: 20 }),
-    event({ id: 'out', type: 'transfer_out', timestamp: 2, amount: 1, transferId: 'move-chain' }),
+    event({ id: 'out', type: 'transfer_out', timestamp: 2, amount: 1, transferId: 'move-chain', counterpartyWalletAddress: walletB }),
     event({
       id: 'in-wrong-chain',
       type: 'transfer_in',
@@ -195,6 +198,7 @@ test('a transfer cannot move cost basis across chains', () => {
       walletAddress: walletB,
       amount: 1,
       transferId: 'move-chain',
+      counterpartyWalletAddress: walletA,
     }),
   ]);
 
@@ -318,4 +322,43 @@ test('numeric overflow in realized PnL is rejected without returning Infinity', 
   assert.equal(Number.isFinite(result.realizedPnlUsd), true);
   assert.equal(result.realizedPnlUsd, 1e308);
   assert.ok(result.issues.some((issue) => issue.includes('Dépassement numérique sur la vente')));
+});
+
+
+test('an internal transfer must match both source and destination wallets', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 'buy', type: 'buy', amount: 2, valueUsd: 20 }),
+    event({
+      id: 'out',
+      type: 'transfer_out',
+      timestamp: 2,
+      amount: 1,
+      transferId: 'wallet-match',
+      counterpartyWalletAddress: walletB,
+    }),
+    event({
+      id: 'in-wrong-wallet',
+      type: 'transfer_in',
+      timestamp: 3,
+      walletAddress: '0x0000000000000000000000000000000000000003',
+      counterpartyWalletAddress: walletA,
+      amount: 1,
+      transferId: 'wallet-match',
+    }),
+  ]);
+
+  assert.equal(result.complete, false);
+  assert.equal(result.positions.find((position) => position.walletAddress === walletB), undefined);
+  assert.ok(result.issues.some((issue) => issue.includes('portefeuille incohérent')));
+});
+
+test('internal transfers without an explicit counterparty are rejected', () => {
+  const result = calculateTransactionLedger([
+    event({ id: 'buy', type: 'buy', amount: 2, valueUsd: 20 }),
+    event({ id: 'out-no-counterparty', type: 'transfer_out', timestamp: 2, amount: 1, transferId: 'no-counterparty' }),
+  ]);
+
+  assert.equal(result.complete, false);
+  assert.equal(result.totalCostBasisUsd, 20);
+  assert.ok(result.issues.some((issue) => issue.includes('identifiant unique')));
 });
