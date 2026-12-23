@@ -25,7 +25,7 @@ export function LegalPage() {
       <section className="rounded-xl border-2 border-amber-500/50 bg-amber-500/10 p-5 space-y-3">
         <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300">
           <AlertTriangle className="w-5 h-5" />
-          <h2 className="text-sm font-bold">AVERTISSEMENT — VERSION EXPÉRIMENTALE</h2>
+          <h2 className="text-sm font-bold">AVERTISSEMENT ESSENTIEL — VERSION EXPÉRIMENTALE</h2>
         </div>
         <p className="text-sm font-semibold leading-relaxed text-slate-900 dark:text-white">
           Meridian est une version expérimentale conçue comme un outil logiciel d’information, de suivi et d’analyse. Il n’a pas vocation à fournir un service réglementé de conseil sur crypto-actifs ou de gestion de portefeuille, ni un conseil financier, juridique ou fiscal. Il ne constitue ni une offre, ni une sollicitation, ni une incitation à acheter, vendre, conserver ou échanger un actif.
