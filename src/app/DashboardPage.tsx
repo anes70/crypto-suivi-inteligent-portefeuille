@@ -97,14 +97,6 @@ export function DashboardPage({
 
   return (
     <div className="space-y-6">
-      <img
-        src={theme === 'dark' ? '/meridian-logo.png' : '/meridian-logo-light.png'}
-        alt="Meridian"
-        width="1046"
-        height="815"
-        className="mx-auto h-auto w-52 sm:w-64"
-      />
-
       {/* Clean API Key Required State when .env keys are missing */}
       {missingEnvKeys.length > 0 && (
         <ApiKeyRequiredCard
