@@ -3,7 +3,7 @@ import type { Request } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
-import { createServer as createViteServer } from 'vite';
+
 import { isValidEvmAddress, isValidSolanaAddress } from './src/utils/validators';
 import { normalizeOhlcvRows } from './src/utils/ohlcv';
 import { formatUnits, parseRawTokenAmount } from './src/utils/units';
@@ -2888,6 +2888,9 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
   });
 
   if (shouldListen && process.env.NODE_ENV !== 'production') {
+    // Load Vite only for the local development server. Importing it at module
+    // startup also loads Rolldown's native bindings in Vercel serverless functions.
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
