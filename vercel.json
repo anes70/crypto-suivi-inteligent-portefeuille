@@ -1,5 +1,5 @@
 {
   "installCommand": "bun install --frozen-lockfile",
-  "buildCommand": "bun run lint && bun run test && bun run build",
+  "buildCommand": "bunx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=api/_server.js && bun run lint && bun run test && bun run build",
   "outputDirectory": "dist"
 }
