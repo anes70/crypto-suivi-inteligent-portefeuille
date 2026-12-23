@@ -68,7 +68,7 @@ export function Sidebar({
               aria-hidden="true"
               width="32"
               height="32"
-              className="shrink-0 object-contain"
+              className={`shrink-0 object-contain ${theme === 'dark' ? 'mix-blend-lighten' : 'invert mix-blend-darken'}`}
             />
             <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
               Meridian
