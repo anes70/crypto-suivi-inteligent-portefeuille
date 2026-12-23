@@ -2,8 +2,8 @@ import { strict as assert } from 'node:assert';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
 import { test } from 'node:test';
-import authHandler from './auth';
-import keysHandler from './keys';
+import authHandler from '../../api/auth';
+import keysHandler from '../../api/keys';
 
 const TEST_SECRET = 'test-only-meridian-secret-for-server-route-tests-123456';
 const TEST_PASSWORD = 'test-only-meridian-password-with-more-than-16-chars';
@@ -80,7 +80,7 @@ test('Vercel API adapter forwards API requests to Express and resolves saved cha
       cookies.push(cookieFrom(saved));
     }
 
-    const { default: handler } = await import('./_handler');
+    const { default: handler } = await import('../../api/_handler');
     server = createServer((req, res) => {
       void handler(req, res);
     });
@@ -392,7 +392,7 @@ test('local Express server exposes authenticated auth and encrypted API-key rout
 
   let server: ReturnType<typeof createServer> | undefined;
   try {
-    const { createServerApp } = await import('../server');
+    const { createServerApp } = await import('../../server');
     const app = await createServerApp();
     server = createServer(app);
     server.listen(0, '127.0.0.1');

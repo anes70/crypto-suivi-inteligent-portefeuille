@@ -1,8 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import authHandler from './auth';
-import keysHandler from './keys';
+import authHandler from '../../api/auth';
+import keysHandler from '../../api/keys';
 
 const SECRET = 'test-only-meridian-secret-that-is-long-enough-123456';
 const PASSWORD = 'test-only-password-with-more-than-16-chars';
@@ -90,7 +90,7 @@ test('auth endpoint rejects a wrong password and creates a signed HttpOnly sessi
 
 test('changing the access password invalidates old sessions but preserves encrypted keys for the next login', async () => {
   setup();
-  const { getDecryptedProviderKey } = await import('./keys');
+  const { getDecryptedProviderKey } = await import('../../api/keys');
   const login = invoke(authHandler as never, 'POST', { password: PASSWORD });
   const oldSessionCookie = cookieFrom(login);
   const saved = invoke(keysHandler as never, 'POST', { provider: 'coinstats', apiKey: 'secret-api-key-123' }, oldSessionCookie);
@@ -142,7 +142,7 @@ test('logout expires the session cookie using the same API path', () => {
 
 test('logout preserves encrypted API keys but blocks their use until a new login', async () => {
   setup();
-  const { getDecryptedProviderKey } = await import('./keys');
+  const { getDecryptedProviderKey } = await import('../../api/keys');
   const login = invoke(authHandler as never, 'POST', { password: PASSWORD });
   const sessionCookie = cookieFrom(login);
   const saved = invoke(keysHandler as never, 'POST', { provider: 'coinstats', apiKey: 'secret-api-key-123' }, sessionCookie);
@@ -203,7 +203,7 @@ test('API key deletion clears the same scoped cookie', () => {
 
 test('all provider keys are encrypted and can only be decrypted server-side for an authenticated session', async () => {
   setup();
-  const { getDecryptedProviderKey } = await import('./keys');
+  const { getDecryptedProviderKey } = await import('../../api/keys');
   const providers = ['coinstats', 'gemini', 'groq', 'coinmarketcap', 'coingecko', 'alchemy', 'robinhood_alchemy', 'helius', 'basescan'] as const;
   const login = invoke(authHandler as never, 'POST', { password: PASSWORD });
   const sessionCookie = cookieFrom(login);
