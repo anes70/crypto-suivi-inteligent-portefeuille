@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Meridian-V0",
-  "short_name": "Meridian-V0",
-  "description": "Tableau de bord expérimental de suivi crypto.",
+  "name": "Meridian",
+  "short_name": "Meridian",
+  "description": "Tableau de bord expérimental.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
