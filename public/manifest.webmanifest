@@ -10,9 +10,9 @@
   "theme_color": "#0B0E14",
   "icons": [
     {
-      "src": "/meridian-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/meridian-icon.png",
+      "sizes": "64x49",
+      "type": "image/png",
       "purpose": "any"
     }
   ]

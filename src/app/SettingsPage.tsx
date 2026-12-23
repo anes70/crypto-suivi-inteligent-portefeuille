@@ -71,7 +71,7 @@ export function SettingsPage({
           Configuration & clés API
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-          Toutes les APIs utilisées disposent d&apos;un tier 100 % gratuit. Les clés sont lues uniquement côté serveur depuis les variables d&apos;environnement.
+          Ajoute tes clés API directement dans le gestionnaire sécurisé ci-dessous. Elles sont chiffrées avant leur conservation et masquées après enregistrement.
         </p>
       </div>
 
