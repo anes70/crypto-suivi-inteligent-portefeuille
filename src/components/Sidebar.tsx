@@ -71,7 +71,7 @@ export function Sidebar({
               className="shrink-0"
             />
             <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
-              Meridian
+              Meridian-V0
             </span>
           </button>
 
@@ -159,12 +159,9 @@ export function Sidebar({
 
   return (
     <>
-      {/* Desktop persistent sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 h-screen sticky top-0">
         {navContent}
       </aside>
-
-      {/* Mobile slide-over drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
