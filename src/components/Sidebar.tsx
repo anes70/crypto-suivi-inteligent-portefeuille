@@ -63,16 +63,12 @@ export function Sidebar({
             className="flex items-center gap-2.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-lg"
           >
             <img
-              src="/meridian-icon.png"
-              alt=""
-              aria-hidden="true"
-              width="32"
-              height="32"
-              className={`shrink-0 object-contain ${theme === 'dark' ? 'mix-blend-lighten' : 'invert mix-blend-darken'}`}
+              src={theme === 'dark' ? '/meridian-symbol.png' : '/meridian-symbol-light.png'}
+              alt="Meridian"
+              width="834"
+              height="643"
+              className="h-10 w-auto shrink-0"
             />
-            <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
-              Meridian
-            </span>
           </button>
 
           <button
