@@ -1,8 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import {
-  Check,
   CheckCircle2,
-  Copy,
   Database,
   ExternalLink,
   KeyRound,
@@ -11,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { ApiConfigStatus, AppPreferences } from '../types/config';
 import { isValidBaseAddress } from '../utils/validators';
+import { CoinStatsChatKeyPrompt } from '../components/CoinStatsChatKeyPrompt';
 
 interface SettingsPageProps {
   apiConfig: ApiConfigStatus | null;
@@ -20,11 +19,6 @@ interface SettingsPageProps {
   snapshotCount: number;
 }
 
-const ENV_SNIPPET = `NEXT_PUBLIC_ALCHEMY_API_KEY="votre_cle_alchemy_gratuite"
-ROBINHOOD_ALCHEMY_API_KEY="votre_cle_alchemy_robinhood"
-NEXT_PUBLIC_HELIUS_API_KEY="votre_cle_helius_gratuite"
-GROQ_API_KEY="votre_cle_groq_gratuite"`;
-
 export function SettingsPage({
   apiConfig,
   preferences,
@@ -32,20 +26,9 @@ export function SettingsPage({
   onClearHistory,
   snapshotCount,
 }: SettingsPageProps) {
-  const [copiedEnv, setCopiedEnv] = useState(false);
   const [customTokenInput, setCustomTokenInput] = useState('');
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [cleared, setCleared] = useState(false);
-
-  const handleCopySnippet = async () => {
-    try {
-      await navigator.clipboard.writeText(ENV_SNIPPET);
-      setCopiedEnv(true);
-      setTimeout(() => setCopiedEnv(false), 1800);
-    } catch {
-      // ignore
-    }
-  };
 
   const handleAddCustomToken = (e: FormEvent) => {
     e.preventDefault();
@@ -85,12 +68,14 @@ export function SettingsPage({
     <div className="space-y-6 max-w-4xl">
       <div>
         <h1 className="text-lg font-semibold text-slate-900 dark:text-white">
-          Configuration & Clés API (.env)
+          Configuration & clés API
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
           Toutes les APIs utilisées disposent d&apos;un tier 100 % gratuit. Les clés sont lues uniquement côté serveur depuis les variables d&apos;environnement.
         </p>
       </div>
+
+      <CoinStatsChatKeyPrompt />
 
       {/* API Status Matrix */}
       <section className="glass-panel rounded-xl divide-y divide-slate-200/80 dark:divide-slate-800/80 overflow-hidden">
@@ -117,7 +102,7 @@ export function SettingsPage({
             ) : (
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
                 <KeyRound className="w-4 h-4" />
-                <span>Clé API requise (.env)</span>
+                <span>Non définie en variable serveur</span>
               </span>
             )}
             <a
@@ -160,7 +145,7 @@ export function SettingsPage({
             ) : (
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
                 <KeyRound className="w-4 h-4 text-amber-500" />
-                <span>Optionnelle (.env)</span>
+                <span>Optionnelle côté serveur</span>
               </span>
             )}
             <a
@@ -271,35 +256,6 @@ export function SettingsPage({
             <span>Actif · Aucune clé requise</span>
           </span>
         </div>
-      </section>
-
-      {/* .env snippet */}
-      <section className="glass-panel rounded-xl p-5">
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-            Variables à définir dans votre fichier .env
-          </h2>
-          <button
-            type="button"
-            onClick={handleCopySnippet}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-          >
-            {copiedEnv ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-500" />
-                <span>Copié</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5" />
-                <span>Copier</span>
-              </>
-            )}
-          </button>
-        </div>
-        <pre className="p-3.5 rounded-lg bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto">
-          {ENV_SNIPPET}
-        </pre>
       </section>
 
       {/* Dust filter & Custom Base ERC-20 tokens */}
