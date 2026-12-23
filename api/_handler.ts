@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createServerApp } from '../server';
+import { createServerApp } from './_server.js';
 
 let appPromise: ReturnType<typeof createServerApp> | undefined;
 
