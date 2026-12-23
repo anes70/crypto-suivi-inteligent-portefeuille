@@ -52,7 +52,7 @@ function cookieFrom(res: FakeResponse): string {
   return String(value).split(';', 1)[0];
 }
 
-test('Vercel catch-all forwards API requests to Express and resolves saved chain-provider keys', async () => {
+test('Vercel API adapter forwards API requests to Express and resolves saved chain-provider keys', async () => {
   const previousVercel = process.env.VERCEL;
   const previousSecret = process.env.COINSTATS_SESSION_SECRET;
   const previousPassword = process.env.MERIDIAN_ACCESS_PASSWORD;
@@ -80,7 +80,7 @@ test('Vercel catch-all forwards API requests to Express and resolves saved chain
       cookies.push(cookieFrom(saved));
     }
 
-    const { default: handler } = await import('./[...path]');
+    const { default: handler } = await import('./_handler');
     server = createServer((req, res) => {
       void handler(req, res);
     });
