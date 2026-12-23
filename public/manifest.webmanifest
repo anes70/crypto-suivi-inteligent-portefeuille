@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Meridian",
+  "short_name": "Meridian",
+  "description": "Terminal de suivi de portefeuille crypto multi-chaînes.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0B0E14",
+  "theme_color": "#0B0E14",
+  "icons": [
+    {
+      "src": "/meridian-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
