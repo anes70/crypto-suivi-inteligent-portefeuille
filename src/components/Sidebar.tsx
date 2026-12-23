@@ -71,7 +71,7 @@ export function Sidebar({
               className="shrink-0"
             />
             <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
-              Meridian-V0
+              Meridian
             </span>
           </button>
 
