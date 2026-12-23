@@ -25,10 +25,10 @@ export function LegalPage() {
       <section className="rounded-xl border-2 border-amber-500/50 bg-amber-500/10 p-5 space-y-3">
         <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300">
           <AlertTriangle className="w-5 h-5" />
-          <h2 className="text-sm font-bold">AVERTISSEMENT ESSENTIEL — OUTIL INFORMATIF UNIQUEMENT</h2>
+          <h2 className="text-sm font-bold">AVERTISSEMENT ESSENTIEL — VERSION EXPÉRIMENTALE</h2>
         </div>
         <p className="text-sm font-semibold leading-relaxed text-slate-900 dark:text-white">
-          Meridian est conçu comme un outil logiciel d’information, de suivi et d’analyse expérimentale. Il n’a pas vocation à fournir un service réglementé de conseil sur crypto-actifs ou de gestion de portefeuille, ni un conseil financier, juridique ou fiscal. Il ne constitue ni une offre, ni une sollicitation, ni une incitation à acheter, vendre, conserver ou échanger un actif.
+          Meridian est une version expérimentale conçue comme un outil logiciel d’information, de suivi et d’analyse. Il n’a pas vocation à fournir un service réglementé de conseil sur crypto-actifs ou de gestion de portefeuille, ni un conseil financier, juridique ou fiscal. Il ne constitue ni une offre, ni une sollicitation, ni une incitation à acheter, vendre, conserver ou échanger un actif.
         </p>
         <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
           Les mentions « ACHETER », « RENFORCER », « VENDRE », « PRENDRE PROFITS », « CONSERVER », « ATTENDRE » ou « ÉVITER », les scores, pourcentages de position, montants indicatifs, objectifs de prix, zones d’achat, take-profit et stop-loss sont des sorties algorithmiques ou générées automatiquement à titre expérimental. Ce sont des simulations et pistes de réflexion, pas des instructions à suivre ni des décisions adaptées à ta situation personnelle.
@@ -87,20 +87,6 @@ export function LegalPage() {
       <LegalSection title="9. Confidentialité et données personnelles">
         <p>Les informations relatives aux wallets publics peuvent permettre d’observer des transactions et des soldes sur les blockchains concernées. N’ajoute que des adresses que tu es autorisé à suivre. Les données peuvent également transiter par des fournisseurs tiers nécessaires au fonctionnement du service.</p>
         <p>Cette section ne remplace pas une politique de confidentialité complète. Avant toute mise à disposition publique, l’éditeur doit préciser les données effectivement collectées, les finalités, les bases légales, les durées de conservation, les destinataires, les éventuels transferts hors Espace économique européen et les modalités d’exercice des droits prévus par le RGPD.</p>
-      </LegalSection>
-
-      <LegalSection title="10. Mentions légales de l’éditeur — à compléter avant publication">
-        <p><strong>Éditeur du service :</strong> [Nom et prénom ou dénomination sociale à renseigner]</p>
-        <p><strong>Adresse :</strong> [Adresse postale de l’éditeur à renseigner]</p>
-        <p><strong>Contact :</strong> [Adresse e-mail de contact à renseigner]</p>
-        <p><strong>Directeur de la publication :</strong> [À renseigner]</p>
-        <p><strong>Hébergeur :</strong> [Nom légal, adresse et coordonnées de l’hébergeur à renseigner]</p>
-        <p>Ces champs sont volontairement signalés comme incomplets : ils doivent être vérifiés et renseignés avec les informations exactes correspondant à l’éditeur et à l’hébergement réels. Ne publie pas ces mentions comme si elles étaient finalisées.</p>
-      </LegalSection>
-
-      <LegalSection title="11. Droit applicable et contact">
-        <p>Le droit applicable, la juridiction compétente et les modalités de règlement des litiges doivent être déterminés selon l’identité de l’éditeur, le public visé et les règles impératives applicables. Les présentes mentions ne prétendent pas remplacer des conditions générales d’utilisation ni une politique de confidentialité distinctes.</p>
-        <p>Pour toute question relative à ces mentions : [adresse de contact à renseigner].</p>
       </LegalSection>
 
       <div className="rounded-xl border border-slate-300 dark:border-slate-700 p-4 flex gap-3">

@@ -26,6 +26,11 @@ import {
   fetchOnChainTokenMetrics,
 } from '../services/onchain/marketMetrics';
 import { makeCostBasisKey } from '../services/pnl/costBasisStorage';
+import { fetchCoinMarketCapQuote, type CoinMarketCapQuote } from '../services/market/coinmarketcap';
+import { fetchCoinStatsQuotes, type CoinStatsQuote } from '../services/market/coinstats';
+import { fetchCoinGeckoMarketQuote, type CoinGeckoMarketQuote } from '../services/market/coingecko';
+import { calculateProviderPriceDifferencePercent, detectMarketPriceAnomaly, resolveCoinStatsQuoteForAsset, resolveComparableCoinStatsQuote } from '../services/market/quoteComparison';
+import { buildMarketQuoteSpreadSeries, clearMarketQuoteHistory, findClosestProviderDifference, loadMarketQuoteHistory, recordMarketQuoteHistory, type MarketQuoteHistoryEntry } from '../services/market/quoteHistory';
 import {
   computePortfolioPnlSummary,
   computeTokenPnl,
@@ -111,6 +116,8 @@ const TIMEFRAME_CONFIG: Record<
   '1D': { timeframe: 'day', aggregate: 1, limit: 220 },
 };
 
+const OHLCV_AUTO_REFRESH_INTERVAL_MS = 5 * 60_000;
+
 export function TokenDetailPage({
   holding,
   allHoldings,
@@ -150,6 +157,37 @@ export function TokenDetailPage({
   const [socialLoading, setSocialLoading] = useState(false);
   const [socialError, setSocialError] = useState<string | null>(null);
   const [copiedAddr, setCopiedAddr] = useState(false);
+  const [cmcQuote, setCmcQuote] = useState<CoinMarketCapQuote | null>(null);
+  const [cmcLoading, setCmcLoading] = useState(false);
+  const [cmcError, setCmcError] = useState<string | null>(null);
+  const [coinStatsQuotes, setCoinStatsQuotes] = useState<CoinStatsQuote[]>([]);
+  const [coinStatsLoading, setCoinStatsLoading] = useState(false);
+  const [coinStatsError, setCoinStatsError] = useState<string | null>(null);
+  const [coinGeckoQuote, setCoinGeckoQuote] = useState<CoinGeckoMarketQuote | null>(null);
+  const [coinGeckoLoading, setCoinGeckoLoading] = useState(false);
+  const [coinGeckoError, setCoinGeckoError] = useState<string | null>(null);
+  const [marketQuoteHistory, setMarketQuoteHistory] = useState<MarketQuoteHistoryEntry[]>([]);
+  const [marketHistoryError, setMarketHistoryError] = useState<string | null>(null);
+  const marketHistoryAssetKey = `${holding.chain}:${holding.isNative ? 'native' : holding.address.trim().toLowerCase()}`;
+
+  useEffect(() => {
+    try {
+      setMarketQuoteHistory(loadMarketQuoteHistory(marketHistoryAssetKey));
+      setMarketHistoryError(null);
+    } catch (error) {
+      setMarketQuoteHistory([]);
+      setMarketHistoryError(error instanceof Error ? error.message : 'Historique local indisponible.');
+    }
+  }, [marketHistoryAssetKey]);
+
+  const saveMarketQuoteObservation = (entry: MarketQuoteHistoryEntry) => {
+    try {
+      setMarketQuoteHistory(recordMarketQuoteHistory(entry));
+      setMarketHistoryError(null);
+    } catch (error) {
+      setMarketHistoryError(error instanceof Error ? error.message : 'Historique local indisponible.');
+    }
+  };
 
   // Fetch DexScreener + GeckoTerminal combined metrics
   useEffect(() => {
@@ -170,7 +208,8 @@ export function TokenDetailPage({
     };
   }, [holding.chain, holding.address]);
 
-  // Fetch GeckoTerminal OHLCV whenever poolAddress or timeframe changes
+  // Refresh OHLCV every five minutes while this token page is open.
+  // Refreshes are paused in background tabs to reduce provider load.
   useEffect(() => {
     const poolAddr = metrics?.poolAddress;
     if (!poolAddr) {
@@ -178,28 +217,52 @@ export function TokenDetailPage({
       setCandlesLoading(false);
       return;
     }
+
     let active = true;
-    setCandlesLoading(true);
+    let inFlight = false;
+    let hasLoaded = false;
     const cfg = TIMEFRAME_CONFIG[timeframe];
-    fetchGeckoTerminalOhlcv({
-      chain: holding.chain,
-      poolAddress: poolAddr,
-      timeframe: cfg.timeframe,
-      aggregate: cfg.aggregate,
-      limit: cfg.limit,
-    })
-      .then((list) => {
-        if (active) setCandles(list);
+
+    const loadCandles = () => {
+      if (!active || inFlight || document.visibilityState === 'hidden') return;
+      inFlight = true;
+      if (!hasLoaded) setCandlesLoading(true);
+
+      fetchGeckoTerminalOhlcv({
+        chain: holding.chain,
+        poolAddress: poolAddr,
+        timeframe: cfg.timeframe,
+        aggregate: cfg.aggregate,
+        limit: cfg.limit,
       })
-      .catch(() => {
-        if (active) setCandles([]);
-      })
-      .finally(() => {
-        if (active) setCandlesLoading(false);
-      });
+        .then((list) => {
+          if (active && (list.length > 0 || !hasLoaded)) setCandles(list);
+        })
+        .catch(() => {
+          // Keep the last successful candle window during temporary provider failures.
+          if (active && !hasLoaded) setCandles([]);
+        })
+        .finally(() => {
+          inFlight = false;
+          hasLoaded = true;
+          if (active) setCandlesLoading(false);
+        });
+    };
+
+    loadCandles();
+    const intervalId = window.setInterval(
+      loadCandles,
+      OHLCV_AUTO_REFRESH_INTERVAL_MS
+    );
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') loadCandles();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       active = false;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [holding.chain, metrics?.poolAddress, timeframe]);
 
@@ -291,6 +354,81 @@ export function TokenDetailPage({
   const change24h = metrics?.priceChange24h ?? holding.priceChange24h;
   const isUp24h = (change24h ?? 0) >= 0;
 
+  const handleLoadCoinStatsQuote = async () => {
+    setCoinStatsLoading(true);
+    setCoinStatsError(null);
+    try {
+      const quotes = await fetchCoinStatsQuotes(holding.symbol, holding.isNative ? undefined : holding.address);
+      setCoinStatsQuotes(quotes);
+      const matchingQuote = resolveCoinStatsQuoteForAsset(quotes, {
+        symbol: holding.symbol, name: holding.name, address: holding.address, isNative: holding.isNative,
+      });
+      if (matchingQuote) {
+        saveMarketQuoteObservation({
+          assetKey: marketHistoryAssetKey,
+          provider: 'CoinStats',
+          priceUsd: matchingQuote.priceUsd,
+          fetchedAt: Date.now(),
+          marketUpdatedAt: null,
+        });
+      }
+      if (quotes.length === 0) setCoinStatsError(`CoinStats ne retourne aucun actif pour ${holding.symbol}.`);
+    } catch (error: any) {
+      setCoinStatsError(error?.message || 'Erreur CoinStats.');
+      setCoinStatsQuotes([]);
+    } finally {
+      setCoinStatsLoading(false);
+    }
+  };
+
+  const handleLoadCoinMarketCapQuote = async () => {
+    setCmcLoading(true);
+    setCmcError(null);
+    try {
+      const quote = await fetchCoinMarketCapQuote(holding.symbol, holding.name, holding.isNative ? undefined : holding.address);
+      setCmcQuote(quote);
+      saveMarketQuoteObservation({
+        assetKey: marketHistoryAssetKey,
+        provider: 'CoinMarketCap',
+        priceUsd: quote.priceUsd,
+        fetchedAt: Date.now(),
+        marketUpdatedAt: quote.lastUpdated,
+      });
+    } catch (error: any) {
+      setCmcError(error?.message || 'Erreur CoinMarketCap.');
+      setCmcQuote(null);
+    } finally {
+      setCmcLoading(false);
+    }
+  };
+
+  const handleLoadCoinGeckoQuote = async () => {
+    setCoinGeckoLoading(true);
+    setCoinGeckoError(null);
+    try {
+      const quote = await fetchCoinGeckoMarketQuote({
+        chain: holding.chain,
+        symbol: holding.symbol,
+        name: holding.name,
+        contractAddress: holding.isNative ? undefined : holding.address,
+        isNative: holding.isNative,
+      });
+      setCoinGeckoQuote(quote);
+      saveMarketQuoteObservation({
+        assetKey: marketHistoryAssetKey,
+        provider: 'CoinGecko',
+        priceUsd: quote.priceUsd,
+        fetchedAt: Date.now(),
+        marketUpdatedAt: quote.lastUpdated,
+      });
+    } catch (error: any) {
+      setCoinGeckoError(error?.message || 'Erreur CoinGecko.');
+      setCoinGeckoQuote(null);
+    } finally {
+      setCoinGeckoLoading(false);
+    }
+  };
+
   const handleCopyAddress = async () => {
     try {
       await navigator.clipboard.writeText(holding.address);
@@ -300,6 +438,69 @@ export function TokenDetailPage({
       // ignore
     }
   };
+
+  const assetIdentity = {
+    symbol: holding.symbol,
+    name: holding.name,
+    address: holding.address,
+    isNative: holding.isNative,
+  };
+  const comparableCoinStatsQuote = resolveComparableCoinStatsQuote(cmcQuote, coinStatsQuotes, assetIdentity);
+  const coinStatsQuoteForAnomaly = resolveCoinStatsQuoteForAsset(coinStatsQuotes, assetIdentity);
+  const providerPriceDifferencePercent = calculateProviderPriceDifferencePercent(
+    cmcQuote?.priceUsd,
+    comparableCoinStatsQuote?.priceUsd,
+  );
+
+  const marketQuoteSpreadSeries = useMemo(
+    () => buildMarketQuoteSpreadSeries(marketQuoteHistory),
+    [marketQuoteHistory],
+  );
+  const marketQuoteSpreadChart = useMemo(() => {
+    if (marketQuoteSpreadSeries.length === 0) return null;
+    const pairCounts = new Map<string, number>();
+    for (const point of marketQuoteSpreadSeries) {
+      const pair = `${point.provider} / ${point.comparedWith}`;
+      pairCounts.set(pair, (pairCounts.get(pair) ?? 0) + 1);
+    }
+    const selectedPair = [...pairCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (!selectedPair) return null;
+    const points = marketQuoteSpreadSeries.filter(
+      (point) => `${point.provider} / ${point.comparedWith}` === selectedPair,
+    );
+    const width = 640;
+    const height = 190;
+    const padding = 34;
+    const minTime = points[0].fetchedAt;
+    const maxTime = points[points.length - 1].fetchedAt;
+    let minValue = Math.min(0, ...points.map((point) => point.differencePercent));
+    let maxValue = Math.max(0, ...points.map((point) => point.differencePercent));
+    if (maxValue - minValue < 0.01) {
+      minValue -= 1;
+      maxValue += 1;
+    }
+    const x = (time: number) => padding + ((time - minTime) / Math.max(1, maxTime - minTime)) * (width - padding * 2);
+    const y = (value: number) => height - padding - ((value - minValue) / (maxValue - minValue)) * (height - padding * 2);
+    const plotted = points.map((point) => ({ ...point, x: x(point.fetchedAt), y: y(point.differencePercent) }));
+    return {
+      pair: selectedPair,
+      points: plotted,
+      path: plotted.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(' '),
+      zeroY: y(0),
+      minValue,
+      maxValue,
+      firstTime: minTime,
+      lastTime: maxTime,
+      width,
+      height,
+    };
+  }, [marketQuoteSpreadSeries]);
+
+  const marketPriceAnomaly = detectMarketPriceAnomaly([
+    ...(cmcQuote ? [{ provider: 'CoinMarketCap' as const, priceUsd: cmcQuote.priceUsd, updatedAt: cmcQuote.lastUpdated }] : []),
+    ...(coinStatsQuoteForAnomaly ? [{ provider: 'CoinStats' as const, priceUsd: coinStatsQuoteForAnomaly.priceUsd }] : []),
+    ...(coinGeckoQuote ? [{ provider: 'CoinGecko' as const, priceUsd: coinGeckoQuote.priceUsd, updatedAt: coinGeckoQuote.lastUpdated }] : []),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -440,6 +641,310 @@ export function TokenDetailPage({
           </div>
         </div>
       </div>
+
+      {apiConfig?.coinmarketcapConfigured && (
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Vérification du prix · CoinMarketCap</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Cours global recherché par symbole, indépendant du pool on-chain. Les tickers ne sont pas uniques : vérifiez le nom de l’actif retourné.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleLoadCoinMarketCapQuote}
+              disabled={cmcLoading}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-wait"
+            >
+              {cmcLoading ? 'Chargement…' : cmcQuote ? 'Actualiser le cours CMC' : 'Comparer avec CMC'}
+            </button>
+          </div>
+          {cmcError && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{cmcError}</p>}
+          {cmcQuote && (
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+              <div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">{cmcQuote.name || cmcQuote.symbol} · USD</div>
+                <div className="font-mono text-lg font-semibold text-slate-900 dark:text-white">{formatTokenPrice(cmcQuote.priceUsd)}</div>
+              </div>
+              {cmcQuote.percentChange24h !== null && (
+                <div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Variation 24 h · CMC</div>
+                  <div className={`font-mono text-sm font-medium ${cmcQuote.percentChange24h >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                    {formatPercent(cmcQuote.percentChange24h)}
+                  </div>
+                </div>
+              )}
+              {livePrice !== null && livePrice > 0 && (
+                <div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Écart avec le prix affiché</div>
+                  <div className="font-mono text-sm text-slate-700 dark:text-slate-200">
+                    {formatPercent(((cmcQuote.priceUsd - livePrice) / livePrice) * 100)}
+                  </div>
+                </div>
+              )}
+              <div className="text-[10px] text-slate-400">
+                {cmcQuote.lastUpdated ? `Mis à jour : ${new Date(cmcQuote.lastUpdated).toLocaleString()}` : 'Date de mise à jour indisponible'}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {apiConfig?.coinstatsConfigured && (
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Cours de marché · CoinStats</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Recherche ponctuelle par symbole et, pour les tokens, par adresse de contrat afin d'éviter les homonymes.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleLoadCoinStatsQuote}
+              disabled={coinStatsLoading}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-wait"
+            >
+              {coinStatsLoading ? 'Chargement…' : coinStatsQuotes.length ? 'Actualiser CoinStats' : 'Comparer avec CoinStats'}
+            </button>
+          </div>
+          {coinStatsError && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{coinStatsError}</p>}
+          {coinStatsQuotes.length > 0 && (
+            <div className="space-y-2">
+              {coinStatsQuotes.map((quote) => (
+                <div key={quote.id || quote.name || quote.symbol} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 px-3 py-2">
+                  <div>
+                    <div className="text-xs font-medium text-slate-900 dark:text-white">{quote.name || quote.symbol}</div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                      {quote.symbol}{quote.rank !== null ? ` · Rang #${quote.rank}` : ''}{quote.id ? ` · ${quote.id}` : ''}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-mono text-sm font-semibold text-slate-900 dark:text-white">{formatTokenPrice(quote.priceUsd)}</div>
+                    {quote.percentChange24h !== null && (
+                      <div className={`font-mono text-[11px] ${quote.percentChange24h >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                        {formatPercent(quote.percentChange24h)}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {providerPriceDifferencePercent !== null && cmcQuote && comparableCoinStatsQuote && (
+            <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+              <div className="text-xs font-semibold text-slate-900 dark:text-white">Comparaison CoinStats / CoinMarketCap</div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">CoinStats</div>
+                  <div className="font-mono text-sm font-semibold text-slate-900 dark:text-white">{formatTokenPrice(comparableCoinStatsQuote.priceUsd)}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">CoinMarketCap</div>
+                  <div className="font-mono text-sm font-semibold text-slate-900 dark:text-white">{formatTokenPrice(cmcQuote.priceUsd)}</div>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-slate-500 dark:text-slate-400">Écart CMC par rapport à CoinStats</span>
+                <span className={`font-mono font-semibold ${Math.abs(providerPriceDifferencePercent) < 0.1 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                  {formatPercent(providerPriceDifferencePercent)}
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-400">Comparaison indicative : les fournisseurs peuvent actualiser leurs prix à des instants différents. Les actifs sont rapprochés par symbole et nom ; aucune comparaison n'est affichée si l'identité reste ambiguë.</p>
+            </div>
+          )}
+          <p className="text-[10px] text-slate-400">Chaque recherche déclenche un appel API CoinStats (2 crédits selon sa documentation).</p>
+        </section>
+      )}
+
+      <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Cours de marché · CoinGecko</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Cours global CoinGecko, identifié par adresse de contrat pour les tokens compatibles. Requête manuelle.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleLoadCoinGeckoQuote}
+              disabled={coinGeckoLoading}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-wait"
+            >
+              {coinGeckoLoading ? 'Chargement…' : coinGeckoQuote ? 'Actualiser CoinGecko' : 'Comparer avec CoinGecko'}
+            </button>
+          </div>
+          {coinGeckoError && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{coinGeckoError}</p>}
+          {coinGeckoQuote && (
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+              <div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">{coinGeckoQuote.name || coinGeckoQuote.symbol} · USD</div>
+                <div className="font-mono text-lg font-semibold text-slate-900 dark:text-white">{formatTokenPrice(coinGeckoQuote.priceUsd)}</div>
+              </div>
+              {coinGeckoQuote.percentChange24h !== null && (
+                <div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Variation 24 h · CoinGecko</div>
+                  <div className={`font-mono text-sm font-medium ${coinGeckoQuote.percentChange24h >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                    {formatPercent(coinGeckoQuote.percentChange24h)}
+                  </div>
+                </div>
+              )}
+              <div className="text-[10px] text-slate-400">
+                {coinGeckoQuote.lastUpdated ? `Mis à jour : ${new Date(coinGeckoQuote.lastUpdated).toLocaleString()}` : 'Date de mise à jour indisponible'}
+              </div>
+            </div>
+          )}
+          <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 p-3 space-y-1">
+            <div className="text-xs font-semibold text-slate-900 dark:text-white">
+              {marketPriceAnomaly.status === 'agreement'
+                ? 'Les cours horodatés sont cohérents'
+                : marketPriceAnomaly.status === 'divergence'
+                  ? 'Les cours horodatés divergent'
+                  : 'Pas assez de données fiables pour conclure'}
+            </div>
+            {marketPriceAnomaly.status === 'agreement' && (
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Écart maximal de {formatPercent(marketPriceAnomaly.spreadPercent)} entre les sources dont l'horodatage est connu.
+              </p>
+            )}
+            {marketPriceAnomaly.status === 'divergence' && (
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Écart de {formatPercent(marketPriceAnomaly.spreadPercent)}. Avec les données actuelles, impossible de désigner une source fautive.
+              </p>
+            )}
+            {marketPriceAnomaly.staleProviders.length > 0 && (
+              <p className="text-[10px] text-amber-700 dark:text-amber-300">
+                Données écartées car trop anciennes : {marketPriceAnomaly.staleProviders.join(', ')}.
+              </p>
+            )}
+            {marketPriceAnomaly.unknownFreshnessProviders.length > 0 && (
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                Horodatage de marché absent ou incohérent : {marketPriceAnomaly.unknownFreshnessProviders.join(', ')}. Ces sources ne servent pas à conclure.
+              </p>
+            )}
+            {marketPriceAnomaly.duplicateProviders.length > 0 && (
+              <p className="text-[10px] text-amber-700 dark:text-amber-300">
+                Sources dupliquées ignorées : {marketPriceAnomaly.duplicateProviders.join(', ')}.
+              </p>
+            )}
+            <p className="text-[10px] text-slate-400">
+              Seules les sources avec un horodatage valide et récent participent au contrôle de cohérence. Ce contrôle ne prouve jamais qu'un prix est exact.
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-semibold text-slate-900 dark:text-white">Historique local des vérifications</div>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                  {marketQuoteHistory.length} observation(s) conservée(s) sur cet appareil, maximum 120 par actif.
+                </p>
+                {marketHistoryError && <p role="alert" className="mt-1 text-[10px] text-rose-600 dark:text-rose-400">{marketHistoryError}</p>}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    clearMarketQuoteHistory(marketHistoryAssetKey);
+                    setMarketQuoteHistory([]);
+                    setMarketHistoryError(null);
+                  } catch (error) {
+                    setMarketHistoryError(error instanceof Error ? error.message : 'Impossible d’effacer l’historique local.');
+                  }
+                }}
+                disabled={marketQuoteHistory.length === 0}
+                className="text-[10px] text-slate-500 hover:text-rose-600 disabled:opacity-40"
+              >
+                Effacer l'historique
+              </button>
+            </div>
+            {marketQuoteHistory.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400">Aucune observation enregistrée. Lancez une comparaison manuelle pour commencer.</p>
+            ) : (
+              <>
+                {marketQuoteSpreadChart ? (
+                  <div className="rounded-md bg-slate-50 dark:bg-slate-900/50 p-2 space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                      <span>Évolution de l'écart · {marketQuoteSpreadChart.pair}</span>
+                      <span>{marketQuoteSpreadChart.points.length} point(s)</span>
+                    </div>
+                    <svg viewBox={`0 0 ${marketQuoteSpreadChart.width} ${marketQuoteSpreadChart.height}`} role="img" aria-label={`Historique de l'écart de prix entre ${marketQuoteSpreadChart.pair}`} className="w-full h-auto">
+                      {[0, 0.5, 1].map((ratio) => {
+                        const y = 34 + ratio * 122;
+                        return <line key={ratio} x1="34" x2="606" y1={y} y2={y} stroke="currentColor" opacity="0.12" strokeDasharray="3 4" />;
+                      })}
+                      <line x1="34" x2="606" y1={marketQuoteSpreadChart.zeroY} y2={marketQuoteSpreadChart.zeroY} stroke="currentColor" opacity="0.35" strokeDasharray="4 3" />
+                      <path d={marketQuoteSpreadChart.path} fill="none" stroke="#0d9488" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                      {marketQuoteSpreadChart.points.map((point, index) => (
+                        <circle key={`${point.fetchedAt}:${index}`} cx={point.x} cy={point.y} r="3.5" fill="#0d9488">
+                          <title>{new Date(point.fetchedAt).toLocaleString()} · {formatPercent(point.differencePercent)}</title>
+                        </circle>
+                      ))}
+                      <text x="34" y="18" fontSize="10" fill="currentColor" opacity="0.65">{formatPercent(marketQuoteSpreadChart.maxValue)}</text>
+                      <text x="34" y="174" fontSize="10" fill="currentColor" opacity="0.65">{formatPercent(marketQuoteSpreadChart.minValue)}</text>
+                    </svg>
+                    <div className="flex justify-between text-[10px] text-slate-400">
+                      <span>{new Date(marketQuoteSpreadChart.firstTime).toLocaleString()}</span>
+                      <span>{new Date(marketQuoteSpreadChart.lastTime).toLocaleString()}</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400">Écart signé entre les deux fournisseurs. Seules les mesures prises à moins de cinq minutes d'intervalle sont reliées.</p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Pas encore assez de vérifications rapprochées pour tracer une courbe. Comparez au moins deux fournisseurs dans une fenêtre de cinq minutes.</p>
+                )}
+                <div className="space-y-2">
+                {marketQuoteHistory.slice(-8).reverse().map((entry) => (
+                  <div key={`${entry.provider}:${entry.fetchedAt}`} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div>
+                      <div className="font-medium text-slate-800 dark:text-slate-200">{entry.provider}</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                        Consulté le {new Date(entry.fetchedAt).toLocaleString()}
+                        {entry.marketUpdatedAt ? ` · marché : ${new Date(entry.marketUpdatedAt).toLocaleString()}` : ' · horodatage fournisseur indisponible'}
+                      </div>
+                      {findClosestProviderDifference(entry, marketQuoteHistory) && (
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                          Écart vs {findClosestProviderDifference(entry, marketQuoteHistory)!.provider} :
+                          {' '}{formatPercent(findClosestProviderDifference(entry, marketQuoteHistory)!.differencePercent)}
+                        </div>
+                      )}
+                    </div>
+                    <div className="font-mono font-semibold text-slate-900 dark:text-white">{formatTokenPrice(entry.priceUsd)}</div>
+                  </div>
+                ))}
+                </div>
+              </>
+            )}
+            <p className="text-[10px] text-slate-400">Historique enregistré uniquement dans le stockage local du navigateur. Il ne contient aucune clé API et n'est pas synchronisé entre appareils.</p>
+          </div>
+
+          {coinGeckoQuote && (cmcQuote || comparableCoinStatsQuote) && (
+            <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+              <div className="text-xs font-semibold text-slate-900 dark:text-white">Comparaison des fournisseurs</div>
+              {cmcQuote && (
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="text-slate-500 dark:text-slate-400">CoinGecko / CoinMarketCap</span>
+                  <span className="font-mono text-slate-900 dark:text-white">
+                    {calculateProviderPriceDifferencePercent(coinGeckoQuote.priceUsd, cmcQuote.priceUsd) !== null
+                      ? formatPercent(calculateProviderPriceDifferencePercent(coinGeckoQuote.priceUsd, cmcQuote.priceUsd)!)
+                      : 'Indisponible'}
+                  </span>
+                </div>
+              )}
+              {comparableCoinStatsQuote && (
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="text-slate-500 dark:text-slate-400">CoinGecko / CoinStats</span>
+                  <span className="font-mono text-slate-900 dark:text-white">
+                    {calculateProviderPriceDifferencePercent(coinGeckoQuote.priceUsd, comparableCoinStatsQuote.priceUsd) !== null
+                      ? formatPercent(calculateProviderPriceDifferencePercent(coinGeckoQuote.priceUsd, comparableCoinStatsQuote.priceUsd)!)
+                      : 'Indisponible'}
+                  </span>
+                </div>
+              )}
+              <p className="text-[10px] text-slate-400">Écarts indicatifs calculés sur les cours retournés. Les heures de mise à jour et les marchés agrégés peuvent différer. La comparaison CoinStats exige une correspondance exacte du token.</p>
+            </div>
+          )}
+      </section>
 
       {/* Mode Switch Tabs */}
       <div className="inline-flex flex-wrap items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
@@ -614,6 +1119,8 @@ export function TokenDetailPage({
           portfolioPnl={portfolioPnl}
           technicalAnalysis={technicalAnalysis}
           timeframe={timeframe}
+          technicalLastCandleAt={candles.length > 0 ? candles[candles.length - 1].time : null}
+          ohlcvCandles={candles}
           isDataLoading={metricsLoading || candlesLoading || socialLoading}
           socialPayload={socialPulse?.payload ?? null}
           socialAnalysis={socialPulse?.analysis ?? null}

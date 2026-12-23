@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Meridian",
+  "short_name": "Meridian",
+  "description": "Tableau de bord expérimental.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0B0E14",
+  "theme_color": "#0B0E14",
+  "icons": [
+    {
+      "src": "/meridian-icon.png",
+      "sizes": "64x49",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

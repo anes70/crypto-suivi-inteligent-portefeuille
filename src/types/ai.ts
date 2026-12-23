@@ -33,6 +33,32 @@ export interface AiStrategicLevels {
   dangerZone: AiPriceRange;
 }
 
+export interface AiDataSourceFreshness {
+  source: 'on-chain' | 'technique' | 'social';
+  status: 'fresh' | 'stale' | 'unknown' | 'invalid';
+  ageMs: number | null;
+}
+
+export interface AiDecisionAudit {
+  status: 'corroborated' | 'mixed' | 'contradicted' | 'insufficient';
+  title: string;
+  explanation: string;
+  evidence: string[];
+}
+
+export interface AiDecisionPriceObservation {
+  observedAt: number;
+  priceUsd: number;
+  /** Distinguishes completed chart candles from user-triggered live quotes. */
+  source?: 'manual' | 'ohlcv';
+}
+
+export interface AiDecisionCheckpoint {
+  horizon: '1h' | '24h' | '7d';
+  targetAt: number;
+  observation: AiDecisionPriceObservation | null;
+}
+
 export interface AiTokenAnalysis {
   id: string;
   decision: AiDecision;
@@ -45,10 +71,21 @@ export interface AiTokenAnalysis {
   generatedAt: number;
   priceAtAnalysisUsd: number;
   dataQualityWarnings?: string[];
+  dataSourceFreshness?: AiDataSourceFreshness[];
+  decisionAudit?: AiDecisionAudit;
+  outcomeObservations?: AiDecisionPriceObservation[];
+  outcomeCheckpoints?: AiDecisionCheckpoint[];
+}
+
+export interface AnalyzeDataFreshness {
+  onchainFetchedAt: number | null;
+  technicalLastCandleAt: number | null;
+  socialFetchedAt: number | null;
 }
 
 export interface AnalyzeTokenPayload {
   preferredProvider?: 'auto' | AiProvider;
+  dataFreshness?: AnalyzeDataFreshness;
   token: {
     chain: ActiveChainId;
     address: string;

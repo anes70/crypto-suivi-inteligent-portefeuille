@@ -63,12 +63,12 @@ export function Sidebar({
             className="flex items-center gap-2.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-lg"
           >
             <img
-              src="/meridian-mark.svg"
+              src="/meridian-icon.png"
               alt=""
               aria-hidden="true"
               width="32"
               height="32"
-              className="shrink-0"
+              className={`shrink-0 object-contain ${theme === 'dark' ? 'mix-blend-lighten' : 'invert mix-blend-darken'}`}
             />
             <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
               Meridian
@@ -159,12 +159,9 @@ export function Sidebar({
 
   return (
     <>
-      {/* Desktop persistent sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 h-screen sticky top-0">
         {navContent}
       </aside>
-
-      {/* Mobile slide-over drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div

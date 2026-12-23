@@ -1,4 +1,5 @@
 import express from 'express';
+import type { Request } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
@@ -10,6 +11,9 @@ import { findPreviousCompletedDailyClose } from './src/services/pnl/historicalPr
 import { calculateInboundCostBasisEstimate } from './src/services/pnl/inboundCostBasis';
 import { isExternalInboundTransfer } from './src/services/pnl/transferClassification';
 import { getUsableDexPairPrice, selectBestDexPairs } from './src/services/portfolio/dexscreenerPairSelection';
+import { getDecryptedProviderKey } from './api/keys';
+import authHandler from './api/auth';
+import keysHandler from './api/keys';
 import {
   getGeminiApiKey,
   getGroqApiKey,
@@ -76,29 +80,36 @@ interface DexPriceResult {
 const priceCache = new Map<string, CachedPriceEntry>();
 const PRICE_CACHE_TTL_MS = 25_000;
 
-function getAlchemyKey(): string {
+type RequestHeaders = Pick<Request, 'headers'>;
+
+function getAlchemyKey(req?: RequestHeaders): string {
   return (
+    (req ? getDecryptedProviderKey(req, 'alchemy') : null) ||
     process.env.ALCHEMY_API_KEY ||
-    process.env.NEXT_PUBLIC_ALCHEMY_API_KEY ||
-    process.env.VITE_ALCHEMY_API_KEY ||
     ''
   ).trim();
 }
 
-function getRobinhoodAlchemyKey(): string {
+function getRobinhoodAlchemyKey(req?: RequestHeaders): string {
   return (
+    (req ? getDecryptedProviderKey(req, 'robinhood_alchemy') : null) ||
     process.env.ROBINHOOD_ALCHEMY_API_KEY ||
-    process.env.NEXT_PUBLIC_ROBINHOOD_ALCHEMY_API_KEY ||
-    process.env.VITE_ROBINHOOD_ALCHEMY_API_KEY ||
     ''
   ).trim();
 }
 
-function getHeliusKey(): string {
+function getHeliusKey(req?: RequestHeaders): string {
   return (
+    (req ? getDecryptedProviderKey(req, 'helius') : null) ||
     process.env.HELIUS_API_KEY ||
-    process.env.NEXT_PUBLIC_HELIUS_API_KEY ||
-    process.env.VITE_HELIUS_API_KEY ||
+    ''
+  ).trim();
+}
+
+function getBasescanKey(req?: RequestHeaders): string {
+  return (
+    (req ? getDecryptedProviderKey(req, 'basescan') : null) ||
+    process.env.BASESCAN_API_KEY ||
     ''
   ).trim();
 }
@@ -644,20 +655,32 @@ async function fetchDexScreenerPrices(
   return { prices: results, fetchedAt, cacheHit: false };
 }
 
-async function startServer() {
+export async function createServerApp(options: { listen?: boolean } = {}) {
+  const shouldListen = options.listen === true;
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
-  app.get('/api/config/status', (_req, res) => {
-    const alchemyKey = getAlchemyKey();
-    const robinhoodAlchemyKey = getRobinhoodAlchemyKey();
-    const heliusKey = getHeliusKey();
-    const groqKey = getGroqApiKey();
-    const geminiKey = getGeminiApiKey();
+  // Keep the standalone Vercel auth/key functions available in local Express development too.
+  app.all('/api/auth', (req, res) => authHandler(req as never, res as never));
+  app.all('/api/keys', (req, res) => keysHandler(req as never, res as never));
+
+  app.get('/api/config/status', (req, res) => {
+    const alchemyKey = getAlchemyKey(req);
+    const robinhoodAlchemyKey = getRobinhoodAlchemyKey(req);
+    const heliusKey = getHeliusKey(req);
+    const groqKey = getDecryptedProviderKey(req, 'groq') || getGroqApiKey();
+    const geminiKey = getDecryptedProviderKey(req, 'gemini') || getGeminiApiKey();
+    const coingeckoKey = getDecryptedProviderKey(req, 'coingecko');
+    const coinstatsKey = getDecryptedProviderKey(req, 'coinstats');
+    const coinmarketcapKey = getDecryptedProviderKey(req, 'coinmarketcap');
     res.json({
       alchemyConfigured: alchemyKey.length > 0,
       robinhoodAlchemyConfigured: robinhoodAlchemyKey.length > 0,
       heliusConfigured: heliusKey.length > 0,
+      basescanConfigured: getBasescanKey(req).length > 0,
+      coingeckoConfigured: Boolean(coingeckoKey),
+      coinstatsConfigured: Boolean(coinstatsKey),
+      coinmarketcapConfigured: Boolean(coinmarketcapKey),
       groqConfigured: groqKey.length > 0,
       geminiConfigured: geminiKey.length > 0,
       basePublicRpc: BASE_PUBLIC_RPC,
@@ -682,7 +705,7 @@ async function startServer() {
         return;
       }
 
-      const alchemyKey = getAlchemyKey();
+      const alchemyKey = getAlchemyKey(req);
       const usingAlchemy = alchemyKey.length > 0;
       const rpcUrl = usingAlchemy
         ? `https://base-mainnet.g.alchemy.com/v2/${alchemyKey}`
@@ -876,7 +899,7 @@ async function startServer() {
         address,
         source: usingAlchemy ? 'alchemy' : 'public-rpc',
         apiKeyMissing: !usingAlchemy,
-        apiKeyName: !usingAlchemy ? 'NEXT_PUBLIC_ALCHEMY_API_KEY' : null,
+        apiKeyName: !usingAlchemy ? 'ALCHEMY_API_KEY' : null,
         tokens,
         ...(missingMetadataCount > 0
           ? { error: `${missingMetadataCount} token(s) ignoré(s) : métadonnées/decimals Alchemy indisponibles.` }
@@ -901,7 +924,7 @@ async function startServer() {
         return;
       }
 
-      const robinhoodKey = getRobinhoodAlchemyKey();
+      const robinhoodKey = getRobinhoodAlchemyKey(req);
       if (!robinhoodKey) {
         res.json({
           chain: 'robinhood',
@@ -910,7 +933,7 @@ async function startServer() {
           apiKeyMissing: true,
           apiKeyName: 'ROBINHOOD_ALCHEMY_API_KEY',
           error:
-            'Clé API Alchemy Robinhood requise dans .env (ROBINHOOD_ALCHEMY_API_KEY) pour interroger le réseau Robinhood.',
+            'Clé API Alchemy Robinhood requise dans le gestionnaire de clés Meridian ou dans l’environnement serveur (ROBINHOOD_ALCHEMY_API_KEY) pour interroger le réseau Robinhood.',
           tokens: [],
         });
         return;
@@ -1101,7 +1124,7 @@ async function startServer() {
         return;
       }
 
-      const robinhoodKey = getRobinhoodAlchemyKey();
+      const robinhoodKey = getRobinhoodAlchemyKey(req);
       if (!robinhoodKey) {
         res.json({
           chain: 'robinhood',
@@ -1110,7 +1133,7 @@ async function startServer() {
           apiKeyMissing: true,
           apiKeyName: 'ROBINHOOD_ALCHEMY_API_KEY',
           error:
-            'Clé API Alchemy Robinhood requise dans .env (ROBINHOOD_ALCHEMY_API_KEY) pour lire l’historique des transactions.',
+            'Clé API Alchemy Robinhood requise dans le gestionnaire de clés Meridian ou dans l’environnement serveur (ROBINHOOD_ALCHEMY_API_KEY) pour lire l’historique des transactions.',
           transactions: [],
         });
         return;
@@ -1291,7 +1314,7 @@ async function startServer() {
         return;
       }
 
-      const heliusKey = getHeliusKey();
+      const heliusKey = getHeliusKey(req);
       const usingHelius = heliusKey.length > 0;
       const rpcUrl = usingHelius
         ? `https://mainnet.helius-rpc.com/?api-key=${heliusKey}`
@@ -1553,24 +1576,361 @@ async function startServer() {
         address,
         source: usingHelius ? 'helius' : 'public-rpc',
         apiKeyMissing: !usingHelius,
-        apiKeyName: !usingHelius ? 'NEXT_PUBLIC_HELIUS_API_KEY' : null,
+        apiKeyName: !usingHelius ? 'HELIUS_API_KEY' : null,
         ...(tokenReadWarnings.length > 0
           ? { error: `Lecture Solana partielle : ${tokenReadWarnings.join(' ; ')}` }
           : {}),
         tokens,
       });
     } catch (error: any) {
-      const heliusKey = getHeliusKey();
+      const heliusKey = getHeliusKey(req);
       const missingKey = heliusKey.length === 0;
       res.status(missingKey ? 200 : 502).json({
         chain: 'solana',
         source: 'unavailable',
         apiKeyMissing: missingKey,
-        apiKeyName: missingKey ? 'NEXT_PUBLIC_HELIUS_API_KEY' : null,
+        apiKeyName: missingKey ? 'HELIUS_API_KEY' : null,
         error: missingKey
-          ? 'Clé API Helius requise pour interroger Solana de manière fiable (le RPC public a limité la requête).'
+          ? 'Clé API Helius requise dans le gestionnaire de clés Meridian ou l’environnement serveur pour interroger Solana de manière fiable (le RPC public a limité la requête).'
           : error?.message || 'Erreur lors de la lecture du portefeuille Solana.',
         tokens: [],
+      });
+    }
+  });
+
+  app.post('/api/market/coingecko/quotes', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+
+    const rawChain = req.body?.chain;
+    const rawAddress = req.body?.contractAddress;
+    const rawSymbol = req.body?.symbol;
+    const rawName = req.body?.name;
+    const isNative = req.body?.isNative === true;
+    if (!['base', 'solana', 'robinhood'].includes(rawChain)) {
+      res.status(400).json({ error: 'Réseau non pris en charge par la recherche CoinGecko.' });
+      return;
+    }
+    if (typeof rawSymbol !== 'string' || !/^[A-Za-z0-9]{2,15}$/.test(rawSymbol.trim())) {
+      res.status(400).json({ error: 'Symbole crypto invalide.' });
+      return;
+    }
+    if (rawName !== undefined && (typeof rawName !== 'string' || rawName.trim().length > 100)) {
+      res.status(400).json({ error: 'Nom du token invalide.' });
+      return;
+    }
+    if (!isNative && (typeof rawAddress !== 'string' || rawAddress.trim().length < 8 || rawAddress.trim().length > 128)) {
+      res.status(400).json({ error: 'Adresse de contrat requise pour identifier ce token.' });
+      return;
+    }
+
+    const chain = rawChain as 'base' | 'solana' | 'robinhood';
+    const platform = chain === 'robinhood' ? null : chain;
+    if (!isNative && !platform) {
+      res.status(422).json({ error: 'CoinGecko ne fournit pas de plateforme de contrat prise en charge pour ce réseau.' });
+      return;
+    }
+    const coinId = chain === 'solana' ? 'solana' : 'ethereum';
+    const address = typeof rawAddress === 'string' ? rawAddress.trim() : '';
+    const apiKey = getDecryptedProviderKey(req, 'coingecko');
+    const baseUrl = 'https://api.coingecko.com/api/v3';
+    const path = isNative
+      ? `/coins/${coinId}`
+      : `/coins/${platform}/contract/${encodeURIComponent(address)}`;
+    const params = new URLSearchParams({
+      localization: 'false',
+      tickers: 'false',
+      market_data: 'true',
+      community_data: 'false',
+      developer_data: 'false',
+      sparkline: 'false',
+    });
+
+    const request = async (url: string, headers: Record<string, string>) => {
+      const response = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
+      return response;
+    };
+    try {
+      const headers = { Accept: 'application/json' };
+      let upstream: Response;
+      if (!apiKey) {
+        upstream = await request(`${baseUrl}${path}?${params}`, headers);
+      } else {
+        const proUrl = `https://pro-api.coingecko.com/api/v3${path}?${params}`;
+        upstream = await request(proUrl, { ...headers, 'x-cg-pro-api-key': apiKey });
+        if (upstream.status === 401 || upstream.status === 403) {
+          upstream = await request(`${baseUrl}${path}?${params}`, { ...headers, 'x-cg-demo-api-key': apiKey });
+        }
+      }
+
+      if (!upstream.ok) {
+        const status = upstream.status === 429 ? 429 : upstream.status === 404 ? 404 : 502;
+        res.status(status).json({
+          error: upstream.status === 429
+            ? 'Limite de requêtes CoinGecko atteinte. Réessayez plus tard.'
+            : upstream.status === 401 || upstream.status === 403
+              ? 'CoinGecko a refusé la clé API. Vérifiez votre clé Demo ou Pro.'
+              : upstream.status === 404
+                ? 'CoinGecko ne référence pas cet actif pour cette adresse.'
+                : `CoinGecko est indisponible (HTTP ${upstream.status}).`,
+        });
+        return;
+      }
+
+      const payload = await upstream.json() as any;
+      const market = payload?.market_data;
+      const priceUsd = Number(market?.current_price?.usd);
+      if (!payload?.id || !payload?.symbol || !Number.isFinite(priceUsd) || priceUsd <= 0) {
+        res.status(502).json({ error: 'CoinGecko a retourné des données de marché incomplètes.' });
+        return;
+      }
+      const quote = {
+        id: String(payload.id),
+        name: typeof payload.name === 'string' ? payload.name : null,
+        symbol: String(payload.symbol).toUpperCase(),
+        contractAddress: isNative ? null : address,
+        priceUsd,
+        marketCapUsd: Number.isFinite(Number(market?.market_cap?.usd)) ? Number(market.market_cap.usd) : null,
+        volume24hUsd: Number.isFinite(Number(market?.total_volume?.usd)) ? Number(market.total_volume.usd) : null,
+        percentChange24h: Number.isFinite(Number(market?.price_change_percentage_24h))
+          ? Number(market.price_change_percentage_24h)
+          : null,
+        lastUpdated: typeof market?.last_updated === 'string' ? market.last_updated : null,
+      };
+      if (quote.symbol !== rawSymbol.trim().toUpperCase()) {
+        res.status(409).json({ error: 'Le symbole retourné par CoinGecko ne correspond pas au token demandé.' });
+        return;
+      }
+      if (rawName && quote.name && quote.name.trim().toLowerCase() !== rawName.trim().toLowerCase()) {
+        res.status(409).json({ error: 'Le nom retourné par CoinGecko ne correspond pas au token demandé.' });
+        return;
+      }
+      res.json({ source: 'coingecko', quote });
+    } catch (error: any) {
+      res.status(502).json({
+        error: error?.name === 'TimeoutError'
+          ? 'La requête CoinGecko a expiré.'
+          : 'Impossible de récupérer le cours CoinGecko.',
+      });
+    }
+  });
+
+  app.post('/api/market/coinmarketcap/quotes', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const apiKey = getDecryptedProviderKey(req, 'coinmarketcap');
+    if (!apiKey) {
+      res.status(400).json({ error: 'Ajoutez votre clé CoinMarketCap dans le gestionnaire de clés Meridian.' });
+      return;
+    }
+
+    const rawSymbols = Array.isArray(req.body?.symbols) ? req.body.symbols : [req.body?.symbol];
+    const rawSymbol = rawSymbols[0];
+    const rawName = req.body?.name;
+    const rawContractAddress = req.body?.contractAddress;
+    if (
+      rawSymbols.length !== 1 ||
+      typeof rawSymbol !== 'string' ||
+      !/^[A-Za-z0-9]{2,15}$/.test(rawSymbol.trim()) ||
+      (rawName !== undefined && (typeof rawName !== 'string' || rawName.trim().length < 1 || rawName.trim().length > 100)) ||
+      (rawContractAddress !== undefined && (typeof rawContractAddress !== 'string' || rawContractAddress.trim().length < 8 || rawContractAddress.trim().length > 128))
+    ) {
+      res.status(400).json({ error: 'Fournissez un symbole, un nom et éventuellement une adresse de contrat valides.' });
+      return;
+    }
+
+    const symbol = rawSymbol.trim().toUpperCase();
+    const name = typeof rawName === 'string' ? rawName.trim().toLowerCase() : null;
+    const contractAddress = typeof rawContractAddress === 'string' ? rawContractAddress.trim().toLowerCase() : null;
+    try {
+      const mapUrl = new URL('https://pro-api.coinmarketcap.com/v1/cryptocurrency/map');
+      mapUrl.searchParams.set('symbol', symbol);
+      mapUrl.searchParams.set('aux', 'platform');
+      const mapResponse = await fetch(mapUrl, {
+        headers: { Accept: 'application/json', 'X-CMC_PRO_API_KEY': apiKey },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!mapResponse.ok) {
+        res.status(mapResponse.status === 429 ? 429 : 502).json({
+          error: mapResponse.status === 429
+            ? 'Limite de requêtes CoinMarketCap atteinte. Réessayez plus tard.'
+            : mapResponse.status === 401 || mapResponse.status === 403
+              ? 'CoinMarketCap a refusé la clé API. Vérifiez-la dans Meridian.'
+              : `CoinMarketCap est indisponible (HTTP ${mapResponse.status}).`,
+        });
+        return;
+      }
+
+      const mapPayload = await mapResponse.json() as { data?: unknown };
+      const candidates = (Array.isArray(mapPayload?.data) ? mapPayload.data : []).filter((asset: any) =>
+        asset && typeof asset.id === 'number' && asset.symbol === symbol
+      ) as Array<{ id: number; name?: string; symbol: string; platform?: { token_address?: string | null } | null }>;
+      let matches = candidates;
+      if (contractAddress) {
+        matches = candidates.filter((asset) =>
+          typeof asset.platform?.token_address === 'string' &&
+          asset.platform.token_address.toLowerCase() === contractAddress
+        );
+      } else if (name) {
+        matches = candidates.filter((asset) => asset.name?.trim().toLowerCase() === name);
+      }
+      if (matches.length === 0) {
+        res.status(404).json({ error: contractAddress
+          ? 'CoinMarketCap ne connaît aucun actif correspondant à cette adresse de contrat et à ce symbole.'
+          : 'Aucun actif CoinMarketCap ne correspond exactement à ce symbole et à ce nom.' });
+        return;
+      }
+      if (matches.length > 1) {
+        res.status(409).json({ error: 'Plusieurs actifs CoinMarketCap correspondent. Impossible de choisir un cours fiable avec ces informations.' });
+        return;
+      }
+
+      const quoteUrl = new URL('https://pro-api.coinmarketcap.com/v3/cryptocurrency/quotes/latest');
+      quoteUrl.searchParams.set('id', String(matches[0].id));
+      quoteUrl.searchParams.set('convert', 'USD');
+      const quoteResponse = await fetch(quoteUrl, {
+        headers: { Accept: 'application/json', 'X-CMC_PRO_API_KEY': apiKey },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!quoteResponse.ok) {
+        res.status(quoteResponse.status === 429 ? 429 : 502).json({
+          error: quoteResponse.status === 429
+            ? 'Limite de requêtes CoinMarketCap atteinte. Réessayez plus tard.'
+            : quoteResponse.status === 401 || quoteResponse.status === 403
+              ? 'CoinMarketCap a refusé la clé API. Vérifiez-la dans Meridian.'
+              : `CoinMarketCap est indisponible (HTTP ${quoteResponse.status}).`,
+        });
+        return;
+      }
+
+      const payload = await quoteResponse.json() as { data?: unknown };
+      const records = Array.isArray(payload?.data) ? payload.data : [];
+      const quotes = records.flatMap((asset: any) => {
+        if (!asset || asset.id !== matches[0].id || asset.symbol !== symbol) return [];
+        const quoteList = Array.isArray(asset.quote) ? asset.quote : [];
+        const usd = quoteList.find((quote: any) => quote?.symbol === 'USD') ?? asset.quote?.USD;
+        if (typeof usd?.price !== 'number' || !Number.isFinite(usd.price)) return [];
+        const numberOrNull = (value: unknown) =>
+          typeof value === 'number' && Number.isFinite(value) ? value : null;
+        return [{
+          id: numberOrNull(asset.id),
+          name: typeof asset.name === 'string' ? asset.name : null,
+          symbol: asset.symbol,
+          priceUsd: usd.price,
+          marketCapUsd: numberOrNull(usd.market_cap),
+          volume24hUsd: numberOrNull(usd.volume_24h),
+          percentChange1h: numberOrNull(usd.percent_change_1h),
+          percentChange24h: numberOrNull(usd.percent_change_24h),
+          percentChange7d: numberOrNull(usd.percent_change_7d),
+          lastUpdated: typeof usd.last_updated === 'string' ? usd.last_updated : null,
+        }];
+      });
+      if (quotes.length === 0) {
+        res.status(502).json({ error: 'CoinMarketCap n’a pas retourné de cours USD valide pour cet actif.' });
+        return;
+      }
+      res.json({ source: 'coinmarketcap', currency: 'USD', quotes, fetchedAt: Date.now() });
+    } catch (error: any) {
+      res.status(502).json({
+        error: error?.name === 'TimeoutError'
+          ? 'La requête CoinMarketCap a expiré.'
+          : 'Impossible de récupérer les cours CoinMarketCap.',
+      });
+    }
+  });
+
+  app.post('/api/market/coinstats/quotes', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const apiKey = getDecryptedProviderKey(req, 'coinstats');
+    if (!apiKey) {
+      res.status(400).json({ error: 'Ajoutez votre clé CoinStats dans le gestionnaire de clés Meridian.' });
+      return;
+    }
+
+    const rawSymbol = req.body?.symbol;
+    const rawContractAddress = req.body?.contractAddress;
+    if (typeof rawSymbol !== 'string' || !/^[A-Za-z0-9]{2,15}$/.test(rawSymbol.trim())) {
+      res.status(400).json({ error: 'Fournissez un symbole crypto valide.' });
+      return;
+    }
+    if (
+      rawContractAddress !== undefined &&
+      (typeof rawContractAddress !== 'string' || rawContractAddress.trim().length < 8 || rawContractAddress.trim().length > 128)
+    ) {
+      res.status(400).json({ error: 'Adresse de contrat invalide.' });
+      return;
+    }
+
+    const symbol = rawSymbol.trim().toUpperCase();
+    const contractAddress = typeof rawContractAddress === 'string' ? rawContractAddress.trim() : null;
+    try {
+      const url = new URL('https://api.coinstats.app/v1/coins');
+      if (contractAddress) url.searchParams.set('contractAddresses', contractAddress);
+      else url.searchParams.set('symbol', symbol);
+      url.searchParams.set('currency', 'USD');
+      url.searchParams.set('limit', '20');
+      const response = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+          'X-API-KEY': apiKey,
+        },
+        signal: AbortSignal.timeout(10_000),
+      });
+
+      if (!response.ok) {
+        const status = response.status === 429 ? 429 : 502;
+        res.status(status).json({
+          error: response.status === 429
+            ? 'Limite de crédits ou de requêtes CoinStats atteinte. Réessayez plus tard.'
+            : response.status === 401 || response.status === 403
+              ? 'CoinStats a refusé la clé API ou les permissions associées. Vérifiez votre clé.'
+              : `CoinStats est indisponible (HTTP ${response.status}).`,
+        });
+        return;
+      }
+
+      const payload = await response.json() as { result?: unknown };
+      const records = Array.isArray(payload?.result) ? payload.result : [];
+      const quotes = records.flatMap((asset: any) => {
+        if (
+          !asset ||
+          typeof asset.symbol !== 'string' ||
+          asset.symbol.toUpperCase() !== symbol ||
+          typeof asset.price !== 'number' ||
+          !Number.isFinite(asset.price)
+        ) return [];
+        const contractAddresses = Array.isArray(asset.contractAddresses)
+          ? asset.contractAddresses.filter((value: unknown): value is string => typeof value === 'string')
+          : typeof asset.contractAddress === 'string' && asset.contractAddress
+            ? [asset.contractAddress]
+            : [];
+        if (contractAddress && !contractAddresses.some((value: string) => value.toLowerCase() === contractAddress.toLowerCase())) {
+          return [];
+        }
+        const numberOrNull = (value: unknown) =>
+          typeof value === 'number' && Number.isFinite(value) ? value : null;
+        return [{
+          id: typeof asset.id === 'string' ? asset.id : null,
+          name: typeof asset.name === 'string' ? asset.name : null,
+          symbol: asset.symbol.toUpperCase(),
+          contractAddresses,
+          priceUsd: asset.price,
+          marketCapUsd: numberOrNull(asset.marketCap),
+          volume24hUsd: numberOrNull(asset.volume),
+          percentChange1h: numberOrNull(asset.priceChange1h),
+          percentChange24h: numberOrNull(asset.priceChange1d),
+          percentChange7d: numberOrNull(asset.priceChange1w),
+          rank: numberOrNull(asset.rank),
+        }];
+      });
+
+      res.json({ source: 'coinstats', currency: 'USD', quotes, fetchedAt: Date.now() });
+    } catch (error: any) {
+      res.status(502).json({
+        error: error?.name === 'TimeoutError'
+          ? 'La requête CoinStats a expiré.'
+          : 'Impossible de récupérer les cours CoinStats.',
       });
     }
   });
@@ -1921,7 +2281,7 @@ async function startServer() {
           return;
         }
 
-        const basescanKey = (process.env.BASESCAN_API_KEY || '').trim();
+        const basescanKey = getBasescanKey(req);
         let fetchedViaBasescan = false;
 
         if (basescanKey && !isNative) {
@@ -2010,7 +2370,7 @@ async function startServer() {
           return;
         }
 
-        const robinhoodKey = getRobinhoodAlchemyKey();
+        const robinhoodKey = getRobinhoodAlchemyKey(req);
         if (!robinhoodKey) {
           res.json({
             chain: 'robinhood',
@@ -2080,14 +2440,14 @@ async function startServer() {
         }
       } else {
         // Solana historical scan via Helius Enhanced Transactions API
-        const heliusKey = getHeliusKey();
+        const heliusKey = getHeliusKey(req);
         if (!heliusKey) {
           res.json({
             chain: 'solana',
             source: 'unavailable',
             apiKeyMissing: true,
-            apiKeyName: 'NEXT_PUBLIC_HELIUS_API_KEY',
-            error: 'Clé API Helius requise pour analyser l’historique des transactions Solana.',
+            apiKeyName: 'HELIUS_API_KEY',
+            error: 'Clé API Helius requise dans le gestionnaire de clés Meridian ou l’environnement serveur pour analyser l’historique des transactions Solana.',
             avgBuyPriceUsd: null,
             transactions: [],
           });
@@ -2306,13 +2666,39 @@ async function startServer() {
       let cgData: any = null;
 
       const tryCoinGecko = async (url: string) => {
-        try {
-          const r = await fetch(url, { headers: { Accept: 'application/json' } });
-          if (r.ok) return await r.json();
-        } catch {
-          // ignore
+        const apiKey = getDecryptedProviderKey(req, 'coingecko');
+        const headers: Record<string, string> = { Accept: 'application/json' };
+
+        if (!apiKey) {
+          try {
+            const response = await fetch(url, { headers });
+            return response.ok ? await response.json() : null;
+          } catch {
+            return null;
+          }
         }
-        return null;
+
+        // CoinGecko Demo and Pro keys require different hosts and headers.
+        // Try Pro first, then Demo only when the credential is rejected.
+        const proUrl = url.replace('https://api.coingecko.com', 'https://pro-api.coingecko.com');
+        try {
+          const proResponse = await fetch(proUrl, {
+            headers: { ...headers, 'x-cg-pro-api-key': apiKey },
+          });
+          if (proResponse.ok) return await proResponse.json();
+          if (proResponse.status !== 401 && proResponse.status !== 403) return null;
+        } catch {
+          // Try the Demo endpoint below.
+        }
+
+        try {
+          const demoResponse = await fetch(url, {
+            headers: { ...headers, 'x-cg-demo-api-key': apiKey },
+          });
+          return demoResponse.ok ? await demoResponse.json() : null;
+        } catch {
+          return null;
+        }
       };
 
       if (isNative) {
@@ -2501,13 +2887,13 @@ async function startServer() {
     }
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (shouldListen && process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else {
+  } else if (shouldListen) {
     const distPath = path.join(__dirname, 'dist');
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
@@ -2515,9 +2901,17 @@ async function startServer() {
     });
   }
 
+  return app;
+}
+
+async function startServer() {
+  const app = await createServerApp({ listen: true });
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Meridian server running on http://0.0.0.0:${PORT}`);
   });
 }
 
-startServer();
+// Vercel imports this module to handle API requests; only start a listener locally.
+if (!process.env.VERCEL) {
+  void startServer();
+}

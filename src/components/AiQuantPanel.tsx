@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent } from 'react';
 import {
   AlertTriangle,
   BrainCircuit,
   Clock,
   Crosshair,
+  Download,
   History,
   RefreshCw,
   ShieldAlert,
@@ -11,6 +13,7 @@ import {
   Target,
   Trash2,
   TrendingUp,
+  Upload,
 } from 'lucide-react';
 import {
   MissingAiKeyError,
@@ -18,7 +21,9 @@ import {
 } from '../services/ai/aiAnalyzeService';
 import {
   clearTokenAiHistory,
+  createTokenAiHistoryBackup,
   loadTokenAiHistory,
+  restoreTokenAiHistoryBackup,
   saveTokenAiAnalysis,
 } from '../services/ai/aiHistoryStorage';
 import type {
@@ -29,6 +34,7 @@ import type {
 } from '../types/ai';
 import type { ApiConfigStatus } from '../types/config';
 import type {
+  OhlcvCandle,
   OnChainTokenMetrics,
   TechnicalAnalysisResult,
   TokenClassification,
@@ -41,7 +47,9 @@ import { calculatePortfolioFit } from '../services/portfolio/portfolioFit';
 import { assessAiAnalysisFreshness } from '../services/ai/analysisFreshness';
 import { calculateCompositeScore } from '../services/portfolio/compositeScore';
 import { auditAiDecision } from '../services/portfolio/decisionAudit';
+import { collectCompletedCandleObservations, collectDecisionCheckpoints, evaluateDecisionOutcome, mergeDecisionCheckpoints, recordDecisionPriceObservation } from '../services/portfolio/decisionOutcome';
 import { ApiKeyRequiredCard } from './ApiKeyRequiredCard';
+import { CoinStatsChatKeyPrompt } from './CoinStatsChatKeyPrompt';
 
 interface AiQuantPanelProps {
   holding: TokenHolding;
@@ -55,6 +63,8 @@ interface AiQuantPanelProps {
   portfolioPnl: PortfolioPnlSummary;
   technicalAnalysis: TechnicalAnalysisResult | null;
   timeframe: string;
+  technicalLastCandleAt: number | null;
+  ohlcvCandles: OhlcvCandle[];
   isDataLoading: boolean;
   socialPayload: SocialPulsePayload | null;
   socialAnalysis: SocialPulseAnalysis | null;
@@ -163,6 +173,8 @@ export function AiQuantPanel({
   portfolioPnl,
   technicalAnalysis,
   timeframe,
+  technicalLastCandleAt,
+  ohlcvCandles,
   isDataLoading,
   socialPayload,
   socialAnalysis,
@@ -180,6 +192,7 @@ export function AiQuantPanel({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [apiKeyMissing, setApiKeyMissing] = useState(false);
+  const historyImportInputRef = useRef<HTMLInputElement>(null);
 
   // Sync history when switching tokens
   useEffect(() => {
@@ -199,6 +212,11 @@ export function AiQuantPanel({
 
     return {
       preferredProvider,
+      dataFreshness: {
+        onchainFetchedAt: metrics?.fetchedAt ?? null,
+        technicalLastCandleAt,
+        socialFetchedAt: socialPayload?.fetchedAt ?? null,
+      },
       token: {
         chain: holding.chain,
         address: holding.address,
@@ -307,13 +325,28 @@ export function AiQuantPanel({
     setApiKeyMissing(false);
     try {
       const result = await runQuantitativeAiAnalysis(buildPayload());
+      // Freeze the independent audit beside the AI result. Historical decisions
+      // must never be re-audited against today's live indicators.
+      const auditedResult: AiTokenAnalysis = {
+        ...result,
+        decisionAudit: auditAiDecision({
+          decision: result.decision,
+          globalScore: compositeScore.globalScore,
+          coveragePct: compositeScore.coveragePct,
+          technicalScore: compositeScore.categories.technical,
+          marketScore: compositeScore.categories.market,
+          riskQualityScore: compositeScore.categories.risk,
+          rsi14: technicalAnalysis?.latestRsi14 ?? null,
+          roiPercent: pnl.roiPercent,
+        }),
+      };
       const nextHistory = saveTokenAiAnalysis(
         holding.chain,
         holding.address,
-        result
+        auditedResult
       );
       setHistory(nextHistory);
-      setActiveAnalysis(result);
+      setActiveAnalysis(auditedResult);
     } catch (err: any) {
       if (err instanceof MissingAiKeyError) {
         setApiKeyMissing(true);
@@ -327,10 +360,109 @@ export function AiQuantPanel({
     }
   };
 
+  // Recover completed candle closes and fixed-horizon checkpoints without interpolation.
+  useEffect(() => {
+    if (!activeAnalysis) return;
+    const supportedTimeframes = ['15m', '1H', '4H', '1D'] as const;
+    const supportedTimeframe = supportedTimeframes.find((item) => item === timeframe);
+
+    // Manual observations can fill a checkpoint even when no chart candles are loaded.
+    const recovered = supportedTimeframe
+      ? collectCompletedCandleObservations(activeAnalysis, ohlcvCandles, supportedTimeframe)
+      : [];
+    const knownTimes = new Set((activeAnalysis.outcomeObservations ?? []).map((item) => item.observedAt));
+    const missing = recovered.filter((item) => !knownTimes.has(item.observedAt));
+    let updated = activeAnalysis;
+    for (const item of missing) {
+      updated = recordDecisionPriceObservation(updated, item.priceUsd, item.observedAt, item.source);
+    }
+
+    const checkpoints = mergeDecisionCheckpoints(
+      activeAnalysis.outcomeCheckpoints,
+      // Include recovered candles and user-triggered observations. The selector
+      // enforces each horizon tolerance and never interpolates prices.
+      collectDecisionCheckpoints(updated, updated.outcomeObservations ?? [])
+    );
+    const checkpointsChanged = JSON.stringify(checkpoints) !== JSON.stringify(activeAnalysis.outcomeCheckpoints ?? []);
+    if (missing.length === 0 && !checkpointsChanged) return;
+
+    updated = { ...updated, outcomeCheckpoints: checkpoints };
+    try {
+      const nextHistory = saveTokenAiAnalysis(holding.chain, holding.address, updated);
+      setHistory(nextHistory);
+      setActiveAnalysis(updated);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Impossible de sauvegarder le suivi de cette décision.');
+    }
+  }, [activeAnalysis?.id, activeAnalysis?.generatedAt, activeAnalysis?.outcomeObservations, activeAnalysis?.outcomeCheckpoints, ohlcvCandles, timeframe, holding.chain, holding.address]);
+
   const handleClearHistory = () => {
-    const next = clearTokenAiHistory(holding.chain, holding.address);
-    setHistory(next);
-    setActiveAnalysis(null);
+    try {
+      const next = clearTokenAiHistory(holding.chain, holding.address);
+      setHistory(next);
+      setActiveAnalysis(null);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Impossible de supprimer cet historique.');
+    }
+  };
+  const handleExportHistory = () => {
+    try {
+      const backup = createTokenAiHistoryBackup(holding.chain, holding.address);
+      const blob = new Blob([backup], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `meridian-${holding.chain}-${holding.symbol.toLowerCase()}-ai-history.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Impossible d’exporter cet historique.');
+    }
+  };
+
+  const handleImportHistory = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const backup = await file.text();
+      const restored = restoreTokenAiHistoryBackup(
+        holding.chain,
+        holding.address,
+        backup
+      );
+      setHistory(restored);
+      setActiveAnalysis(restored[0] ?? null);
+      setError(null);
+    } catch (importError) {
+      setError(
+        importError instanceof Error
+          ? importError.message
+          : 'Impossible de restaurer cette sauvegarde.'
+      );
+    } finally {
+      event.target.value = '';
+    }
+  };
+
+  const handleRecordOutcomeObservation = () => {
+    if (!activeAnalysis || !Number.isFinite(livePriceUsd) || livePriceUsd <= 0) {
+      setError('Cours actuel indisponible : impossible d’enregistrer une observation.');
+      return;
+    }
+    try {
+      const updated = recordDecisionPriceObservation(activeAnalysis, livePriceUsd, Date.now());
+      const nextHistory = saveTokenAiAnalysis(holding.chain, holding.address, updated);
+      setHistory(nextHistory);
+      setActiveAnalysis(updated);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Impossible d’enregistrer cette observation.');
+    }
   };
 
   const decisionStyle = activeAnalysis
@@ -367,18 +499,8 @@ export function AiQuantPanel({
     ? assessAiAnalysisFreshness(activeAnalysis, livePriceUsd)
     : null;
 
-  const decisionAudit = activeAnalysis
-    ? auditAiDecision({
-        decision: activeAnalysis.decision,
-        globalScore: compositeScore.globalScore,
-        coveragePct: compositeScore.coveragePct,
-        technicalScore: compositeScore.categories.technical,
-        marketScore: compositeScore.categories.market,
-        riskQualityScore: compositeScore.categories.risk,
-        rsi14: technicalAnalysis?.latestRsi14 ?? null,
-        roiPercent: pnl.roiPercent,
-      })
-    : null;
+  // Stored with the analysis at generation time; never recompute from live data.
+  const decisionAudit = activeAnalysis?.decisionAudit ?? null;
 
   const portfolioFit = activeAnalysis
     ? calculatePortfolioFit({
@@ -410,6 +532,7 @@ export function AiQuantPanel({
 
   return (
     <div className="space-y-5">
+      <CoinStatsChatKeyPrompt />
       {/* Header & Action Bar */}
       <section className="glass-panel rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
@@ -565,6 +688,16 @@ export function AiQuantPanel({
         </div>
       )}
 
+      {activeAnalysis && !decisionAudit && (
+        <section className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-1">
+          <h3 className="text-xs font-semibold text-slate-900 dark:text-white">Audit historique indisponible</h3>
+          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            Cette ancienne analyse ne contient pas de copie des indicateurs utilisés pour vérifier son verdict.
+            Meridian ne la recalcule pas avec les données actuelles afin de ne pas réécrire son historique.
+          </p>
+        </section>
+      )}
+
       {/* Independent consistency audit of the model's label */}
       {activeAnalysis && decisionAudit && (
         <section className={`rounded-xl border p-4 space-y-3 ${
@@ -602,6 +735,106 @@ export function AiQuantPanel({
           )}
           <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
             Ce contrôle compare le verdict du modèle à des métriques calculées séparément. Une concordance n’est pas une preuve de performance prédictive ; un désaccord doit inciter à vérifier les données et le contexte.
+          </p>
+        </section>
+      )}
+
+      {/* Point-in-time outcome tracking: manual observations, no synthetic backfill */}
+      {activeAnalysis && (
+        <section className="glass-panel rounded-xl p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Suivi du cours après la décision</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Prix de référence : {formatTokenPrice(activeAnalysis.priceAtAnalysisUsd)} · clôtures OHLCV historiques disponibles et relevés manuels.
+                Mise à jour automatique toutes les 5 minutes lorsque cette page reste ouverte.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleRecordOutcomeObservation}
+              disabled={!Number.isFinite(livePriceUsd) || livePriceUsd <= 0}
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <TrendingUp className="w-3.5 h-3.5" />
+              Enregistrer le cours actuel
+            </button>
+          </div>
+          {activeAnalysis.outcomeCheckpoints && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {activeAnalysis.outcomeCheckpoints.map((checkpoint) => {
+                const outcome = checkpoint.observation
+                  ? evaluateDecisionOutcome(activeAnalysis, checkpoint.observation)
+                  : null;
+                const label = checkpoint.horizon === '1h' ? 'Après 1 heure'
+                  : checkpoint.horizon === '24h' ? 'Après 24 heures' : 'Après 7 jours';
+                const offsetMs = checkpoint.observation
+                  ? checkpoint.observation.observedAt - checkpoint.targetAt
+                  : null;
+                const offsetMinutes = offsetMs === null ? null : Math.round(Math.abs(offsetMs) / 60_000);
+                const offsetLabel = offsetMs === null ? null
+                  : offsetMinutes === 0 ? 'à l’échéance'
+                  : offsetMs < 0 ? offsetMinutes + ' min avant l’échéance'
+                  : offsetMinutes + ' min après l’échéance';
+                return (
+                  <div key={checkpoint.horizon} className="rounded-lg border border-slate-200/70 dark:border-slate-700/70 px-3 py-2">
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{label}</p>
+                    {checkpoint.observation && outcome ? (
+                      <>
+                        <p className="mt-1 text-sm font-mono font-semibold text-slate-900 dark:text-white">
+                          {formatTokenPrice(checkpoint.observation.priceUsd)} · {outcome.returnPct >= 0 ? '+' : ''}{outcome.returnPct.toFixed(2)}%
+                        </p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {checkpoint.observation.source === 'ohlcv' ? 'Clôture OHLCV' : 'Relevé manuel'} · {offsetLabel} · {outcome.status === 'aligned' ? 'Direction cohérente'
+                            : outcome.status === 'opposed' ? 'Direction opposée'
+                            : outcome.status === 'neutral' ? 'Variation neutre'
+                            : outcome.status === 'not_directional' ? 'Non directionnel' : 'Non évaluable'}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+                        {checkpoint.targetAt > Date.now() ? 'Échéance à venir' : 'Données historiques indisponibles à proximité de cette échéance'}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {activeAnalysis.outcomeObservations && activeAnalysis.outcomeObservations.length > 0 ? (
+            <div className="space-y-2">
+              {activeAnalysis.outcomeObservations.slice().reverse().map((observation) => {
+                const outcome = evaluateDecisionOutcome(activeAnalysis, observation);
+                const date = new Date(observation.observedAt).toLocaleString('fr-FR');
+                const delta = outcome.returnPct >= 0 ? '+' : '';
+                const statusLabel =
+                  outcome.status === 'aligned' ? 'Direction cohérente'
+                  : outcome.status === 'opposed' ? 'Direction opposée'
+                  : outcome.status === 'neutral' ? 'Variation neutre'
+                  : outcome.status === 'not_directional' ? 'Non directionnel'
+                  : 'Non évaluable';
+                const statusClass =
+                  outcome.status === 'aligned' ? 'text-emerald-600 dark:text-emerald-400'
+                  : outcome.status === 'opposed' ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-slate-500 dark:text-slate-400';
+                return (
+                  <div key={observation.observedAt} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/70 dark:border-slate-700/70 px-3 py-2">
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-mono text-slate-800 dark:text-slate-100">{formatTokenPrice(observation.priceUsd)} · {delta}{outcome.returnPct.toFixed(2)}%</p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">{observation.source === 'ohlcv' ? 'Clôture OHLCV' : 'Relevé manuel'} · {date} · {Math.floor(outcome.elapsedMs / 3_600_000)} h après l’analyse</p>
+                    </div>
+                    <span className={`text-[10px] font-semibold ${statusClass}`}>{statusLabel}</span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Aucune clôture postérieure disponible dans les bougies chargées. Meridian n’invente pas les cours manquants.
+            </p>
+          )}
+          <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Ce suivi mesure uniquement l’évolution du prix depuis l’analyse. Il ne simule ni taille de position, ni frais, ni exécution réelle. Les décisions CONSERVER et ATTENDRE ne reçoivent pas de note directionnelle.
           </p>
         </section>
       )}
@@ -685,6 +918,25 @@ export function AiQuantPanel({
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Le score de confiance a été plafonné automatiquement selon les données disponibles.
                   </p>
+                </div>
+              )}
+              {activeAnalysis.dataSourceFreshness && activeAnalysis.dataSourceFreshness.length > 0 && (
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Traçabilité des sources à la génération</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {activeAnalysis.dataSourceFreshness.map((source) => (
+                      <div key={source.source} className="rounded-md bg-slate-50 dark:bg-slate-900/60 p-2">
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400 capitalize">{source.source === 'on-chain' ? 'On-chain' : source.source === 'technique' ? 'Bougies techniques' : 'Social'}</p>
+                        <p className={`text-xs font-semibold ${source.status === 'fresh' ? 'text-emerald-600 dark:text-emerald-400' : source.status === 'stale' || source.status === 'invalid' ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                          {source.status === 'fresh' ? 'Récente' : source.status === 'stale' ? 'Ancienne' : source.status === 'invalid' ? 'Horodatage invalide' : 'Âge inconnu'}
+                        </p>
+                        <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                          {source.ageMs === null ? 'Âge non vérifiable' : source.ageMs < 60_000 ? 'Moins d’une minute' : `Âge : ${Math.round(source.ageMs / 60_000)} min`}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500">Âge calculé au moment où le serveur a reçu la demande. Les horodatages absents ne sont pas considérés comme récents.</p>
                 </div>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -924,7 +1176,7 @@ export function AiQuantPanel({
       )}
 
       {/* Saved AI Decision History */}
-      {history.length > 0 && (
+      {
         <section className="glass-panel rounded-xl overflow-hidden">
           <div className="p-4 sm:px-5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -933,17 +1185,33 @@ export function AiQuantPanel({
                 Historique des décisions IA ({holding.symbol})
               </h3>
             </div>
-            <button
-              type="button"
-              onClick={handleClearHistory}
-              className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Effacer</span>
-            </button>
+            <div className="flex items-center gap-3">
+              <input
+                ref={historyImportInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportHistory}
+                className="hidden"
+                aria-label="Importer une sauvegarde de décisions IA"
+              />
+              <button type="button" onClick={() => historyImportInputRef.current?.click()} className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
+                <Upload className="w-3.5 h-3.5" /><span>Importer</span>
+              </button>
+              <button type="button" onClick={handleExportHistory} disabled={history.length === 0} className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                <Download className="w-3.5 h-3.5" /><span>Exporter</span>
+              </button>
+              <button type="button" onClick={handleClearHistory} disabled={history.length === 0} className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+                <Trash2 className="w-3.5 h-3.5" /><span>Effacer</span>
+              </button>
+            </div>
           </div>
 
           <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
+            {history.length === 0 && (
+              <p className="p-4 text-xs text-slate-500 dark:text-slate-400">
+                Aucune décision sauvegardée pour ce token. Tu peux restaurer un fichier JSON créé depuis Meridian.
+              </p>
+            )}
             {history.map((item) => {
               const isSelected = activeAnalysis?.id === item.id;
               const style = getDecisionStyle(item.decision);
@@ -986,7 +1254,7 @@ export function AiQuantPanel({
             })}
           </div>
         </section>
-      )}
+      }
     </div>
   );
 }

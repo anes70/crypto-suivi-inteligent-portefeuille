@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import type { AnalyzeTokenPayload } from '../src/types/ai';
-import { assessAnalysisDataQuality, validateSpotPriceLevels } from './analyzeRoute';
+import { AiProviderHttpError, assessAnalysisDataQuality, assessAnalysisSourceFreshness, sanitizeGeminiError, shouldFallbackFromGroq, validateSpotPriceLevels } from './analyzeRoute';
 
 function payload(): AnalyzeTokenPayload {
   return {
@@ -83,6 +83,35 @@ function payload(): AnalyzeTokenPayload {
     },
   };
 }
+
+
+
+test('sanitizes Gemini authentication, quota and upstream errors without echoing provider bodies', () => {
+  const authError = sanitizeGeminiError({ status: 401, message: 'secret provider response body' });
+  assert.match(authError.message, /Clé Gemini refusée/);
+  assert.doesNotMatch(authError.message, /secret provider response body/);
+
+  const quotaError = sanitizeGeminiError({ status: 429, message: 'private quota details' });
+  assert.match(quotaError.message, /quota Gemini atteint/);
+  assert.doesNotMatch(quotaError.message, /private quota details/);
+
+  const upstreamError = sanitizeGeminiError({ status: 503, message: 'internal stack trace' });
+  assert.match(upstreamError.message, /indisponibilité temporaire/);
+  assert.doesNotMatch(upstreamError.message, /internal stack trace/);
+});
+
+test('does not retry Groq authentication or request errors through Gemini', () => {
+  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 401, 'clé refusée')), false);
+  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 403, 'accès refusé')), false);
+  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 400, 'requête invalide')), false);
+});
+
+test('allows Groq fallback for throttling, temporary upstream failures and network errors', () => {
+  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 408, 'timeout')), true);
+  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 429, 'rate limited')), true);
+  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 503, 'unavailable')), true);
+  assert.equal(shouldFallbackFromGroq(new TypeError('network failure')), true);
+});
 
 test('caps model confidence at 25 when all contextual data sections are unavailable', () => {
   const quality = assessAnalysisDataQuality(payload());
@@ -199,4 +228,58 @@ test('rejects non-finite or non-positive strategic price levels', () => {
     takeProfitUsd: 120,
     stopLossUsd: 0,
   }), /doit être un nombre positif et fini/);
+});
+
+test('classifies on-chain, technical candle and social timestamps independently', () => {
+  const input = payload();
+  const now = 1_800_000_000_000;
+  input.dataFreshness = {
+    onchainFetchedAt: now - 60_000,
+    technicalLastCandleAt: (now - 3_600_000) / 1000,
+    socialFetchedAt: now - 2 * 60 * 60_000,
+  };
+  const freshness = assessAnalysisSourceFreshness(input, now);
+  assert.deepEqual(freshness.map((item) => item.status), ['fresh', 'fresh', 'fresh']);
+});
+
+test('excludes stale source sections and lowers the confidence ceiling', () => {
+  const input = payload();
+  const now = 1_800_000_000_000;
+  input.onchain.liquidityUsd = 125000;
+  input.onchain.volume24hUsd = 25000;
+  input.technical.candleCount = 50;
+  input.technical.rsi14 = 55;
+  input.technical.macdHistogram = 0.02;
+  input.technical.ema20 = 1.02;
+  input.social.sentimentLabel = 'Neutre';
+  input.dataFreshness = {
+    onchainFetchedAt: now - 20 * 60_000,
+    technicalLastCandleAt: (now - 60_000) / 1000,
+    socialFetchedAt: now - 60_000,
+  };
+  const quality = assessAnalysisDataQuality(input, now);
+  assert.equal(quality.availableSections, 2);
+  assert.equal(quality.confidenceCeiling, 45);
+  assert.ok(quality.warnings.some((warning) => warning.includes('Source trop ancienne')));
+});
+
+test('caps confidence when source timestamps are missing or invalid', () => {
+  const input = payload();
+  const now = 1_800_000_000_000;
+  input.onchain.liquidityUsd = 125000;
+  input.onchain.volume24hUsd = 25000;
+  input.technical.candleCount = 50;
+  input.technical.rsi14 = 55;
+  input.technical.macdHistogram = 0.02;
+  input.technical.ema20 = 1.02;
+  input.social.sentimentLabel = 'Neutre';
+  input.dataFreshness = {
+    onchainFetchedAt: null,
+    technicalLastCandleAt: now + 5 * 60_000,
+    socialFetchedAt: null,
+  };
+  const quality = assessAnalysisDataQuality(input, now);
+  assert.equal(quality.confidenceCeiling, 45);
+  assert.ok(quality.warnings.some((warning) => warning.includes('Fraîcheur inconnue')));
+  assert.ok(quality.warnings.some((warning) => warning.includes('Horodatage invalide')));
 });
