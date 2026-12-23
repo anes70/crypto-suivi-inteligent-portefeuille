@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Meridian",
-  "short_name": "Meridian",
-  "description": "Terminal de suivi de portefeuille crypto multi-chaînes.",
+  "name": "Meridian-V0",
+  "short_name": "Meridian-V0",
+  "description": "Tableau de bord expérimental de suivi crypto.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
