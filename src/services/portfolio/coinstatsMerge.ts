@@ -8,6 +8,8 @@ type WalletBalanceResult = ChainFetchResult & {
   fallbackUnavailable?: boolean;
   filteredSpamCandidateCount?: number;
   cached?: boolean;
+  coinstatsStatus?: 'ok' | 'partial' | 'rate-limited' | 'unauthorized' | 'unavailable';
+  coinstatsWarning?: string;
 };
 
 function tokenIdentity(chain: ActiveChainId, token: RawChainToken): string {
