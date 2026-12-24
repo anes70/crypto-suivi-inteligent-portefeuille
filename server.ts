@@ -1123,16 +1123,23 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
 
       const robinhoodKey = getRobinhoodAlchemyKey(req);
       if (!robinhoodKey) {
-        res.json({
-          chain: 'robinhood',
-          address,
-          source: 'unavailable',
-          apiKeyMissing: true,
-          apiKeyName: 'ROBINHOOD_ALCHEMY_API_KEY',
-          error:
-            'Clé API Alchemy Robinhood requise dans le gestionnaire de clés Meridian ou dans l’environnement serveur (ROBINHOOD_ALCHEMY_API_KEY) pour interroger le réseau Robinhood.',
-          tokens: [],
-        });
+        if (coinStatsResult) {
+          res.json({
+            ...coinStatsResult,
+            error: [coinStatsResult.error, 'CoinStats a fourni des données partielles ; aucune clé Alchemy Robinhood n’est configurée pour compléter les actifs manquants.'].filter(Boolean).join(' '),
+          });
+        } else {
+          res.json({
+            chain: 'robinhood',
+            address,
+            source: 'unavailable',
+            apiKeyMissing: true,
+            apiKeyName: 'ROBINHOOD_ALCHEMY_API_KEY',
+            error:
+              'Clé API Alchemy Robinhood requise dans le gestionnaire de clés Meridian ou dans l’environnement serveur (ROBINHOOD_ALCHEMY_API_KEY) pour interroger le réseau Robinhood.',
+            tokens: [],
+          });
+        }
         return;
       }
 
@@ -1663,13 +1670,6 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
           res.json(mergeCoinStatsWalletFallback(coinStatsResult, fallbackResult));
           return;
         } catch (error: any) {
-      if (coinStatsResult) {
-        res.json({
-          ...coinStatsResult,
-          error: [coinStatsResult.error, `Le fournisseur de secours a échoué : ${error?.message || 'erreur inconnue'}`].filter(Boolean).join(' '),
-        });
-        return;
-      }
           heliusDasWarning = error?.message || 'Helius DAS indisponible ; repli RPC standard.';
           // Fall through to standard JSON-RPC on Helius URL
         }
@@ -1804,6 +1804,13 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
       };
       res.json(mergeCoinStatsWalletFallback(coinStatsResult, fallbackResult));
     } catch (error: any) {
+      if (coinStatsResult) {
+        res.json({
+          ...coinStatsResult,
+          error: [coinStatsResult.error, `Le fournisseur de secours a échoué : ${error?.message || 'erreur inconnue'}`].filter(Boolean).join(' '),
+        });
+        return;
+      }
       const heliusKey = getHeliusKey(req);
       const missingKey = heliusKey.length === 0;
       res.status(missingKey ? 200 : 502).json({
