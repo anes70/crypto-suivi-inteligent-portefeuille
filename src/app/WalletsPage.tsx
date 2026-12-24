@@ -13,7 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
-import { fetchRobinhoodTransactions } from '../services/chains/robinhoodAdapter';
+import { fetchCoinStatsTransactions } from '../services/portfolio/coinstatsWallet';
 import type { ChainTransactionsResult } from '../types/chain';
 import type { TrackedWallet } from '../types/wallet';
 import { formatRelativeTime, formatTokenAmount } from '../utils/format';
@@ -67,7 +67,7 @@ export function WalletsPage({
 
     setTxLoadingId(wallet.id);
     try {
-      const res = await fetchRobinhoodTransactions(wallet.address);
+      const res = await fetchCoinStatsTransactions(wallet);
       setTxResults((prev) => ({ ...prev, [wallet.id]: res }));
     } catch (err: any) {
       setTxResults((prev) => ({
@@ -180,7 +180,7 @@ export function WalletsPage({
                   </div>
 
                   <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-                    {wallet.chain === 'robinhood' && (
+                    {true && (
                       <button
                         type="button"
                         onClick={() => handleToggleTransactions(wallet)}
@@ -217,8 +217,8 @@ export function WalletsPage({
                   </div>
                 </div>
 
-                {/* Expandable Robinhood Transaction History Panel */}
-                {wallet.chain === 'robinhood' && isExpanded && (
+                {/* Expandable CoinStats transaction history panel */}
+                {isExpanded && (
                   <div className="px-4 sm:px-5 pb-4 pt-2 border-t border-slate-200/60 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-900/35">
                     {isLoadingTx ? (
                       <div className="space-y-2 py-2">
@@ -231,7 +231,7 @@ export function WalletsPage({
                           <KeyRound className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             {txResult.error ||
-                              'Clé ROBINHOOD_ALCHEMY_API_KEY requise pour lire l’historique via Alchemy.'}
+                              'Ajoute ta clé CoinStats dans les paramètres pour synchroniser l’historique du portefeuille.'}
                           </span>
                         </div>
                         {onGoToConfig && (
@@ -250,7 +250,7 @@ export function WalletsPage({
                       </p>
                     ) : !txResult || txResult.transactions.length === 0 ? (
                       <p className="py-2 text-xs text-slate-500 dark:text-slate-400">
-                        Aucune transaction récente détectée sur Robinhood Chain pour cette adresse.
+                        Aucune transaction détectée pour cette adresse sur la période indexée par CoinStats.
                       </p>
                     ) : (
                       <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
@@ -290,7 +290,7 @@ export function WalletsPage({
                                   {tx.timestamp ? formatRelativeTime(tx.timestamp) : '—'}
                                 </span>
                                 <a
-                                  href={tx.explorerUrl || getExplorerTxUrl('robinhood', tx.hash)}
+                                  href={tx.explorerUrl || getExplorerTxUrl(wallet.chain, tx.hash)}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="inline-flex items-center gap-1 font-mono text-[11px] text-blue-600 dark:text-blue-400 hover:underline"
