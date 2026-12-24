@@ -67,9 +67,16 @@ export function getDecryptedProviderKey(req: Pick<ApiRequest, 'headers'>, provid
   const key = getEncryptionKey();
   if (!key) return null;
   const encrypted = parseCookies(req)[cookieName(provider)];
-  if (!encrypted) return null;
-  const value = decrypt(encrypted, key);
-  return value && value.length >= 8 && value.length <= MAX_API_KEY_LENGTH ? value : null;
+  const value = encrypted ? decrypt(encrypted, key) : null;
+  if (value && value.length >= 8 && value.length <= MAX_API_KEY_LENGTH) return value;
+
+  // Optional server-only key for reproducible CoinStats integrations (e.g. a hackathon key).
+  // A browser-configured key takes precedence; this value is never returned to the client.
+  if (provider === 'coinstats') {
+    const environmentKey = process.env.COINSTATS_API_KEY?.trim();
+    if (environmentKey && environmentKey.length >= 8 && environmentKey.length <= MAX_API_KEY_LENGTH) return environmentKey;
+  }
+  return null;
 }
 function sameOrigin(req: ApiRequest): boolean {
   const origin = req.headers.origin;
@@ -103,7 +110,11 @@ export default function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method === 'GET') {
     const cookies = parseCookies(req);
     const configured: Partial<Record<ApiKeyProvider, boolean>> = {};
-    for (const provider of PROVIDERS) configured[provider] = Boolean(cookies[cookieName(provider)] && decrypt(cookies[cookieName(provider)], key));
+    for (const provider of PROVIDERS) {
+      const cookieConfigured = Boolean(cookies[cookieName(provider)] && decrypt(cookies[cookieName(provider)], key));
+      const environmentConfigured = provider === 'coinstats' && Boolean(process.env.COINSTATS_API_KEY?.trim());
+      configured[provider] = cookieConfigured || environmentConfigured;
+    }
     return sendJson(res, 200, { configured });
   }
 
