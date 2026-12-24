@@ -54,21 +54,21 @@ function validRsi(value: number | null): value is number {
  * This is a conservative first-pass policy, not a statistically validated strategy.
  */
 export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitResult {
-  const unavailable = (reason: string): PortfolioFitResult => ({
+  const unavailable = (
+    reason: string,
+    currentWeightPct: number | null = null,
+    currentPositionUsd = 0,
+  ): PortfolioFitResult => ({
     status: 'unavailable',
-    currentWeightPct: null,
+    currentWeightPct,
     suggestedBuyPct: 0,
     suggestedAmountUsd: 0,
-    currentPositionUsd: 0,
+    currentPositionUsd,
     suggestedSellPct: 0,
     suggestedSellAmountUsd: 0,
     maxAssetWeightPct: MAX_ASSET_WEIGHT_PCT,
     reason,
   });
-
-  if (!input.analysisIsFresh) {
-    return unavailable('L’analyse IA est trop ancienne ou le prix a trop évolué. Relance l’analyse avant d’utiliser une proposition de positionnement.');
-  }
 
   if (!Number.isFinite(input.totalPortfolioUsd) || input.totalPortfolioUsd <= 0) {
     return unavailable('La valeur totale du portefeuille est indisponible ou n’est pas encore calculable.');
@@ -114,18 +114,19 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   // Le poids de la position reste calculable même si d'autres actifs du portefeuille
   // sont sans cours. En revanche, aucun montant d'achat/vente ne doit être dimensionné
   // sur un total potentiellement sous-évalué.
-  if (!input.portfolioDataComplete) {
-    return {
-      status: 'blocked',
+  if (!input.analysisIsFresh) {
+    return unavailable(
+      'L’analyse IA est trop ancienne ou le prix a trop évolué. Le poids actuel reste affiché, mais les propositions sont désactivées.',
       currentWeightPct,
-      suggestedBuyPct: 0,
-      suggestedAmountUsd: 0,
-      currentPositionUsd: assetValueUsd,
-      suggestedSellPct: 0,
-      suggestedSellAmountUsd: 0,
-      maxAssetWeightPct: MAX_ASSET_WEIGHT_PCT,
-      reason: 'Poids calculé sur les actifs valorisés uniquement. Au moins un solde ou un cours manque : le total peut être sous-estimé, donc aucun montant d’achat ou de vente n’est proposé. Vérifie les sources et les actifs sans cours.',
-    };
+      assetValueUsd,
+    );
+  }
+  if (!input.portfolioDataComplete) {
+    return unavailable(
+      'Poids calculé sur les actifs valorisés uniquement. Au moins un solde ou un cours manque : le total peut être sous-estimé, donc aucun montant d’achat ou de vente n’est proposé. Vérifie les sources et les actifs sans cours.',
+      currentWeightPct,
+      assetValueUsd,
+    );
   }
 
   // Sell sizing is expressed as a percentage of the current position, not of the portfolio.
