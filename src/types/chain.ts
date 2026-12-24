@@ -26,12 +26,14 @@ export interface RawChainToken {
   rawBalance: string;
   isNative: boolean;
   logoUrl?: string;
+  priceUsd?: number;
+  priceChange24h?: number;
 }
 
 export interface ChainFetchResult {
   chain: ActiveChainId;
   address: string;
-  source: 'alchemy' | 'helius' | 'public-rpc' | 'unavailable';
+  source: 'alchemy' | 'helius' | 'coinstats' | 'public-rpc' | 'unavailable';
   apiKeyMissing: boolean;
   apiKeyName: string | null;
   error?: string;
