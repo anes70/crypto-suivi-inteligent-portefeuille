@@ -60,6 +60,7 @@ export interface PortfolioSummary {
   holdings: TokenHolding[];
   unpricedTokenCount: number;
   portfolioDataComplete: boolean;
+  walletDataComplete: boolean;
   allocations: ChainAllocation[];
   dustStats: DustFilterStats;
   lastUpdatedAt: number | null;
@@ -73,4 +74,7 @@ export interface PortfolioSnapshot {
   solanaValueUsd: number;
   robinhoodValueUsd?: number;
   walletSignature: string;
+  /** True when at least one held asset had no reliable price at capture time. */
+  isPartial?: boolean;
+  unpricedTokenCount?: number;
 }
