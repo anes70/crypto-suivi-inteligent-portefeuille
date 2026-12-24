@@ -15,7 +15,7 @@ export async function fetchCoinStatsPrices(
   const unique = Array.from(new Set(addresses.filter(Boolean)));
   if (unique.length === 0) return {};
   try {
-    const response = await fetch('/api/coinstats/prices', {
+    const response = await fetch('/api/chains/coinstats/prices', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'same-origin',

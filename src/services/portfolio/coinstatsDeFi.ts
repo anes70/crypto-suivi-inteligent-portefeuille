@@ -68,7 +68,7 @@ export async function fetchCoinStatsDeFi(
     if (cached) return cached;
   }
 
-  const response = await fetch('/api/coinstats/wallet/defi', {
+  const response = await fetch('/api/chains/coinstats/defi', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chain: wallet.chain, address: wallet.address, forceRefresh: options.forceRefresh === true }),

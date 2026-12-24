@@ -2040,7 +2040,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
   // CoinStats is the primary fallback for prices of on-chain holdings not priced
   // by the wallet endpoint. Match by exact contract + chain only (never by symbol).
   const coinStatsPriceCache = new Map<string, { timestamp: number; prices: Record<string, any> }>();
-  app.post('/api/coinstats/prices', async (req, res) => {
+  app.post('/api/chains/coinstats/prices', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('Vary', 'Cookie');
     const chain = req.body?.chain;
@@ -2115,7 +2115,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
     }
   });
 
-app.post('/api/coinstats/wallet/defi', async (req, res) => {
+app.post('/api/chains/coinstats/defi', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('Vary', 'Cookie');
     const context = getCoinStatsWalletContext(req, res);
