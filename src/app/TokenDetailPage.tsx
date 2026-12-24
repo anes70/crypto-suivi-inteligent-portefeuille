@@ -376,7 +376,7 @@ export function TokenDetailPage({
       }
       if (!matchingQuote) {
         setCoinStatsNotMapped(true);
-        setCoinStatsError(`CoinStats ne référence pas de contrat correspondant à ${holding.symbol} sur ${getChainLabel(holding.chain)}. Ce n’est pas une panne du prix on-chain : Meridian conserve le cours DexScreener / portefeuille comme référence et désactive uniquement la comparaison CoinStats.`);
+        setCoinStatsError(`CoinStats ne référence pas de contrat correspondant à ${holding.symbol} sur ${getChainLabel(holding.chain)}. Ce n’est pas une panne du prix on-chain : Meridian conserve le cours déjà validé par le portefeuille ou la source on-chain comme référence et désactive uniquement la comparaison CoinStats.`);
       }
     } catch (error: any) {
       setCoinStatsError(error?.message || 'Erreur CoinStats.');
