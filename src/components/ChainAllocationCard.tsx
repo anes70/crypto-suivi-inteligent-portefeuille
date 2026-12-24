@@ -20,6 +20,7 @@ const CHAIN_COLORS: Record<ActiveChainId, string> = {
 const SOURCE_LABELS: Record<ChainAllocation['source'], string> = {
   alchemy: 'Alchemy Free API',
   helius: 'Helius Free API',
+  coinstats: 'CoinStats Wallet API',
   'public-rpc': 'RPC Public',
   unavailable: 'Indisponible',
   idle: 'En attente',
