@@ -1559,7 +1559,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
               !Number.isInteger(decimals) ||
               decimals < 0 ||
               decimals > 255 ||
-              !/^\\d+$/.test(rawBalanceText)
+              !/^\d+$/.test(rawBalanceText)
             ) {
               invalidTokenMetadataCount += 1;
               continue;

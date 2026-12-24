@@ -42,7 +42,7 @@ function groqHttpError(status: number): AiProviderHttpError {
   if (status === 401 || status === 403) return new AiProviderHttpError('Groq', status, 'Clé Groq refusée : vérifiez la clé API enregistrée.');
   if (status === 429) return new AiProviderHttpError('Groq', status, 'Limite ou quota Groq atteint. Réessayez plus tard.');
   if (status >= 500 || status === 408) return new AiProviderHttpError('Groq', status, 'Groq rencontre une indisponibilité temporaire. Réessayez dans quelques instants.');
-  return new AiProviderHttpError('Groq', status, 'Groq a refusé la requête. Vérifiez la configuration du modèle et réessayez.');
+  return new AiProviderHttpError('Groq', status, `Requête Groq rejetée par l’API (HTTP ${status}) : paramètres ou modèle à vérifier. Cela ne signifie pas que Groq a refusé le contenu de l’analyse.`);
 }
 export function getGroqApiKey(): string {
   return (process.env.GROQ_API_KEY || '').trim();
