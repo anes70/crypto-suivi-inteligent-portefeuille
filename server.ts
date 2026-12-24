@@ -153,7 +153,14 @@ async function fetchCoinStatsWalletBalances(
     if (!response.ok) {
       const body = await response.text().catch(() => '');
       console.warn('CoinStats wallet balance failed:', chain, response.status, body.slice(0, 300));
-      return null;
+      const status = response.status === 429 ? 'rate-limited'
+        : response.status === 401 || response.status === 403 ? 'unauthorized' : 'unavailable';
+      const warning = status === 'rate-limited'
+        ? 'Quota ou limite de requêtes CoinStats atteint ; le fournisseur de secours a été utilisé.'
+        : status === 'unauthorized'
+          ? 'CoinStats a refusé la clé API ; le fournisseur de secours a été utilisé.'
+          : `CoinStats est indisponible (HTTP ${response.status}) ; le fournisseur de secours a été utilisé.`;
+      return { chain, address, source: 'unavailable', apiKeyMissing: false, apiKeyName: null, tokens: [], coinstatsStatus: status, coinstatsWarning: warning };
     }
 
     const payload: any = await response.json();
@@ -239,15 +246,19 @@ async function fetchCoinStatsWalletBalances(
       apiKeyMissing: false,
       apiKeyName: null,
       tokens,
+      coinstatsStatus: skippedWithoutContract > 0 ? 'partial' : 'ok',
       ...(skippedWithoutContract > 0
-        ? { error: `${skippedWithoutContract} actif(s) CoinStats n’ont pas pu être identifiés avec certitude.` }
+        ? { coinstatsWarning: `${skippedWithoutContract} actif(s) CoinStats n’ont pas pu être identifiés avec certitude ; ils ne sont pas ajoutés sans contrat fiable.` }
         : {}),
     };
     coinStatsBalanceCache.set(cacheKey, { timestamp: Date.now(), data: result });
     return result;
   } catch (error: any) {
     console.warn('CoinStats wallet balance request failed:', chain, error?.message || error);
-    return null;
+    const warning = error?.name === 'TimeoutError'
+      ? 'La requête CoinStats a expiré ; le fournisseur de secours a été utilisé.'
+      : 'CoinStats n’a pas répondu ; le fournisseur de secours a été utilisé.';
+    return { chain, address, source: 'unavailable', apiKeyMissing: false, apiKeyName: null, tokens: [], coinstatsStatus: 'unavailable', coinstatsWarning: warning };
   }
 }
 
