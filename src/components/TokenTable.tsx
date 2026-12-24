@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -69,6 +69,29 @@ export function TokenTable({
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string>('all');
+  const [minimumValueEur, setMinimumValueEur] = useState<'0.01' | '0.10' | '1.00'>('0.01');
+  const [eurUsdRate, setEurUsdRate] = useState(1.1);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD', {
+      signal: controller.signal,
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error('Taux EUR/USD indisponible');
+        return response.json() as Promise<{ rates?: { USD?: number } }>;
+      })
+      .then((data) => {
+        const rate = data.rates?.USD;
+        if (typeof rate === 'number' && Number.isFinite(rate) && rate > 0) {
+          setEurUsdRate(rate);
+        }
+      })
+      .catch(() => {
+        // Keep the fallback rate; filtering remains available offline.
+      });
+    return () => controller.abort();
+  }, []);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -94,6 +117,7 @@ export function TokenTable({
     const q = searchQuery.trim().toLowerCase();
     const list = holdings.filter((h) => {
       if (selectedChain !== 'all' && h.chain !== selectedChain) return false;
+      if (h.valueUsd < Number(minimumValueEur) * eurUsdRate) return false;
       const meta = metadataMap[makeTokenMetadataKey(h.chain, h.address)];
       if (favoritesOnly && !meta?.isFavorite) return false;
       if (selectedTag !== 'all' && !(meta?.tags || []).includes(selectedTag)) {
@@ -127,6 +151,8 @@ export function TokenTable({
   }, [
     holdings,
     selectedChain,
+    minimumValueEur,
+    eurUsdRate,
     searchQuery,
     sortField,
     sortDir,
@@ -192,6 +218,18 @@ export function TokenTable({
             <Star className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-current' : ''}`} />
             <span>Favoris</span>
           </button>
+
+          <select
+            value={minimumValueEur}
+            onChange={(e) => setMinimumValueEur(e.target.value as '0.01' | '0.10' | '1.00')}
+            aria-label="Valeur minimale du token en euros"
+            title={`Seuil converti en dollars au taux EUR/USD ${eurUsdRate.toFixed(4)}`}
+            className="px-2.5 py-1.5 rounded-lg text-xs bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
+          >
+            <option value="0.01">Valeur ≥ 0,01 €</option>
+            <option value="0.10">Valeur ≥ 0,10 €</option>
+            <option value="1.00">Valeur ≥ 1,00 €</option>
+          </select>
 
           {availableTags.length > 0 && (
             <select
@@ -263,7 +301,7 @@ export function TokenTable({
           <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
             {searchQuery
               ? 'Aucun token ne correspond à votre recherche'
-              : `Aucun actif ≥ $${dustStats.thresholdUsd.toFixed(2)} détecté`}
+              : `Aucun actif ≥ ${Number(minimumValueEur).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} € détecté`}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {searchQuery
