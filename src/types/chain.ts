@@ -55,7 +55,7 @@ export interface ChainTransactionItem {
 export interface ChainTransactionsResult {
   chain: ActiveChainId;
   address: string;
-  source: 'alchemy' | 'helius' | 'public-rpc' | 'unavailable';
+  source: 'alchemy' | 'helius' | 'coinstats' | 'public-rpc' | 'unavailable';
   apiKeyMissing: boolean;
   apiKeyName: string | null;
   error?: string;
