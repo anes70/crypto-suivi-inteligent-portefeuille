@@ -1011,7 +1011,7 @@ export function AiQuantPanel({
                     <div className="rounded-lg bg-white/70 dark:bg-slate-950/40 p-3">
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">Valeur actuelle de la position</p>
                       <p className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
-                        {formatSuggestedUsd(portfolioFit.currentPositionUsd)}
+                        {formatSuggestedUsd(portfolioFit.currentPositionUsd ?? 0)}
                       </p>
                     </div>
                     <div className="rounded-lg bg-white/70 dark:bg-slate-950/40 p-3">
@@ -1023,7 +1023,7 @@ export function AiQuantPanel({
                     <div className="rounded-lg bg-white/70 dark:bg-slate-950/40 p-3">
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">Position restante estimée</p>
                       <p className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
-                        {formatSuggestedUsd(Math.max(0, portfolioFit.currentPositionUsd - portfolioFit.suggestedSellAmountUsd))}
+                        {formatSuggestedUsd(Math.max(0, (portfolioFit.currentPositionUsd ?? 0) - portfolioFit.suggestedSellAmountUsd))}
                       </p>
                     </div>
                   </div>
