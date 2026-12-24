@@ -13,7 +13,7 @@ function result(chain: ChainFetchResult['chain'], source: ChainFetchResult['sour
 
 test('CoinStats remains primary and fallback adds only missing EVM tokens', () => {
   const primary = result('base', 'coinstats', [token(evmAddress('b'), 2, { symbol: 'USDC', name: 'USD Coin' })]);
-  const fallback = result('base', 'alchemy', [token(evmAddress('b'), 999, { symbol: 'USDC', name: 'Different balance' }), token(evmAddress('c'), 3, { symbol: 'AERO', name: 'Aerodrome' })]);
+  const fallback = result('base', 'alchemy', [token(evmAddress('b'), 999, { symbol: 'USDC', name: 'Different balance' }), token(evmAddress('c'), 3, { symbol: 'AERO', name: 'Aerodrome', priceUsd: 0.5 })]);
   const merged = mergeCoinStatsWalletBalances(primary, fallback);
   assert.equal(merged.source, 'coinstats');
   assert.equal(merged.tokens.length, 2);
@@ -21,6 +21,19 @@ test('CoinStats remains primary and fallback adds only missing EVM tokens', () =
   assert.equal(merged.tokens[0].symbol, 'USDC');
   assert.equal(merged.tokens[1].symbol, 'AERO');
   assert.equal(merged.fallbackUsed, true);
+});
+
+
+test('unpriced fallback discoveries are ignored when CoinStats already supplies the wallet', () => {
+  const primary = result('base', 'coinstats', [token(evmAddress('b'), 2, { symbol: 'USDC', priceUsd: 1 })]);
+  const fallback = result('base', 'alchemy', [
+    token(evmAddress('c'), 3, { symbol: 'AIRDROP', name: 'Unknown Airdrop' }),
+    token(evmAddress('d'), 4, { symbol: 'LEGIT', name: 'Priced token', priceUsd: 0.25 }),
+  ]);
+  const merged = mergeCoinStatsWalletBalances(primary, fallback);
+  assert.deepEqual(merged.tokens.map((item) => item.symbol), ['USDC', 'LEGIT']);
+  assert.equal(merged.fallbackTokenCount, 1);
+  assert.equal(merged.filteredSpamCandidateCount, 1);
 });
 
 test('CoinStats metadata is enriched without replacing its balance', () => {
