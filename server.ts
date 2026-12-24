@@ -808,6 +808,9 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
   app.all('/api/keys', (req, res) => keysHandler(req as never, res as never));
 
   app.get('/api/config/status', (req, res) => {
+    // This response depends on HttpOnly per-user API-key cookies; never let a browser or edge cache reuse it.
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
     const alchemyKey = getAlchemyKey(req);
     const robinhoodAlchemyKey = getRobinhoodAlchemyKey(req);
     const heliusKey = getHeliusKey(req);
