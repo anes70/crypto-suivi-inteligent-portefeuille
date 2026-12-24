@@ -10,6 +10,8 @@ export interface CoinStatsQuote {
   percentChange24h: number | null;
   percentChange7d: number | null;
   rank: number | null;
+  cached?: boolean;
+  stale?: boolean;
 }
 
 export async function fetchCoinStatsQuotes(symbol: string, contractAddress?: string, chain: 'base' | 'solana' | 'robinhood' = 'base'): Promise<CoinStatsQuote[]> {
@@ -37,5 +39,9 @@ export async function fetchCoinStatsQuotes(symbol: string, contractAddress?: str
     const normalize = (value: string) => chain === 'solana' ? value.trim() : value.trim().toLowerCase();
     return Array.isArray(quote.contractAddresses) &&
       quote.contractAddresses.some((address) => normalize(address) === normalize(contractAddress));
-  });
+  }).map((quote: CoinStatsQuote) => ({
+    ...quote,
+    cached: payload.cached === true,
+    stale: payload.stale === true,
+  }));
 }
