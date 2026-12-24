@@ -2036,7 +2036,86 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
 
   // DeFi is an explicit, cached enrichment (400 credits per chain). It is not
   // called during every balance refresh, so opening the dashboard never burns 400 credits.
-  app.post('/api/coinstats/wallet/defi', async (req, res) => {
+  
+  // CoinStats is the primary fallback for prices of on-chain holdings not priced
+  // by the wallet endpoint. Match by exact contract + chain only (never by symbol).
+  const coinStatsPriceCache = new Map<string, { timestamp: number; prices: Record<string, any> }>();
+  app.post('/api/coinstats/prices', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const chain = req.body?.chain;
+    const addresses = Array.isArray(req.body?.addresses)
+      ? Array.from(new Set(req.body.addresses.filter((value: unknown) =>
+          typeof value === 'string' && (chain === 'solana' ? isValidSolanaAddress(value) : isValidEvmAddress(value))
+        ).map((value: string) => chain === 'solana' ? value.trim() : value.toLowerCase()))).slice(0, 100)
+      : [];
+    if (chain !== 'base' && chain !== 'solana' && chain !== 'robinhood') {
+      res.status(400).json({ error: 'Blockchain non prise en charge.' });
+      return;
+    }
+    if (addresses.length === 0) {
+      res.json({ chain, prices: {} });
+      return;
+    }
+    const apiKey = getDecryptedProviderKey(req, 'coinstats');
+    if (!apiKey) {
+      res.status(400).json({ error: 'Ajoutez votre clé CoinStats dans le gestionnaire de clés Meridian.' });
+      return;
+    }
+    const cacheKey = chain + ':' + addresses.slice().sort().join(',');
+    const cached = coinStatsPriceCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < 5 * 60_000) {
+      res.json({ chain, prices: cached.prices, cached: true });
+      return;
+    }
+    try {
+      const blockchain = chain === 'solana' ? 'solana' : chain === 'base' ? 'base' : 'robinhood';
+      const prices: Record<string, any> = Object.create(null);
+      // Keep URL size bounded; each /coins lookup costs only 2 credits.
+      for (let offset = 0; offset < addresses.length; offset += 20) {
+        const batch = addresses.slice(offset, offset + 20);
+        const url = new URL('https://api.coinstats.app/v1/coins');
+        url.searchParams.set('contractAddresses', batch.join(','));
+        url.searchParams.set('blockchains', blockchain);
+        url.searchParams.set('limit', '100');
+        const payload = await readCoinStatsJson(url, apiKey);
+        const coins = Array.isArray(payload?.result) ? payload.result : Array.isArray(payload) ? payload : [];
+        for (const coin of coins) {
+          if (!coin || typeof coin !== 'object') continue;
+          const priceUsd = typeof coin.price === 'number' && Number.isFinite(coin.price) && coin.price > 0 ? coin.price : null;
+          const priceChange24h = typeof coin.priceChange1d === 'number' && Number.isFinite(coin.priceChange1d) && coin.priceChange1d > -100 ? coin.priceChange1d : null;
+          if (priceUsd === null) continue;
+          const contracts = Array.isArray(coin.contractAddresses) ? coin.contractAddresses : [];
+          const matched = contracts.filter((entry: any) =>
+            entry && typeof entry.contractAddress === 'string' &&
+            String(entry.blockchain || '').toLowerCase() === blockchain
+          ).map((entry: any) => entry.contractAddress);
+          if (matched.length === 0 && typeof coin.contractAddress === 'string' &&
+              String(coin.blockchain || coin.chain || '').toLowerCase() === blockchain) {
+            matched.push(coin.contractAddress);
+          }
+          for (const contract of matched) {
+            const key = chain === 'solana' ? contract.trim() : contract.toLowerCase();
+            if (addresses.includes(key)) {
+              prices[key] = {
+                address: key,
+                priceUsd,
+                priceChange24h,
+                symbol: typeof coin.symbol === 'string' ? coin.symbol : undefined,
+                name: typeof coin.name === 'string' ? coin.name : undefined,
+              };
+            }
+          }
+        }
+      }
+      coinStatsPriceCache.set(cacheKey, { timestamp: Date.now(), prices });
+      res.json({ chain, prices, cached: false });
+    } catch (error: any) {
+      res.status(error?.status || 502).json({ error: error?.message || 'Impossible de récupérer les prix CoinStats.' });
+    }
+  });
+
+app.post('/api/coinstats/wallet/defi', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('Vary', 'Cookie');
     const context = getCoinStatsWalletContext(req, res);
