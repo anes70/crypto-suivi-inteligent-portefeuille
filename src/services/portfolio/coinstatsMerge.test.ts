@@ -1,0 +1,57 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import type { ChainFetchResult, RawChainToken } from '../../types/chain';
+import { mergeCoinStatsWalletBalances } from './coinstatsMerge';
+
+const evmAddress = (last: string) => `0x${'1'.repeat(39)}${last}`;
+function token(address: string, balance: number, overrides: Partial<RawChainToken> = {}): RawChainToken {
+  return { address, symbol: 'TOKEN', name: 'Unknown Token', decimals: 18, balance, rawBalance: '1000000000000000000', isNative: false, ...overrides };
+}
+function result(chain: ChainFetchResult['chain'], source: ChainFetchResult['source'], tokens: RawChainToken[], error?: string): ChainFetchResult {
+  return { chain, address: chain === 'solana' ? '11111111111111111111111111111111' : evmAddress('a'), source, apiKeyMissing: false, apiKeyName: null, tokens, ...(error ? { error } : {}) };
+}
+
+test('CoinStats remains primary and fallback adds only missing EVM tokens', () => {
+  const primary = result('base', 'coinstats', [token(evmAddress('b'), 2, { symbol: 'USDC', name: 'USD Coin' })]);
+  const fallback = result('base', 'alchemy', [token(evmAddress('b'), 999, { symbol: 'USDC', name: 'Different balance' }), token(evmAddress('c'), 3, { symbol: 'AERO', name: 'Aerodrome' })]);
+  const merged = mergeCoinStatsWalletBalances(primary, fallback);
+  assert.equal(merged.source, 'coinstats');
+  assert.equal(merged.tokens.length, 2);
+  assert.equal(merged.tokens[0].balance, 2);
+  assert.equal(merged.tokens[0].symbol, 'USDC');
+  assert.equal(merged.tokens[1].symbol, 'AERO');
+  assert.equal(merged.fallbackUsed, true);
+});
+
+test('CoinStats metadata is enriched without replacing its balance', () => {
+  const primary = result('base', 'coinstats', [token(evmAddress('b'), 2)]);
+  const fallback = result('base', 'alchemy', [token(evmAddress('B'), 99, { symbol: 'USDC', name: 'USD Coin', priceUsd: 1 })]);
+  const merged = mergeCoinStatsWalletBalances(primary, fallback);
+  assert.equal(merged.tokens.length, 1);
+  assert.equal(merged.tokens[0].balance, 2);
+  assert.equal(merged.tokens[0].symbol, 'USDC');
+  assert.equal(merged.tokens[0].priceUsd, 1);
+});
+
+test('an empty CoinStats response does not hide fallback tokens', () => {
+  const primary = result('robinhood', 'coinstats', []);
+  const fallback = result('robinhood', 'alchemy', [token(evmAddress('c'), 3)]);
+  const merged = mergeCoinStatsWalletBalances(primary, fallback);
+  assert.equal(merged.tokens.length, 1);
+  assert.equal(merged.source, 'alchemy');
+});
+
+test('Solana token identities remain case-sensitive', () => {
+  const primary = result('solana', 'coinstats', [token('Abcdefghijklmnopqrstuvwxyz123456789', 1)]);
+  const fallback = result('solana', 'helius', [token('abcdefghijklmnopqrstuvwxyz123456789', 2)]);
+  assert.equal(mergeCoinStatsWalletBalances(primary, fallback).tokens.length, 2);
+});
+
+test('fallback errors do not discard valid CoinStats tokens', () => {
+  const primary = result('base', 'coinstats', [token(evmAddress('b'), 2)]);
+  const fallback = result('base', 'unavailable', [], 'RPC timeout');
+  const merged = mergeCoinStatsWalletBalances(primary, fallback);
+  assert.equal(merged.tokens.length, 1);
+  assert.equal(merged.source, 'coinstats');
+  assert.match(String(merged.error), /RPC timeout/);
+});
