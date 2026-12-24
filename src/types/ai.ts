@@ -59,6 +59,14 @@ export interface AiDecisionCheckpoint {
   observation: AiDecisionPriceObservation | null;
 }
 
+export interface AiPriceLevelCalibration {
+  method: 'atr' | 'model';
+  timeframe: string;
+  atrPercent: number | null;
+  dailyAtrPercent: number | null;
+  sector: string;
+}
+
 export interface AiTokenAnalysis {
   id: string;
   decision: AiDecision;
@@ -72,6 +80,7 @@ export interface AiTokenAnalysis {
   priceAtAnalysisUsd: number;
   dataQualityWarnings?: string[];
   dataSourceFreshness?: AiDataSourceFreshness[];
+  levelCalibration?: AiPriceLevelCalibration;
   decisionAudit?: AiDecisionAudit;
   outcomeObservations?: AiDecisionPriceObservation[];
   outcomeCheckpoints?: AiDecisionCheckpoint[];
