@@ -48,10 +48,6 @@ export function getGroqApiKey(): string {
   return (process.env.GROQ_API_KEY || '').trim();
 }
 
-export function getGeminiApiKey(): string {
-  return (process.env.GEMINI_API_KEY || '').trim();
-}
-
 function requireScore(value: unknown, field: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) {
     throw new Error(`Réponse IA invalide : score ${field} absent ou hors limites (0-100).`);
