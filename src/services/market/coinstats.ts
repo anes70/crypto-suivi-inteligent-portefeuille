@@ -12,7 +12,7 @@ export interface CoinStatsQuote {
   rank: number | null;
 }
 
-export async function fetchCoinStatsQuotes(symbol: string, contractAddress?: string): Promise<CoinStatsQuote[]> {
+export async function fetchCoinStatsQuotes(symbol: string, contractAddress?: string, chain: 'base' | 'solana' | 'robinhood' = 'base'): Promise<CoinStatsQuote[]> {
   const normalizedSymbol = symbol.trim().toUpperCase();
   if (!/^[A-Z0-9]{2,15}$/.test(normalizedSymbol)) {
     throw new Error('Symbole crypto invalide.');
@@ -21,7 +21,7 @@ export async function fetchCoinStatsQuotes(symbol: string, contractAddress?: str
   const response = await fetch('/api/market/coinstats/quotes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ symbol: normalizedSymbol, ...(contractAddress ? { contractAddress } : {}) }),
+    body: JSON.stringify({ symbol: normalizedSymbol, chain, ...(contractAddress ? { contractAddress } : {}) }),
   });
   const payload = await response.json();
   if (!response.ok) {
@@ -31,9 +31,11 @@ export async function fetchCoinStatsQuotes(symbol: string, contractAddress?: str
   if (!Array.isArray(payload?.quotes)) {
     throw new Error('Réponse CoinStats invalide.');
   }
-  return payload.quotes.filter((quote: CoinStatsQuote) =>
-    quote?.symbol === normalizedSymbol &&
-    typeof quote.priceUsd === 'number' &&
-    Number.isFinite(quote.priceUsd)
-  );
+  return payload.quotes.filter((quote: CoinStatsQuote) => {
+    if (typeof quote?.priceUsd !== 'number' || !Number.isFinite(quote.priceUsd) || quote.priceUsd <= 0) return false;
+    if (!contractAddress) return quote.symbol === normalizedSymbol;
+    const normalize = (value: string) => chain === 'solana' ? value.trim() : value.trim().toLowerCase();
+    return Array.isArray(quote.contractAddresses) &&
+      quote.contractAddresses.some((address) => normalize(address) === normalize(contractAddress));
+  });
 }
