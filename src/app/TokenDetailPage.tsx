@@ -351,8 +351,16 @@ export function TokenDetailPage({
   const portfolioWeight =
     totalPortfolioUsd > 0 ? (holding.valueUsd / totalPortfolioUsd) * 100 : 0;
 
-  const livePrice = metrics?.priceUsd ?? holding.priceUsd;
-  const change24h = metrics?.priceChange24h ?? holding.priceChange24h;
+  const portfolioPrice = typeof holding.priceUsd === 'number' && Number.isFinite(holding.priceUsd) && holding.priceUsd > 0
+    ? holding.priceUsd : null;
+  const dexPrice = typeof metrics?.priceUsd === 'number' && Number.isFinite(metrics.priceUsd) && metrics.priceUsd > 0
+    ? metrics.priceUsd : null;
+  // The portfolio price is the source of truth when available (CoinStats first); DEX is a fallback.
+  const livePrice = portfolioPrice ?? dexPrice;
+  const livePriceSource = portfolioPrice !== null
+    ? holding.priceSource === 'coinstats' ? 'CoinStats' : holding.priceSource === 'fallback' ? 'Source de secours du portefeuille' : 'Portefeuille'
+    : dexPrice !== null ? 'DexScreener · secours' : 'Cours indisponible';
+  const change24h = holding.priceChange24h ?? metrics?.priceChange24h ?? null;
   const isUp24h = (change24h ?? 0) >= 0;
 
   const handleLoadCoinStatsQuote = async () => {
@@ -598,6 +606,7 @@ export function TokenDetailPage({
                 </span>
               )}
             </div>
+            <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">Source du cours : {livePriceSource}. Les cours CMC/CoinGecko sont des comparaisons, pas la référence de calcul.</p>
           </div>
 
           <div className="pl-4 border-l border-slate-200 dark:border-slate-800">
