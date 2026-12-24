@@ -268,10 +268,17 @@ export async function aggregatePortfolio(
       const coinStatsPrice = chainPriceMap.coinstats[lookupKey];
       const dex = chainPriceMap.dex[lookupKey];
       const candidatePriceUsd = token.priceUsd ?? coinStatsPrice?.priceUsd ?? dex?.priceUsd ?? null;
+      const priceSource: TokenHolding['priceSource'] = token.priceUsd !== undefined && token.priceUsd !== null
+        ? token.priceSource ?? (result.source === 'coinstats' ? 'coinstats' : 'fallback')
+        : coinStatsPrice?.priceUsd !== null && coinStatsPrice?.priceUsd !== undefined
+          ? 'coinstats'
+          : dex?.priceUsd !== null && dex?.priceUsd !== undefined
+            ? 'dexscreener' : 'unknown';
       const candidateValueUsd =
         candidatePriceUsd !== null ? token.balance * candidatePriceUsd : 0;
       const valuationValid =
         candidatePriceUsd !== null &&
+        Number.isFinite(candidatePriceUsd) && candidatePriceUsd > 0 &&
         Number.isFinite(candidateValueUsd) &&
         candidateValueUsd >= 0;
       const priceUsd = valuationValid ? candidatePriceUsd : null;
@@ -298,6 +305,7 @@ export async function aggregatePortfolio(
         decimals: token.decimals,
         balance: token.balance,
         priceUsd,
+        priceSource,
         priceChange24h,
         valueUsd,
         liquidityUsd: dex?.liquidityUsd ?? null,
