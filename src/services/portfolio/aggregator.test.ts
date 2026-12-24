@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { buildHoldingId, buildWalletSignature, calculatePortfolio24hChange, deduplicateActiveWallets, isPortfolioDataComplete } from './aggregator';
+import { areWalletReadsComplete, buildHoldingId, buildWalletSignature, calculatePortfolio24hChange, deduplicateActiveWallets, isPortfolioDataComplete } from './aggregator';
 import type { TrackedWallet } from '../../types/wallet';
 
 function wallet(chain: TrackedWallet['chain'], address: string): TrackedWallet {
@@ -80,6 +80,17 @@ test('partial provider warnings prevent a complete portfolio status', () => {
 
 test('unpriced holdings prevent a complete portfolio status', () => {
   assert.equal(isPortfolioDataComplete([{ source: 'alchemy', apiKeyMissing: false }], 1), false);
+});
+
+test('wallet reads can be complete even when a token price is missing', () => {
+  const results = [{ source: 'coinstats' as const, apiKeyMissing: false }];
+  assert.equal(areWalletReadsComplete(results), true);
+  assert.equal(isPortfolioDataComplete(results, 1), false);
+});
+
+test('failed or partial wallet reads still block historical snapshots', () => {
+  assert.equal(areWalletReadsComplete([{ source: 'unavailable', error: 'RPC timeout', apiKeyMissing: false }]), false);
+  assert.equal(areWalletReadsComplete([{ source: 'helius', error: 'Pagination incomplete', apiKeyMissing: false }]), false);
 });
 
 test('fully priced holdings and successful wallet reads are complete', () => {
