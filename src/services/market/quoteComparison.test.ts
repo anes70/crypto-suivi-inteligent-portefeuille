@@ -29,8 +29,8 @@ test('matches an EVM token by exact contract even when the display name differs'
   }), null);
 });
 
-test('does not guess when no exact or unique match exists', () => {
-  const asset = { chain: 'base', symbol: 'EXT', name: 'Example Token', address: '0xabc', isNative: false };
+test('does not guess when contract identity is absent or ambiguous', () => {
+  const asset = { chain: 'base' as const, symbol: 'EXT', name: 'Example Token', address: '0xabc', isNative: false };
   assert.equal(resolveComparableCoinStatsQuote(cmc, [quote({ name: 'Other Token' })], asset)?.id, 'ext');
   assert.equal(resolveComparableCoinStatsQuote(cmc, [quote(), quote({ id: 'ext-2' })], asset), null);
   assert.equal(resolveComparableCoinStatsQuote(null, [quote()], asset), null);
@@ -38,7 +38,7 @@ test('does not guess when no exact or unique match exists', () => {
 
 test('allows a native asset match by exact symbol and normalized name', () => {
   assert.equal(resolveComparableCoinStatsQuote(cmc, [quote({ contractAddresses: [] })], {
-    chain: 'base', chain: 'base', symbol: 'EXT', name: 'Example Token', address: 'native', isNative: true,
+    chain: 'base', symbol: 'EXT', name: 'Example Token', address: 'native', isNative: true,
   })?.id, 'ext');
 });
 
