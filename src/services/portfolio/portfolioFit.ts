@@ -70,12 +70,8 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     return unavailable('L’analyse IA est trop ancienne ou le prix a trop évolué. Relance l’analyse avant d’utiliser une proposition de positionnement.');
   }
 
-  if (
-    !Number.isFinite(input.totalPortfolioUsd) ||
-    input.totalPortfolioUsd <= 0 ||
-    !input.portfolioDataComplete
-  ) {
-    return unavailable('La valeur ou la composition du portefeuille est incomplète.');
+  if (!Number.isFinite(input.totalPortfolioUsd) || input.totalPortfolioUsd <= 0) {
+    return unavailable('La valeur totale du portefeuille est indisponible ou n’est pas encore calculable.');
   }
 
   if (
@@ -106,10 +102,30 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   if (!Number.isFinite(assetValueUsd)) {
     return unavailable('La valeur cumulée de cet actif est invalide.');
   }
+  if (assetValueUsd <= 0) {
+    return unavailable('Cet actif n’a pas été retrouvé dans les positions valorisées. Vérifie le réseau et l’adresse du contrat.');
+  }
 
   const currentWeightPct = (assetValueUsd / input.totalPortfolioUsd) * 100;
   if (!Number.isFinite(currentWeightPct) || currentWeightPct < 0) {
     return unavailable('Impossible de calculer le poids actuel de cet actif.');
+  }
+
+  // Le poids de la position reste calculable même si d'autres actifs du portefeuille
+  // sont sans cours. En revanche, aucun montant d'achat/vente ne doit être dimensionné
+  // sur un total potentiellement sous-évalué.
+  if (!input.portfolioDataComplete) {
+    return {
+      status: 'blocked',
+      currentWeightPct,
+      suggestedBuyPct: 0,
+      suggestedAmountUsd: 0,
+      currentPositionUsd: assetValueUsd,
+      suggestedSellPct: 0,
+      suggestedSellAmountUsd: 0,
+      maxAssetWeightPct: MAX_ASSET_WEIGHT_PCT,
+      reason: 'Poids calculé sur les actifs valorisés uniquement. Au moins un solde ou un cours manque : le total peut être sous-estimé, donc aucun montant d’achat ou de vente n’est proposé. Vérifie les sources et les actifs sans cours.',
+    };
   }
 
   // Sell sizing is expressed as a percentage of the current position, not of the portfolio.
@@ -156,7 +172,10 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
 
   if (input.decision !== 'RENFORCER') {
     if (input.decision === 'PRENDRE PROFITS' && suggestedSellPct === 0) {
-      return blocked('La prise de profits proposée par le modèle ne dispose pas d’un déclencheur mesuré suffisant (ROI ≥ 20 % ou RSI ≥ 70 avec un ROI positif). Aucun pourcentage de vente n’est affiché.');
+      const missingCostBasis = input.roiPercent === null || !Number.isFinite(input.roiPercent);
+      return blocked(missingCostBasis
+        ? 'ROI indisponible : prix moyen d’achat (PMA) ou historique d’acquisition manquant. Renseigne le PMA pour calculer le rendement et vérifier une prise de profits.'
+        : 'La prise de profits proposée par le modèle ne dispose pas d’un déclencheur mesuré suffisant (ROI ≥ 20 % ou RSI ≥ 70 avec un ROI positif). Aucun pourcentage de vente n’est affiché.');
     }
     if (input.decision === 'PRENDRE PROFITS') {
       return blocked('La prise de profits est corroborée par le ROI ou le RSI. Le pourcentage affiché reste une estimation, pas un ordre.');
