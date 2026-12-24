@@ -86,6 +86,8 @@ export function CommunityPulsePanel({
 
   const newsCount = analysis.feed.filter((item) => item.source === 'CryptoCompare').length;
   const redditCount = analysis.feed.filter((item) => item.source === 'Reddit').length;
+  const hasSentimentData = analysis.positivePct !== null && analysis.neutralPct !== null && analysis.negativePct !== null;
+  const redditNeedsNotice = ['rate-limited', 'blocked', 'unavailable', 'cached-fallback'].includes(payload.redditStatus || '');
 
   const visibleFeed = analysis.feed.filter((item) => {
     if (feedFilter === 'news') return item.source === 'CryptoCompare';
@@ -131,26 +133,26 @@ export function CommunityPulsePanel({
                         : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
-                  {analysis.sentimentLabel}
+                  {analysis.sentimentLabel ?? 'Indisponible'}
                 </span>
               </div>
 
               <div className="h-2.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden flex">
-                {analysis.positivePct + analysis.neutralPct + analysis.negativePct > 0 && (
+                {hasSentimentData && analysis.positivePct! + analysis.neutralPct! + analysis.negativePct! > 0 && (
                   <>
                     <div
                       className="h-full bg-emerald-500"
-                      style={{ width: `${analysis.positivePct}%` }}
+                      style={{ width: `${analysis.positivePct ?? 0}%` }}
                       title={`Positif: ${analysis.positivePct.toFixed(0)}%`}
                     />
                     <div
                       className="h-full bg-slate-400 dark:bg-slate-500"
-                      style={{ width: `${analysis.neutralPct}%` }}
+                      style={{ width: `${analysis.neutralPct ?? 0}%` }}
                       title={`Neutre: ${analysis.neutralPct.toFixed(0)}%`}
                     />
                     <div
                       className="h-full bg-rose-500"
-                      style={{ width: `${analysis.negativePct}%` }}
+                      style={{ width: `${analysis.negativePct ?? 0}%` }}
                       title={`Négatif: ${analysis.negativePct.toFixed(0)}%`}
                     />
                   </>
@@ -159,11 +161,11 @@ export function CommunityPulsePanel({
 
               <div className="mt-2 flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                 <span className="text-emerald-600 dark:text-emerald-400">
-                  Positif {analysis.positivePct.toFixed(0)}%
+                  Positif {analysis.positivePct === null ? '—' : `${analysis.positivePct.toFixed(0)}%`}
                 </span>
-                <span>Neutre {analysis.neutralPct.toFixed(0)}%</span>
+                <span>Neutre {analysis.neutralPct === null ? '—' : `${analysis.neutralPct.toFixed(0)}%`}</span>
                 <span className="text-rose-600 dark:text-rose-400">
-                  Négatif {analysis.negativePct.toFixed(0)}%
+                  Négatif {analysis.negativePct === null ? '—' : `${analysis.negativePct.toFixed(0)}%`}
                 </span>
               </div>
             </div>
@@ -216,13 +218,14 @@ export function CommunityPulsePanel({
           <section className="glass-panel rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                Indice de Narration
+                Indice de mots-clés narratifs
               </h2>
               <span className="text-xs font-mono text-blue-600 dark:text-blue-400">
                 {analysis.dominantNarrative}
               </span>
             </div>
 
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Score fondé sur les mots-clés repérés dans les catégories et les publications récentes. 0 % signifie qu’aucun mot-clé n’a été détecté, pas que l’intérêt du marché est nul.</p>
             <div className="space-y-3">
               {analysis.narratives.map((item) => (
                 <div key={item.narrative}>
@@ -369,6 +372,14 @@ export function CommunityPulsePanel({
             </div>
           </div>
 
+          {redditNeedsNotice && (
+            <div role="status" className="mx-5 mt-3 rounded-lg border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+              {payload.redditStatusMessage || 'Le flux Reddit est temporairement indisponible.'}
+            </div>
+          )}
+          {payload.redditStatus === 'no-results' && redditCount === 0 && (
+            <div role="status" className="mx-5 mt-3 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs text-slate-600 dark:text-slate-300">Aucune publication Reddit récente trouvée pour cet actif. Cela ne signifie pas que son sentiment est négatif ou nul.</div>
+          )}
           {visibleFeed.length === 0 ? (
             <div className="p-10 text-center flex-1 flex flex-col items-center justify-center">
               <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
