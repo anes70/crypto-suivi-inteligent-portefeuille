@@ -267,6 +267,99 @@ export interface SpotPriceLevels {
   stopLossUsd: number;
 }
 
+export interface StrategicLevelCalibration {
+  method: 'atr' | 'model';
+  timeframe: string;
+  atrPercent: number | null;
+  dailyAtrPercent: number | null;
+  sector: string;
+}
+
+/**
+ * Expand model-proposed distances when they are tighter than observed volatility.
+ * ATR is normalized to a daily scale with square-root-of-time, then widened by
+ * asset category and analysis horizon. Existing wider model levels are preserved.
+ */
+export function calibrateSpotPriceLevels(input: {
+  currentPriceUsd: number;
+  levels: SpotPriceLevels;
+  atrPercent: number | null;
+  timeframe: string;
+  candleCount: number;
+  sector: string;
+  horizon: AiHorizon;
+}): { levels: SpotPriceLevels; calibration: StrategicLevelCalibration } {
+  const { currentPriceUsd, levels, timeframe, sector } = input;
+  const atr = input.atrPercent;
+  const usableAtr =
+    Number.isFinite(atr) &&
+    atr !== null &&
+    atr > 0 &&
+    atr <= 50 &&
+    input.candleCount >= 30 &&
+    /^\\d+(m|h|d)$/i.test(timeframe.trim());
+
+  if (!usableAtr) {
+    return {
+      levels,
+      calibration: {
+        method: 'model',
+        timeframe,
+        atrPercent: Number.isFinite(atr) && atr !== null && atr > 0 ? atr : null,
+        dailyAtrPercent: null,
+        sector,
+      },
+    };
+  }
+
+  const timeframeMs = timeframeDurationMs(timeframe);
+  const dailyAtrPercent = atr! * Math.sqrt(86_400_000 / timeframeMs);
+  const normalizedSector = sector.toLowerCase();
+  let volatilityMultiplier = 1;
+  let minimumDistancePct = 1.25;
+
+  if (normalizedSector.includes('stablecoin')) {
+    volatilityMultiplier = 0.65;
+    minimumDistancePct = 0.3;
+  } else if (normalizedSector.includes('micro-cap') || normalizedSector.includes('volatil')) {
+    volatilityMultiplier = 1.8;
+    minimumDistancePct = 4.5;
+  } else if (normalizedSector.includes('écosystème') || normalizedSector.includes('ecosystem')) {
+    volatilityMultiplier = 1.45;
+    minimumDistancePct = 3;
+  } else if (normalizedSector.includes('defi') || normalizedSector.includes('dex')) {
+    volatilityMultiplier = 1.25;
+    minimumDistancePct = 2.2;
+  }
+
+  const horizonMultiplier =
+    input.horizon === 'Long terme' ? 2.4 :
+    input.horizon === 'Moyen terme' ? 1.6 : 1;
+  const volatilityUnit = dailyAtrPercent * volatilityMultiplier * horizonMultiplier;
+  const modelTargetPct = ((levels.targetPriceUsd - currentPriceUsd) / currentPriceUsd) * 100;
+  const modelTakeProfitPct = ((levels.takeProfitUsd - currentPriceUsd) / currentPriceUsd) * 100;
+  const modelStopLossPct = ((currentPriceUsd - levels.stopLossUsd) / currentPriceUsd) * 100;
+
+  const targetDistancePct = Math.max(modelTargetPct, minimumDistancePct, volatilityUnit * 1.25);
+  const takeProfitDistancePct = Math.max(modelTakeProfitPct, minimumDistancePct * 1.4, volatilityUnit * 1.8);
+  const stopLossDistancePct = Math.max(modelStopLossPct, minimumDistancePct, volatilityUnit * 1.4);
+
+  return {
+    levels: {
+      targetPriceUsd: currentPriceUsd * (1 + targetDistancePct / 100),
+      takeProfitUsd: currentPriceUsd * (1 + takeProfitDistancePct / 100),
+      stopLossUsd: currentPriceUsd * (1 - stopLossDistancePct / 100),
+    },
+    calibration: {
+      method: 'atr',
+      timeframe,
+      atrPercent: atr!,
+      dailyAtrPercent,
+      sector,
+    },
+  };
+}
+
 /** Validate that suggested levels make sense for a spot position (no short selling). */
 export function validateSpotPriceLevels(
   currentPriceUsd: number,
@@ -293,19 +386,33 @@ export function validateSpotPriceLevels(
 
 function normalizeAiOutput(
   parsed: any,
-  currentPriceUsd: number,
+  payload: AnalyzeTokenPayload,
   provider: AiProvider,
   model: string,
   dataQuality: AnalysisDataQuality
 ): AiTokenAnalysis {
+  const currentPriceUsd = payload.token.currentPriceUsd;
   if (!Number.isFinite(currentPriceUsd) || currentPriceUsd <= 0) {
     throw new Error('Prix de référence invalide : impossible de valider les niveaux stratégiques.');
   }
 
-  const targetPriceUsd = requirePositivePrice(parsed?.priceLevels?.targetPriceUsd, 'cible');
-  const takeProfitUsd = requirePositivePrice(parsed?.priceLevels?.takeProfitUsd, 'take-profit');
-  const stopLossUsd = requirePositivePrice(parsed?.priceLevels?.stopLossUsd, 'stop-loss');
-  validateSpotPriceLevels(currentPriceUsd, { targetPriceUsd, takeProfitUsd, stopLossUsd });
+  const modelLevels = {
+    targetPriceUsd: requirePositivePrice(parsed?.priceLevels?.targetPriceUsd, 'cible'),
+    takeProfitUsd: requirePositivePrice(parsed?.priceLevels?.takeProfitUsd, 'take-profit'),
+    stopLossUsd: requirePositivePrice(parsed?.priceLevels?.stopLossUsd, 'stop-loss'),
+  };
+  const horizon = normalizeHorizon(parsed?.scores?.horizon);
+  const calibrated = calibrateSpotPriceLevels({
+    currentPriceUsd,
+    levels: modelLevels,
+    atrPercent: payload.technical.atrPercent,
+    timeframe: payload.technical.timeframe,
+    candleCount: payload.technical.candleCount,
+    sector: payload.onchain.sector,
+    horizon,
+  });
+  const { targetPriceUsd, takeProfitUsd, stopLossUsd } = calibrated.levels;
+  validateSpotPriceLevels(currentPriceUsd, calibrated.levels);
   const rawBuyMin = requirePositivePrice(parsed?.priceLevels?.idealBuyZone?.minUsd, 'zone d’achat minimale');
   const rawBuyMax = requirePositivePrice(parsed?.priceLevels?.idealBuyZone?.maxUsd, 'zone d’achat maximale');
   const rawDangerMin = requirePositivePrice(parsed?.priceLevels?.dangerZone?.minUsd, 'zone de danger minimale');
@@ -338,8 +445,9 @@ function normalizeAiOutput(
       risk: requireScore(parsed?.scores?.risk, 'risk'),
       potential: requireScore(parsed?.scores?.potential, 'potential'),
       reinforcementStrength: requireScore(parsed?.scores?.reinforcementStrength, 'renforcement'),
-      horizon: normalizeHorizon(parsed?.scores?.horizon),
+      horizon,
     },
+    levelCalibration: calibrated.calibration,
     priceLevels: {
       targetPriceUsd,
       takeProfitUsd,
@@ -499,7 +607,7 @@ async function callGroqAnalyze(
   const parsed = extractJsonObject(content);
   return normalizeAiOutput(
     parsed,
-    payload.token.currentPriceUsd,
+    payload,
     'groq',
     GROQ_MODEL,
     dataQuality
