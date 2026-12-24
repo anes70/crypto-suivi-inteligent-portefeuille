@@ -234,7 +234,7 @@ async function fetchCoinStatsWalletBalances(
         rawBalance: amountToRawUnits(amount, decimals),
         isNative,
         ...(typeof record.imgUrl === 'string' ? { logoUrl: record.imgUrl } : {}),
-        ...(priceUsd !== undefined ? { priceUsd } : {}),
+        ...(priceUsd !== undefined ? { priceUsd, priceSource: 'coinstats' as const } : {}),
         ...(priceChange24h !== undefined ? { priceChange24h } : {}),
       });
     }
