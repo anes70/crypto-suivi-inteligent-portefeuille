@@ -28,6 +28,7 @@ export interface RawChainToken {
   logoUrl?: string;
   priceUsd?: number;
   priceChange24h?: number;
+  priceSource?: 'coinstats' | 'fallback';
 }
 
 export interface ChainFetchResult {
