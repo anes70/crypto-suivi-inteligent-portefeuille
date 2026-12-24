@@ -27,7 +27,7 @@ export function sanitizeChainFetchResult(
     return unavailable(expectedChain, expectedAddress, 'La réponse RPC ne correspond pas au portefeuille demandé.');
   }
 
-  const allowedSources = ['alchemy', 'helius', 'public-rpc', 'unavailable'];
+  const allowedSources = ['alchemy', 'helius', 'coinstats', 'public-rpc', 'unavailable'];
   if (!allowedSources.includes(String(data.source)) || !Array.isArray(data.tokens)) {
     return unavailable(expectedChain, expectedAddress, 'Réponse RPC incomplète ou source inconnue.');
   }
@@ -115,6 +115,8 @@ export function sanitizeChainFetchResult(
       rawBalance,
       isNative: token.isNative,
       ...(typeof token.logoUrl === 'string' ? { logoUrl: token.logoUrl } : {}),
+      ...(typeof token.priceUsd === 'number' && Number.isFinite(token.priceUsd) && token.priceUsd > 0 ? { priceUsd: token.priceUsd } : {}),
+      ...(typeof token.priceChange24h === 'number' && Number.isFinite(token.priceChange24h) && token.priceChange24h > -100 ? { priceChange24h: token.priceChange24h } : {}),
     });
     tokenOrder.push(tokenKey);
   }
