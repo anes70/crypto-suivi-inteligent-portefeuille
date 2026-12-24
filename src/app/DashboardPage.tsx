@@ -66,10 +66,10 @@ export function DashboardPage({
 
   const missingEnvKeys: string[] = [];
   if (apiConfig && !apiConfig.coinstatsConfigured && !apiConfig.alchemyConfigured) {
-    missingEnvKeys.push('NEXT_PUBLIC_ALCHEMY_API_KEY');
+    missingEnvKeys.push('Alchemy · Base');
   }
   if (apiConfig && !apiConfig.coinstatsConfigured && !apiConfig.heliusConfigured) {
-    missingEnvKeys.push('NEXT_PUBLIC_HELIUS_API_KEY');
+    missingEnvKeys.push('Helius · Solana');
   }
 
   const pnlSummary = useMemo(

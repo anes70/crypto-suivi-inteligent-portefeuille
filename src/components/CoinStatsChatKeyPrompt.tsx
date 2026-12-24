@@ -31,7 +31,12 @@ function ApiKeyManager() {
         return response.json();
       })
       .then((data) => {
-        if (active) setConfigured(data.configured ?? {});
+        if (active) {
+          setConfigured(data.configured ?? {});
+          // The app-level API status may have been fetched before the secure
+          // session was established. Recheck it now that key status is known.
+          window.dispatchEvent(new Event('meridian:api-keys-updated'));
+        }
       })
       .catch(() => {
         if (active) setErrors({ coinstats: 'Impossible de joindre le serveur de stockage sécurisé.' });
@@ -206,6 +211,8 @@ export function CoinStatsChatKeyPrompt() {
       if (!response.ok) throw new Error(data.error || 'Connexion impossible.');
       setPassword('');
       setAuthenticated(true);
+      // Refresh dashboard badges after the secure session cookie is issued.
+      window.dispatchEvent(new Event('meridian:api-keys-updated'));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Connexion impossible.');
     } finally {
