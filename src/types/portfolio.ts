@@ -3,6 +3,7 @@ import type { ActiveChainId } from './chain';
 export interface DexPriceData {
   address: string;
   priceUsd: number | null;
+  priceSource?: 'coinstats' | 'fallback' | 'dexscreener' | 'unknown';
   priceChange24h: number | null;
   liquidityUsd: number | null;
   fdv: number | null;
