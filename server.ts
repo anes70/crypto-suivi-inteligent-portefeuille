@@ -25,7 +25,6 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number.parseInt(process.env.PORT || '3000', 10) || 3000;
 const BASE_PUBLIC_RPC = 'https://mainnet.base.org';
 const SOLANA_PUBLIC_RPC = 'https://api.mainnet-beta.solana.com';
 const ROBINHOOD_ALCHEMY_BASE_URL = (
@@ -2887,16 +2886,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
     }
   });
 
-  if (shouldListen && process.env.NODE_ENV !== 'production') {
-    // Load Vite only for the local development server. Importing it at module
-    // startup also loads Rolldown's native bindings in Vercel serverless functions.
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else if (shouldListen) {
+  if (shouldListen) {
     const distPath = path.join(__dirname, 'dist');
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
@@ -2905,16 +2895,4 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
   }
 
   return app;
-}
-
-async function startServer() {
-  const app = await createServerApp({ listen: true });
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Meridian server running on http://0.0.0.0:${PORT}`);
-  });
-}
-
-// Vercel imports this module to handle API requests; only start a listener locally.
-if (!process.env.VERCEL) {
-  void startServer();
 }
