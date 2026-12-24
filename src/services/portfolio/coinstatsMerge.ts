@@ -36,7 +36,10 @@ export function mergeCoinStatsWalletBalances(
   const merged = new Map<string, RawChainToken>();
 
   for (const token of primaryTokens) {
-    if (token && typeof token.address === 'string') merged.set(tokenIdentity(coinStats.chain, token), { ...token });
+    if (token && typeof token.address === 'string') merged.set(tokenIdentity(coinStats.chain, token), {
+      ...token,
+      ...(typeof token.priceUsd === 'number' && Number.isFinite(token.priceUsd) && token.priceUsd > 0 ? { priceSource: 'coinstats' as const } : {}),
+    });
   }
 
   let addedFromFallback = 0;
@@ -50,7 +53,10 @@ export function mergeCoinStatsWalletBalances(
         skippedUnpricedFallback += 1;
         continue;
       }
-      merged.set(key, { ...token });
+      merged.set(key, {
+        ...token,
+        ...(typeof token.priceUsd === 'number' && Number.isFinite(token.priceUsd) && token.priceUsd > 0 ? { priceSource: 'fallback' as const } : {}),
+      });
       addedFromFallback += 1;
       continue;
     }
@@ -59,7 +65,14 @@ export function mergeCoinStatsWalletBalances(
       symbol: !existing.symbol || existing.symbol === 'TOKEN' ? token.symbol : existing.symbol,
       name: !existing.name || existing.name === 'Unknown Token' ? token.name : existing.name,
       logoUrl: existing.logoUrl || token.logoUrl,
-      priceUsd: existing.priceUsd ?? token.priceUsd,
+      priceUsd: typeof existing.priceUsd === 'number' && Number.isFinite(existing.priceUsd) && existing.priceUsd > 0
+        ? existing.priceUsd
+        : typeof token.priceUsd === 'number' && Number.isFinite(token.priceUsd) && token.priceUsd > 0
+          ? token.priceUsd : existing.priceUsd ?? token.priceUsd,
+      priceSource: typeof existing.priceUsd === 'number' && Number.isFinite(existing.priceUsd) && existing.priceUsd > 0
+        ? existing.priceSource ?? 'coinstats'
+        : typeof token.priceUsd === 'number' && Number.isFinite(token.priceUsd) && token.priceUsd > 0
+          ? 'fallback' : existing.priceSource ?? token.priceSource,
       priceChange24h: existing.priceChange24h ?? token.priceChange24h,
     });
   }
