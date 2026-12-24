@@ -2090,6 +2090,22 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
     }
   });
 
+  app.post('/api/coinstats/wallet/sync-status', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const context = getCoinStatsWalletContext(req, res);
+    if (!context) return;
+    try {
+      const url = new URL('https://api.coinstats.app/v1/wallet/status');
+      url.searchParams.set('address', context.address);
+      url.searchParams.set('connectionId', context.connectionId);
+      const data = await readCoinStatsJson(url, context.apiKey);
+      res.json({ ...data, source: 'coinstats' });
+    } catch (error: any) {
+      res.status(error?.status || 502).json({ error: error?.message || 'Impossible de vérifier la synchronisation CoinStats.' });
+    }
+  });
+
   app.post('/api/coinstats/wallet/transactions', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('Vary', 'Cookie');
