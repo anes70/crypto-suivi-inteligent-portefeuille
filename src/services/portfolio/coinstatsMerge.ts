@@ -14,7 +14,14 @@ function tokenIdentity(chain: ActiveChainId, token: RawChainToken): string {
   return `${address}:${token.isNative ? 'native' : 'token'}`;
 }
 
-/** Keep CoinStats authoritative for duplicate assets; append only missing assets from fallback providers. */
+/**
+ * CoinStats is authoritative when it returns holdings. RPC/indexer fallbacks may
+ * enrich those holdings, but must not append unpriced discovery noise (commonly
+ * unsolicited spam tokens) to an already-populated CoinStats wallet.
+ *
+ * When CoinStats is empty, retain the fallback as the only available source;
+ * this avoids hiding a wallet merely because the primary indexer has no result.
+ */
 export function mergeCoinStatsWalletBalances(
   coinStats: ChainFetchResult | null,
   fallback: ChainFetchResult
@@ -30,11 +37,16 @@ export function mergeCoinStatsWalletBalances(
   }
 
   let addedFromFallback = 0;
+  let skippedUnpricedFallback = 0;
   for (const token of fallbackTokens) {
     if (!token || typeof token.address !== 'string') continue;
     const key = tokenIdentity(fallback.chain, token);
     const existing = merged.get(key);
     if (!existing) {
+      if (primaryTokens.length > 0 && !(typeof token.priceUsd === 'number' && Number.isFinite(token.priceUsd) && token.priceUsd > 0)) {
+        skippedUnpricedFallback += 1;
+        continue;
+      }
       merged.set(key, { ...token });
       addedFromFallback += 1;
       continue;
@@ -65,5 +77,8 @@ export function mergeCoinStatsWalletBalances(
     fallbackTokenCount: addedFromFallback,
     coinstatsTokenCount: primaryTokens.length,
     fallbackUnavailable: fallback.source === 'unavailable' || Boolean(fallback.error),
+    ...(skippedUnpricedFallback > 0
+      ? { filteredSpamCandidateCount: skippedUnpricedFallback }
+      : {}),
   };
 }
