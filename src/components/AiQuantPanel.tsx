@@ -1141,6 +1141,13 @@ export function AiQuantPanel({
                   </div>
                 </div>
               </div>
+              {activeAnalysis.levelCalibration && (
+                <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+                  {activeAnalysis.levelCalibration.method === 'atr' && activeAnalysis.levelCalibration.dailyAtrPercent !== null
+                    ? `Distances élargies selon l’ATR 14 : ${activeAnalysis.levelCalibration.atrPercent?.toFixed(2)} % par bougie (${activeAnalysis.levelCalibration.timeframe}), soit environ ${activeAnalysis.levelCalibration.dailyAtrPercent.toFixed(2)} % par jour. Profil : ${activeAnalysis.levelCalibration.sector}.`
+                    : 'ATR indisponible ou historique trop court : niveaux laissés tels que proposés par le modèle, sans recalibrage de volatilité.'}
+                </p>
+              )}
             </section>
 
             {/* Structured Factual Reasoning */}
