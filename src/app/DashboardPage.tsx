@@ -172,9 +172,14 @@ export function DashboardPage({
                 </p>
               )}
 
-              {!portfolio.portfolioDataComplete && (
+              {!portfolio.walletDataComplete && (
                 <p className="mt-2 text-xs leading-relaxed text-amber-600 dark:text-amber-400">
-                  Données incomplètes : au moins un portefeuille ou un cours n’a pas pu être vérifié. Le total et les performances historiques peuvent être sous-estimés ; les nouveaux instantanés et calculs PnL périodiques sont suspendus.
+                  Lecture de portefeuille incomplète : au moins un réseau ou portefeuille n’a pas pu être vérifié. Les nouveaux points historiques restent suspendus pour éviter une courbe trompeuse.
+                </p>
+              )}
+              {portfolio.walletDataComplete && portfolio.unpricedTokenCount > 0 && (
+                <p className="mt-2 text-xs leading-relaxed text-amber-600 dark:text-amber-400">
+                  Historique partiel : les actifs sans cours fiable sont exclus de la valeur enregistrée. Les points sont conservés, mais le total peut être sous-estimé ; le PnL périodique reste suspendu.
                 </p>
               )}
 
@@ -217,6 +222,11 @@ export function DashboardPage({
             <Suspense fallback={<div className="h-[170px] rounded-lg border border-dashed border-slate-200 dark:border-slate-800" aria-label="Chargement du graphique historique" />}>
               <PortfolioHistoryChart snapshots={snapshots} theme={theme} />
             </Suspense>
+            {snapshots.some((snapshot) => snapshot.isPartial) && (
+              <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-400">
+                Certains points de la courbe sont partiels : ils représentent uniquement les actifs dont le cours était vérifiable.
+              </p>
+            )}
           </div>
         </section>
 
