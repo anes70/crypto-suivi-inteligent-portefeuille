@@ -3,7 +3,6 @@ import { CheckCircle2, Eye, EyeOff, KeyRound, LoaderCircle, ShieldCheck, Trash2,
 
 const PROVIDERS = [
   { id: 'coinstats', name: 'CoinStats', detail: 'Comparaison manuelle des cours dans la fiche token' },
-  { id: 'gemini', name: 'Google AI Studio · Gemini', detail: 'Analyse par intelligence artificielle' },
   { id: 'groq', name: 'Groq', detail: 'Inférence IA rapide' },
   { id: 'coinmarketcap', name: 'CoinMarketCap', detail: 'Comparaison manuelle des cours dans la fiche token' },
   { id: 'coingecko', name: 'CoinGecko', detail: 'Cours, métadonnées et données communautaires' },
@@ -160,7 +159,7 @@ function ApiKeyManager() {
         })}
       </div>
       <p className="px-4 sm:px-5 pb-4 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
-        Les clés sont envoyées au serveur en HTTPS puis conservées dans des cookies chiffrés, HttpOnly et propres à chaque service. Elles ne sont pas ajoutées aux messages ni au stockage local du navigateur. Elles alimentent les fonctions prévues : analyse IA (Gemini/Groq), données de chaîne (Alchemy/Helius), historique Base (Basescan), enrichissement et cours (CoinGecko), comparaisons de cours (CoinStats/CoinMarketCap). Le badge « Enregistrée » confirme uniquement le stockage : Meridian ne teste pas automatiquement la validité ni les quotas de chaque clé.
+        Les clés sont envoyées au serveur en HTTPS puis conservées dans des cookies chiffrés, HttpOnly et propres à chaque service. Elles ne sont pas ajoutées aux messages ni au stockage local du navigateur. Elles alimentent les fonctions prévues : analyse IA (Groq), données de chaîne (Alchemy/Helius), historique Base (Basescan), enrichissement et cours (CoinGecko), données de marché prioritaires (CoinStats), vérification ponctuelle (CoinMarketCap). Le badge « Enregistrée » confirme uniquement le stockage : Meridian ne teste pas automatiquement la validité ni les quotas de chaque clé.
       </p>
     </section>
   );
