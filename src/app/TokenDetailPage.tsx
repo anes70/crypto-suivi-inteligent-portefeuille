@@ -711,6 +711,9 @@ export function TokenDetailPage({
             </button>
           </div>
           {coinStatsError && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">{coinStatsError}</p>}
+          {coinStatsQuotes.some((quote) => quote.stale) && (
+            <p role="status" className="text-xs text-amber-700 dark:text-amber-300">Dernière cotation CoinStats vérifiée servie depuis le cache ; le fournisseur est temporairement indisponible.</p>
+          )}
           {coinStatsQuotes.length > 0 && (
             <div className="space-y-2">
               {coinStatsQuotes.map((quote) => (
