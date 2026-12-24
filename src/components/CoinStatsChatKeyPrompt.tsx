@@ -57,6 +57,7 @@ function ApiKeyManager() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Enregistrement impossible.');
       setConfigured((current) => ({ ...current, [provider]: true }));
+      window.dispatchEvent(new Event('meridian:api-keys-updated'));
       setValues((current) => ({ ...current, [provider]: '' }));
       setVisible((current) => ({ ...current, [provider]: false }));
       setMessages((current) => ({ ...current, [provider]: 'Clé enregistrée de manière chiffrée pour ce navigateur.' }));
@@ -80,6 +81,7 @@ function ApiKeyManager() {
       });
       if (!response.ok) throw new Error('Suppression impossible.');
       setConfigured((current) => ({ ...current, [provider]: false }));
+      window.dispatchEvent(new Event('meridian:api-keys-updated'));
       setValues((current) => ({ ...current, [provider]: '' }));
       setMessages((current) => ({ ...current, [provider]: 'Clé supprimée de ce navigateur.' }));
     } catch (error) {
@@ -204,6 +206,7 @@ export function CoinStatsChatKeyPrompt() {
       if (!response.ok) throw new Error(data.error || 'Connexion impossible.');
       setPassword('');
       setAuthenticated(true);
+      window.dispatchEvent(new Event('meridian:api-keys-updated'));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Connexion impossible.');
     } finally {

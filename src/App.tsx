@@ -157,23 +157,27 @@ export default function App() {
     saveTrackedWallets(wallets);
   }, [wallets]);
 
-  // Fetch server .env key configuration status (boolean flags only, never secrets)
-  useEffect(() => {
-    let mounted = true;
-    fetch('/api/config/status')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (mounted && data) {
-          setApiConfig(data as ApiConfigStatus);
-        }
-      })
-      .catch(() => {
-        // ignore network errors
+  // Refresh provider status from the current secure session (boolean flags only, never secrets).
+  const refreshApiConfig = useCallback(async () => {
+    try {
+      const response = await fetch('/api/config/status', {
+        credentials: 'same-origin',
+        cache: 'no-store',
       });
-    return () => {
-      mounted = false;
-    };
+      if (!response.ok) return;
+      const data = (await response.json()) as ApiConfigStatus;
+      setApiConfig(data);
+    } catch {
+      // Keep the last known status when the network is temporarily unavailable.
+    }
   }, []);
+
+  useEffect(() => {
+    void refreshApiConfig();
+    const handleApiKeysUpdated = () => { void refreshApiConfig(); };
+    window.addEventListener('meridian:api-keys-updated', handleApiKeysUpdated);
+    return () => window.removeEventListener('meridian:api-keys-updated', handleApiKeysUpdated);
+  }, [refreshApiConfig]);
 
   const applyAlertEvaluation = useCallback(
     (
@@ -282,7 +286,7 @@ export default function App() {
   };
 
   const missingKeyCount = useMemo(() => {
-    if (!apiConfig) return 0;
+    if (!apiConfig || apiConfig.coinstatsConfigured) return 0;
     return (apiConfig.alchemyConfigured ? 0 : 1) + (apiConfig.heliusConfigured ? 0 : 1);
   }, [apiConfig]);
 

@@ -65,10 +65,10 @@ export function DashboardPage({
 
   const missingEnvKeys: string[] = [];
   if (apiConfig && !apiConfig.coinstatsConfigured && !apiConfig.alchemyConfigured) {
-    missingEnvKeys.push('NEXT_PUBLIC_ALCHEMY_API_KEY');
+    missingEnvKeys.push('Alchemy · Base');
   }
   if (apiConfig && !apiConfig.coinstatsConfigured && !apiConfig.heliusConfigured) {
-    missingEnvKeys.push('NEXT_PUBLIC_HELIUS_API_KEY');
+    missingEnvKeys.push('Helius · Solana');
   }
 
   const pnlSummary = useMemo(
@@ -101,13 +101,13 @@ export function DashboardPage({
       {/* Clean API Key Required State when .env keys are missing */}
       {missingEnvKeys.length > 0 && (
         <ApiKeyRequiredCard
-          title="Clé API requise"
+          title="Connexion API à compléter"
           description={
             !apiConfig?.alchemyConfigured && !apiConfig?.heliusConfigured
-              ? 'CoinStats est la source principale recommandée. Sans sa clé, configurez Alchemy pour Base et Helius pour Solana afin d’obtenir une découverte de tokens plus complète.'
+              ? 'CoinStats est la source principale. Pour assurer le relais des données, ajoutez Alchemy · Base et Helius · Solana dans Assistant → Clés API et connexions.'
               : !apiConfig?.alchemyConfigured
-                ? 'CoinStats n’est pas configuré et Alchemy manque : Base utilise le RPC public, avec une découverte ERC-20 limitée.'
-                : 'CoinStats n’est pas configuré et Helius manque : la découverte SPL repose sur le RPC public, avec des limites possibles.'
+                ? 'CoinStats n’est pas configuré et Alchemy · Base manque : Base utilise le RPC public, avec une découverte ERC-20 limitée. Ajoutez la clé dans Assistant → Clés API et connexions.'
+                : 'CoinStats n’est pas configuré et Helius · Solana manque : la découverte SPL repose sur le RPC public, avec des limites possibles. Ajoutez la clé dans Assistant → Clés API et connexions.'
           }
           envKeyNames={missingEnvKeys}
           onGoToConfig={onGoToConfig}
@@ -125,7 +125,7 @@ export function DashboardPage({
               <code className="font-mono text-[11px] text-slate-800 dark:text-slate-200">
                 ROBINHOOD_ALCHEMY_API_KEY
               </code>{' '}
-              dans <code className="font-mono text-[11px]">.env</code> en secours si CoinStats est indisponible.
+              dans Assistant → Clés API et connexions en secours si CoinStats est indisponible.
             </span>
           </div>
           <button
