@@ -260,7 +260,7 @@ export async function aggregatePortfolio(
         tracker.error = [...existingErrors, result.error].filter(Boolean).join(' | ');
       }
     }
-    if (result.coinStatsWarning) tracker.coinStatsWarning = result.coinStatsWarning;
+    if (result.coinstatsWarning) tracker.coinstatsWarning = result.coinstatsWarning;
 
     const chainPriceMap = pricesByChain[chain];
     for (const token of result.tokens) {
@@ -398,7 +398,7 @@ export async function aggregatePortfolio(
     unpricedTokenCount,
     portfolioDataComplete,
     walletDataComplete,
-    warnings: [...new Set(chainResults.map(({ result }) => result.coinStatsWarning).filter((warning): warning is string => Boolean(warning)))],
+    warnings: [...new Set(chainResults.map(({ result }) => result.coinstatsWarning).filter((warning): warning is string => Boolean(warning)))],
     allocations,
     dustStats,
     lastUpdatedAt: now,
