@@ -1986,7 +1986,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
   });
 
   const coinStatsDeFiCache = new Map<string, { timestamp: number; data: unknown }>();
-  const COINSTATS_DEFI_CACHE_TTL_MS = 5 * 60_000;
+  const COINSTATS_DEFI_CACHE_TTL_MS = 60 * 60_000;
 
   function getCoinStatsWalletContext(req: Request, res: any) {
     const chain = req.body?.chain;
@@ -2042,8 +2042,9 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
     const context = getCoinStatsWalletContext(req, res);
     if (!context) return;
     const cacheKey = `${context.chain}:${context.address}`;
+    const forceRefresh = req.body?.forceRefresh === true;
     const cached = coinStatsDeFiCache.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < COINSTATS_DEFI_CACHE_TTL_MS) {
+    if (!forceRefresh && cached && Date.now() - cached.timestamp < COINSTATS_DEFI_CACHE_TTL_MS) {
       res.json({ ...cached.data as object, cached: true });
       return;
     }
@@ -2052,8 +2053,9 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
       url.searchParams.set('address', context.address);
       url.searchParams.set('connectionId', context.connectionId);
       const data = await readCoinStatsJson(url, context.apiKey);
-      coinStatsDeFiCache.set(cacheKey, { timestamp: Date.now(), data });
-      res.json({ ...data, source: 'coinstats', cached: false });
+      const cachedData = { ...data, source: 'coinstats', fetchedAt: Date.now() };
+      coinStatsDeFiCache.set(cacheKey, { timestamp: Date.now(), data: cachedData });
+      res.json({ ...cachedData, cached: false });
     } catch (error: any) {
       res.status(error?.status || 502).json({ error: error?.message || 'Impossible de récupérer les positions DeFi CoinStats.' });
     }
