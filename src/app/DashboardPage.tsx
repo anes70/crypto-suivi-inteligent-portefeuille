@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo } from 'react';
 import { ArrowRight, KeyRound, TrendingDown, TrendingUp } from 'lucide-react';
 import { ApiKeyRequiredCard } from '../components/ApiKeyRequiredCard';
 import { ChainAllocationCard } from '../components/ChainAllocationCard';
+import { CoinStatsMarketPanel } from '../components/CoinStatsMarketPanel';
 const PortfolioHistoryChart = lazy(() => import('../components/PortfolioHistoryChart').then((module) => ({ default: module.PortfolioHistoryChart })));
 import { TokenTable } from '../components/TokenTable';
 import { classifyTokenMetrics } from '../services/onchain/marketMetrics';
@@ -137,6 +138,8 @@ export function DashboardPage({
           </button>
         </div>
       )}
+
+      {apiConfig?.coinstatsConfigured && <CoinStatsMarketPanel />}
 
       {/* Top Row: Portfolio Value + History Chart (7 cols) & Chain Allocation (5 cols) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
