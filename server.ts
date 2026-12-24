@@ -1313,6 +1313,90 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         return;
       }
 
+      // CoinStats is the preferred indexed wallet-data source: one request returns
+      // native SOL and priced SPL holdings without relying on public-RPC token scans.
+      const coinStatsKey = getDecryptedProviderKey(req, 'coinstats');
+      if (coinStatsKey) {
+        try {
+          const url = new URL('https://api.coinstats.app/v1/wallet/balance');
+          url.searchParams.set('address', address);
+          url.searchParams.set('connectionId', 'solana');
+          const response = await fetch(url, {
+            headers: { Accept: 'application/json', 'X-API-KEY': coinStatsKey },
+            signal: AbortSignal.timeout(15_000),
+          });
+          if (!response.ok) {
+            throw new Error(response.status === 401 || response.status === 403
+              ? 'CoinStats a refusé la clé API ou ses permissions.'
+              : response.status === 429
+                ? 'Limite de crédits ou de requêtes CoinStats atteinte.'
+                : `CoinStats wallet API indisponible (HTTP ${response.status}).`);
+          }
+          const payload: unknown = await response.json();
+          const records = Array.isArray(payload)
+            ? payload
+            : payload && typeof payload === 'object' && Array.isArray((payload as any).result)
+              ? (payload as any).result
+              : payload && typeof payload === 'object' && Array.isArray((payload as any).balances)
+                ? (payload as any).balances
+                : null;
+          if (!records) throw new Error('Réponse CoinStats wallet invalide.');
+
+          const tokens: Array<{
+            address: string; symbol: string; name: string; decimals: number;
+            balance: number; rawBalance: string; isNative: boolean; logoUrl?: string;
+            priceUsd?: number; priceChange24h?: number;
+          }> = [];
+          let skippedWithoutMint = 0;
+          for (const record of records as any[]) {
+            if (!record || typeof record !== 'object') continue;
+            const symbol = typeof record.symbol === 'string' ? record.symbol.trim().slice(0, 40) : 'TOKEN';
+            const name = typeof record.name === 'string' ? record.name.trim().slice(0, 100) : symbol;
+            const amount = typeof record.amount === 'number' ? record.amount : Number(record.amount);
+            if (!Number.isFinite(amount) || amount <= 0) continue;
+            const isNative = String(record.coinId || '').toLowerCase() === 'solana' || symbol.toUpperCase() === 'SOL';
+            const mintCandidate = record.contractAddress || record.mint || record.tokenAddress || record.address;
+            const tokenAddress = isNative ? WSOL_MINT : typeof mintCandidate === 'string' ? mintCandidate.trim() : '';
+            if (!isValidSolanaAddress(tokenAddress)) {
+              if (!isNative) skippedWithoutMint += 1;
+              continue;
+            }
+            const rawDecimals = Number(record.decimals);
+            const decimals = isNative ? 9 : Number.isInteger(rawDecimals) && rawDecimals >= 0 && rawDecimals <= 18 ? rawDecimals : 18;
+            // CoinStats returns human-readable amounts (not raw lamports). Re-encode
+            // them at the reported precision so the existing exact-unit validator can
+            // safely consume them without treating a floating-point amount as raw units.
+            const fixedAmount = amount.toFixed(decimals);
+            const [whole, fraction = ''] = fixedAmount.split('.');
+            const rawBalance = (BigInt(whole) * (10n ** BigInt(decimals)) + BigInt((fraction.padEnd(decimals, '0') || '0'))).toString();
+            const priceUsd = typeof record.price === 'number' && Number.isFinite(record.price) && record.price > 0 ? record.price : undefined;
+            const priceChange24h = typeof record.pCh24h === 'number' && Number.isFinite(record.pCh24h) && record.pCh24h > -100 ? record.pCh24h : undefined;
+            tokens.push({
+              address: tokenAddress, symbol, name, decimals, balance: amount, rawBalance,
+              isNative, ...(typeof record.imgUrl === 'string' ? { logoUrl: record.imgUrl } : {}),
+              ...(priceUsd !== undefined ? { priceUsd } : {}),
+              ...(priceChange24h !== undefined ? { priceChange24h } : {}),
+            });
+          }
+          if (skippedWithoutMint > 0) {
+            // A holding without its on-chain mint cannot be linked safely to an
+            // explorer or DEX pool. Keep the known assets, but flag the result partial.
+            res.json({
+              chain: 'solana', address, source: 'coinstats', apiKeyMissing: false, apiKeyName: null,
+              error: `${skippedWithoutMint} actif(s) CoinStats ignoré(s) : adresse de mint Solana absente.`,
+              tokens,
+            });
+            return;
+          }
+          res.json({ chain: 'solana', address, source: 'coinstats', apiKeyMissing: false, apiKeyName: null, tokens });
+          return;
+        } catch (error: any) {
+          // A CoinStats outage or unsupported response should not prevent the
+          // existing Helius/RPC path from recovering the wallet.
+          console.warn('CoinStats Solana wallet lookup failed; falling back to Helius/RPC:', error?.message || error);
+        }
+      }
+
       const heliusKey = getHeliusKey(req);
       const usingHelius = heliusKey.length > 0;
       const rpcUrl = usingHelius
