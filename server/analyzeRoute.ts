@@ -297,7 +297,7 @@ export function calibrateSpotPriceLevels(input: {
     atr > 0 &&
     atr <= 50 &&
     input.candleCount >= 30 &&
-    /^\\d+(m|h|d)$/i.test(timeframe.trim());
+    /^\d+(m|h|d)$/i.test(timeframe.trim());
 
   if (!usableAtr) {
     return {
