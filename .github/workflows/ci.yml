@@ -23,6 +23,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Bundle API server for type-check
+        run: bunx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=api/_server.js
+
       - name: Type-check
         run: bun run lint
 
