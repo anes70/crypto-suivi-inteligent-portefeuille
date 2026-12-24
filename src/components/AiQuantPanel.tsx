@@ -72,6 +72,7 @@ interface AiQuantPanelProps {
   socialAnalysis: SocialPulseAnalysis | null;
   apiConfig: ApiConfigStatus | null;
   onGoToConfig: () => void;
+  onGoToPnl: () => void;
 }
 
 function getDecisionStyle(decision: AiDecision): {
@@ -184,6 +185,7 @@ export function AiQuantPanel({
   socialAnalysis,
   apiConfig,
   onGoToConfig,
+  onGoToPnl,
 }: AiQuantPanelProps) {
   const [history, setHistory] = useState<AiTokenAnalysis[]>(() =>
     loadTokenAiHistory(holding.chain, holding.address)
@@ -1033,7 +1035,7 @@ export function AiQuantPanel({
               {pnl.avgBuyPriceUsd === null && (
                 <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <p className="text-xs text-slate-700 dark:text-slate-200">PMA manquant : le PnL et le ROI de ta position ne sont pas calculables. Les déclencheurs de prise de profits basés sur le rendement restent donc indisponibles.</p>
-                  <a href="#token-pnl-panel" className="text-xs font-semibold text-amber-700 dark:text-amber-300 underline underline-offset-2 whitespace-nowrap">Compléter le PMA</a>
+                  <button type="button" onClick={onGoToPnl} className="text-xs font-semibold text-amber-700 dark:text-amber-300 underline underline-offset-2 whitespace-nowrap">Compléter le PMA</button>
                 </div>
               )}
               <p className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
