@@ -188,7 +188,7 @@ export function SettingsPage({
                 Robinhood Chain — CoinStats prioritaire · Alchemy en secours
               </span>
               <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                ROBINHOOD_ALCHEMY_API_KEY · ROBINHOOD_ALCHEMY_API_KEY · serveur uniquement
+                ROBINHOOD_ALCHEMY_API_KEY · serveur uniquement
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
