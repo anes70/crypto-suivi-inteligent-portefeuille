@@ -10,6 +10,7 @@ import { savePortfolioSnapshot } from '../../utils/storage';
 import { isEvmChain } from '../../utils/validators';
 import { ACTIVE_ADAPTERS, ALL_CHAINS } from '../chains/registry';
 import { fetchDexScreenerPrices } from './dexscreener';
+import { fetchCoinStatsPrices } from './coinstatsPrices';
 import { sanitizeChainFetchResult } from './chainDataValidation';
 import { filterZeroAndDustTokens } from './dustFilter';
 
@@ -204,16 +205,21 @@ export async function aggregatePortfolio(
     }
   }
 
-  const [basePrices, solanaPrices, robinhoodPrices] = await Promise.all([
+  const [baseCoinStatsPrices, solanaCoinStatsPrices, robinhoodCoinStatsPrices] = await Promise.all([
+    fetchCoinStatsPrices('base', Array.from(addressesByChain.base)),
+    fetchCoinStatsPrices('solana', Array.from(addressesByChain.solana)),
+    fetchCoinStatsPrices('robinhood', Array.from(addressesByChain.robinhood)),
+  ]);
+  const [baseDexPrices, solanaDexPrices, robinhoodDexPrices] = await Promise.all([
     fetchDexScreenerPrices('base', Array.from(addressesByChain.base), options?.forceRefresh),
     fetchDexScreenerPrices('solana', Array.from(addressesByChain.solana), options?.forceRefresh),
     fetchDexScreenerPrices('robinhood', Array.from(addressesByChain.robinhood), options?.forceRefresh),
   ]);
 
   const pricesByChain = {
-    base: basePrices,
-    solana: solanaPrices,
-    robinhood: robinhoodPrices,
+    base: { coinstats: baseCoinStatsPrices, dex: baseDexPrices },
+    solana: { coinstats: solanaCoinStatsPrices, dex: solanaDexPrices },
+    robinhood: { coinstats: robinhoodCoinStatsPrices, dex: robinhoodDexPrices },
   };
 
   const rawHoldings: TokenHolding[] = [];
@@ -253,8 +259,9 @@ export async function aggregatePortfolio(
     const chainPriceMap = pricesByChain[chain];
     for (const token of result.tokens) {
       const lookupKey = isEvmChain(chain) ? token.address.toLowerCase() : token.address;
-      const dex = chainPriceMap[lookupKey];
-      const candidatePriceUsd = token.priceUsd ?? dex?.priceUsd ?? null;
+      const coinStatsPrice = chainPriceMap.coinstats[lookupKey];
+      const dex = chainPriceMap.dex[lookupKey];
+      const candidatePriceUsd = token.priceUsd ?? coinStatsPrice?.priceUsd ?? dex?.priceUsd ?? null;
       const candidateValueUsd =
         candidatePriceUsd !== null ? token.balance * candidatePriceUsd : 0;
       const valuationValid =
@@ -262,7 +269,7 @@ export async function aggregatePortfolio(
         Number.isFinite(candidateValueUsd) &&
         candidateValueUsd >= 0;
       const priceUsd = valuationValid ? candidatePriceUsd : null;
-      const priceChange24h = priceUsd !== null ? token.priceChange24h ?? dex?.priceChange24h ?? null : null;
+      const priceChange24h = priceUsd !== null ? token.priceChange24h ?? coinStatsPrice?.priceChange24h ?? dex?.priceChange24h ?? null : null;
       const valueUsd = valuationValid ? candidateValueUsd : 0;
 
       const resolvedSymbol = token.isNative

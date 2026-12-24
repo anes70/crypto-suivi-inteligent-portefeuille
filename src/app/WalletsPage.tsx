@@ -229,7 +229,7 @@ export function WalletsPage({
                     <button
                       type="button"
                       onClick={() => handleToggleDeFi(wallet)}
-                      title="Interroger les positions DeFi CoinStats (400 crédits par réseau, cache 5 minutes)"
+                      title="Interroger les positions DeFi CoinStats (400 crédits par portefeuille, cache 1 heure)"
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 transition-colors cursor-pointer"
                     >
                       <Layers className="w-3.5 h-3.5 text-violet-500" />
@@ -311,7 +311,7 @@ export function WalletsPage({
                 {expandedDeFiWalletId === wallet.id && (
                   <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-slate-200/60 dark:border-slate-800/60 bg-violet-50/40 dark:bg-violet-950/10">
                     {defiLoadingId === wallet.id ? (
-                      <p className="py-2 text-xs text-slate-500 dark:text-slate-400">Analyse des positions DeFi par CoinStats… (400 crédits pour ce réseau)</p>
+                      <p className="py-2 text-xs text-slate-500 dark:text-slate-400">Analyse des positions DeFi par CoinStats… (400 crédits (cache 1 h))</p>
                     ) : defiResults[wallet.id]?.error ? (
                       <p className="py-2 text-xs text-rose-600 dark:text-rose-400">{defiResults[wallet.id].error}</p>
                     ) : (

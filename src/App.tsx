@@ -157,21 +157,25 @@ export default function App() {
     saveTrackedWallets(wallets);
   }, [wallets]);
 
-  // Fetch server .env key configuration status (boolean flags only, never secrets)
+  // Fetch the effective API-key status (server env + encrypted browser cookies).
+  // Refresh it whenever a key is saved or removed in the secure key manager.
   useEffect(() => {
     let mounted = true;
-    fetch('/api/config/status')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (mounted && data) {
-          setApiConfig(data as ApiConfigStatus);
-        }
-      })
-      .catch(() => {
-        // ignore network errors
-      });
+    const refreshApiConfig = () => {
+      fetch('/api/config/status', { credentials: 'same-origin', cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (mounted && data) setApiConfig(data as ApiConfigStatus);
+        })
+        .catch(() => {
+          // Keep the last known status on transient network errors.
+        });
+    };
+    refreshApiConfig();
+    window.addEventListener('meridian:api-keys-updated', refreshApiConfig);
     return () => {
       mounted = false;
+      window.removeEventListener('meridian:api-keys-updated', refreshApiConfig);
     };
   }, []);
 

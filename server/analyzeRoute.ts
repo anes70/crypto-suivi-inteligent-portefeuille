@@ -24,7 +24,7 @@ const VALID_HORIZONS: AiHorizon[] = [
   'Long terme',
 ];
 
-const GROQ_MODEL = 'llama-3.3-70b-versatile';
+const GROQ_MODEL = 'openai/gpt-oss-120b';
 
 export class AiProviderHttpError extends Error {
   constructor(
@@ -42,7 +42,7 @@ function groqHttpError(status: number): AiProviderHttpError {
   if (status === 401 || status === 403) return new AiProviderHttpError('Groq', status, 'Clé Groq refusée : vérifiez la clé API enregistrée.');
   if (status === 429) return new AiProviderHttpError('Groq', status, 'Limite ou quota Groq atteint. Réessayez plus tard.');
   if (status >= 500 || status === 408) return new AiProviderHttpError('Groq', status, 'Groq rencontre une indisponibilité temporaire. Réessayez dans quelques instants.');
-  return new AiProviderHttpError('Groq', status, 'Groq a refusé la requête. Vérifiez la configuration du modèle et réessayez.');
+  return new AiProviderHttpError('Groq', status, `Requête Groq rejetée par l’API (HTTP ${status}) : paramètres ou modèle à vérifier. Cela ne signifie pas que Groq a refusé le contenu de l’analyse.`);
 }
 export function getGroqApiKey(): string {
   return (process.env.GROQ_API_KEY || '').trim();
@@ -442,6 +442,7 @@ async function callGroqAnalyze(
           model: GROQ_MODEL,
           temperature: 0.2,
           response_format: { type: 'json_object' },
+          include_reasoning: false,
           messages: [
             { role: 'system', content: buildSystemInstruction() },
             { role: 'user', content: buildUserPrompt(payload, dataQuality) },
@@ -458,9 +459,35 @@ async function callGroqAnalyze(
   }
 
   if (!response.ok) {
-    // Never forward upstream response bodies: they are unnecessary for diagnosis
-    // and may contain provider internals or reflected request data.
-    throw groqHttpError(response.status);
+    // Groq returns a structured error object. Keep only its short code/message
+    // so a 404 can be distinguished between an unknown model and a bad endpoint.
+    const rawError = await response.text().catch(() => '');
+    let providerCode = '';
+    let providerMessage = '';
+    try {
+      const parsedError = JSON.parse(rawError);
+      const detail = parsedError?.error;
+      providerCode = typeof detail?.code === 'string' ? detail.code : '';
+      providerMessage = typeof detail?.message === 'string' ? detail.message : '';
+    } catch {
+      providerMessage = rawError;
+    }
+    const safeMessage = providerMessage.replace(/https?:\/\/\S+/g, '[URL]').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 220);
+    if (response.status === 404) {
+      const modelIssue = /model_not_found|model_decommissioned|model.*not found|model.*decommission/i.test(`${providerCode} ${safeMessage}`);
+      const detail = providerCode ? `Code Groq : ${providerCode}. ` : '';
+      const reason = safeMessage ? `Détail Groq : ${safeMessage}. ` : '';
+      throw new AiProviderHttpError(
+        'Groq',
+        404,
+        modelIssue
+          ? `Groq ne reconnaît plus le modèle ${GROQ_MODEL}. ${detail}${reason}Vérifiez le modèle autorisé dans votre compte Groq.`
+          : `Groq renvoie HTTP 404 sur l’endpoint Chat Completions. ${detail}${reason}L’endpoint officiel configuré est https://api.groq.com/openai/v1/chat/completions.`
+      );
+    }
+    const detail = providerCode ? ` Code Groq : ${providerCode}.` : '';
+    const reason = safeMessage ? ` Détail : ${safeMessage}` : '';
+    throw new AiProviderHttpError('Groq', response.status, `${groqHttpError(response.status).message}${detail}${reason}`);
   }
 
   const data = await response.json();
