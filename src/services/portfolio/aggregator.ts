@@ -267,13 +267,17 @@ export async function aggregatePortfolio(
       const lookupKey = isEvmChain(chain) ? token.address.toLowerCase() : token.address;
       const coinStatsPrice = chainPriceMap.coinstats[lookupKey];
       const dex = chainPriceMap.dex[lookupKey];
-      const candidatePriceUsd = token.priceUsd ?? coinStatsPrice?.priceUsd ?? dex?.priceUsd ?? null;
-      const priceSource: TokenHolding['priceSource'] = token.priceUsd !== undefined && token.priceUsd !== null
+      const validTokenPrice = typeof token.priceUsd === 'number' && Number.isFinite(token.priceUsd) && token.priceUsd > 0
+        ? token.priceUsd : null;
+      const validCoinStatsPrice = typeof coinStatsPrice?.priceUsd === 'number' && Number.isFinite(coinStatsPrice.priceUsd) && coinStatsPrice.priceUsd > 0
+        ? coinStatsPrice.priceUsd : null;
+      const validDexPrice = typeof dex?.priceUsd === 'number' && Number.isFinite(dex.priceUsd) && dex.priceUsd > 0
+        ? dex.priceUsd : null;
+      const candidatePriceUsd = validTokenPrice ?? validCoinStatsPrice ?? validDexPrice;
+      const priceSource: TokenHolding['priceSource'] = validTokenPrice !== null
         ? token.priceSource ?? (result.source === 'coinstats' ? 'coinstats' : 'fallback')
-        : coinStatsPrice?.priceUsd !== null && coinStatsPrice?.priceUsd !== undefined
-          ? 'coinstats'
-          : dex?.priceUsd !== null && dex?.priceUsd !== undefined
-            ? 'dexscreener' : 'unknown';
+        : validCoinStatsPrice !== null ? 'coinstats'
+          : validDexPrice !== null ? 'dexscreener' : 'unknown';
       const candidateValueUsd =
         candidatePriceUsd !== null ? token.balance * candidatePriceUsd : 0;
       const valuationValid =
