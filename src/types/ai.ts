@@ -59,12 +59,26 @@ export interface AiDecisionCheckpoint {
   observation: AiDecisionPriceObservation | null;
 }
 
+export interface AiLevelCalibration {
+  atrPercent: number;
+  timeframe: string;
+  sector: string;
+  riskLevel: string;
+  horizon: AiHorizon;
+  stopLossDistancePct: number;
+  targetDistancePct: number;
+  takeProfitDistancePct: number;
+  adjusted: boolean;
+  capped: boolean;
+}
+
 export interface AiTokenAnalysis {
   id: string;
   decision: AiDecision;
   summary: string;
   scores: AiScores;
   priceLevels: AiStrategicLevels;
+  levelCalibration?: AiLevelCalibration | null;
   reasoning: string[];
   provider: AiProvider;
   model: string;
