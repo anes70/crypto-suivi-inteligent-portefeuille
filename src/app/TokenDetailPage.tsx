@@ -1112,6 +1112,8 @@ export function TokenDetailPage({
           totalPortfolioUsd={totalPortfolioUsd}
           allHoldings={allHoldings}
           portfolioDataComplete={portfolio.portfolioDataComplete}
+          walletDataComplete={portfolio.walletDataComplete}
+          unpricedTokenCount={portfolio.unpricedTokenCount}
           livePriceUsd={livePrice ?? 0}
           metrics={metrics}
           classification={classification}
@@ -1139,6 +1141,7 @@ export function TokenDetailPage({
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           {/* Left 7 cols: PnL + Market Metrics */}
           <div className="xl:col-span-7 space-y-5">
+            <div id="token-pnl-panel">
             <TokenPnlPanel
               holding={holding}
               poolAddress={metrics?.poolAddress ?? null}
@@ -1152,6 +1155,7 @@ export function TokenDetailPage({
               }
               onGoToConfig={onGoToConfig}
             />
+            </div>
 
             {/* Variations 1h / 6h / 24h & Volumes */}
             <section className="glass-panel rounded-xl p-5">
