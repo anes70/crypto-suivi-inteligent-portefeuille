@@ -228,9 +228,9 @@ export function analyzeSocialPulse(payload: SocialPulsePayload): SocialPulseAnal
   feed.sort((a, b) => b.publishedAt - a.publishedAt);
 
   // Combine feed sentiment with CoinGecko community votes when available
-  let positivePct = 0;
-  let neutralPct = 0;
-  let negativePct = 0;
+  let positivePct: number | null = null;
+  let neutralPct: number | null = null;
+  let negativePct: number | null = null;
 
   const totalFeed = posCount + neuCount + negCount;
   const cgUp = payload.coingeckoSentiment.votesUpPercent;
@@ -256,10 +256,11 @@ export function analyzeSocialPulse(payload: SocialPulsePayload): SocialPulseAnal
     neutralPct = Math.max(0, 100 - cgUp - cgDown);
   }
 
-  let sentimentLabel: SentimentLabel = 'Neutre';
-  if (totalFeed > 0 || cgUp !== null) {
+  let sentimentLabel: SentimentLabel | null = null;
+  if (positivePct !== null && negativePct !== null) {
     if (positivePct > negativePct + 10) sentimentLabel = 'Positif';
     else if (negativePct > positivePct + 10) sentimentLabel = 'Négatif';
+    else sentimentLabel = 'Neutre';
   }
 
   // Transparent Buzz Index (0-100) from real observed activity
