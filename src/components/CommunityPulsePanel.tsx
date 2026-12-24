@@ -143,17 +143,17 @@ export function CommunityPulsePanel({
                     <div
                       className="h-full bg-emerald-500"
                       style={{ width: `${analysis.positivePct ?? 0}%` }}
-                      title={`Positif: ${analysis.positivePct.toFixed(0)}%`}
+                      title={`Positif: ${(analysis.positivePct ?? 0).toFixed(0)}%`}
                     />
                     <div
                       className="h-full bg-slate-400 dark:bg-slate-500"
                       style={{ width: `${analysis.neutralPct ?? 0}%` }}
-                      title={`Neutre: ${analysis.neutralPct.toFixed(0)}%`}
+                      title={`Neutre: ${(analysis.neutralPct ?? 0).toFixed(0)}%`}
                     />
                     <div
                       className="h-full bg-rose-500"
                       style={{ width: `${analysis.negativePct ?? 0}%` }}
-                      title={`Négatif: ${analysis.negativePct.toFixed(0)}%`}
+                      title={`Négatif: ${(analysis.negativePct ?? 0).toFixed(0)}%`}
                     />
                   </>
                 )}
