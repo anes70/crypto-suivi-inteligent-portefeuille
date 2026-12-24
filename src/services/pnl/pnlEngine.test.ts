@@ -178,3 +178,23 @@ test('period PnL ignores malformed fallback daily metrics', () => {
   assert.equal(result.daily.pnlPercent, null);
   assert.equal(result.daily.hasBaseline, false);
 });
+test('explains that wallet read failures suspend historical PnL', () => {
+  const result = computePortfolioPnlSummary(
+    portfolio({ portfolioDataComplete: false, walletDataComplete: false }),
+    [],
+    {},
+  );
+  assert.match(result.daily.note ?? '', /Lecture de portefeuille incomplète/);
+  assert.match(result.weekly.note ?? '', /Lecture de portefeuille incomplète/);
+  assert.match(result.monthly.note ?? '', /Lecture de portefeuille incomplète/);
+});
+
+test('explains that missing token prices suspend global PnL while partial snapshots remain', () => {
+  const result = computePortfolioPnlSummary(
+    portfolio({ portfolioDataComplete: false, walletDataComplete: true, unpricedTokenCount: 3 }),
+    [],
+    {},
+  );
+  assert.match(result.daily.note ?? '', /3 actif\(s\) sans cours fiable/);
+  assert.match(result.daily.note ?? '', /points historiques partiels restent conservés/);
+});
