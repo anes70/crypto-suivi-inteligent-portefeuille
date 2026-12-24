@@ -2387,6 +2387,12 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
         signal: AbortSignal.timeout(10_000),
       });
 
+      if (response.status === 404) {
+        const data = { source: 'coinstats', chain, currency: 'USD', quotes: [], lookupStatus: 'not-found', fetchedAt: Date.now() };
+        coinStatsQuoteCache.set(cacheKey, { timestamp: Date.now(), data });
+        res.json({ ...data, cached: false });
+        return;
+      }
       if (!response.ok) {
         const status = response.status === 429 ? 429 : 502;
         res.status(status).json({
