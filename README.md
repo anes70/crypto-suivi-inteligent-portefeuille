@@ -1,6 +1,6 @@
 # Meridian — Dashboard Crypto Multi-Chain & Analyse Quantitative
 
-[![Built with CoinStats API](https://img.shields.io/badge/Built%20with-CoinStats%20API-2563eb)](https://docs.coinstats.app/)
+[![Built with CoinStats API](https://img.shields.io/badge/Built%20with-CoinStats%20API-FF9332?style=for-the-badge)](https://coinstats.app/api-docs/)
 
 **Meridian** est un terminal de suivi de portefeuille Web3 **lecture seule** (aucune clé privée requise) et **sans données simulées**, conçu pour suivre vos adresses **Base (EVM)**, **Robinhood Chain (EVM)** et **Solana** avec une architecture modulaire prête pour Ethereum, Arbitrum et Sui.
 
