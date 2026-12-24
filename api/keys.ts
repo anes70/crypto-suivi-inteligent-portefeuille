@@ -1,11 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 
-export type ApiKeyProvider = 'coinstats' | 'groq' | 'coinmarketcap' | 'coingecko' | 'alchemy' | 'robinhood_alchemy' | 'helius' | 'basescan';
+export type ApiKeyProvider = 'coinstats' | 'gemini' | 'groq' | 'coinmarketcap' | 'coingecko' | 'alchemy' | 'robinhood_alchemy' | 'helius' | 'basescan';
 type ApiRequest = IncomingMessage & { body?: { provider?: unknown; apiKey?: unknown }; method?: string };
 type ApiResponse = ServerResponse;
 
-const PROVIDERS: ApiKeyProvider[] = ['coinstats', 'groq', 'coinmarketcap', 'coingecko', 'alchemy', 'robinhood_alchemy', 'helius', 'basescan'];
+const PROVIDERS: ApiKeyProvider[] = ['coinstats', 'gemini', 'groq', 'coinmarketcap', 'coingecko', 'alchemy', 'robinhood_alchemy', 'helius', 'basescan'];
 const MAX_AGE = 60 * 60 * 24 * 30;
 const MAX_API_KEY_LENGTH = 256;
 

@@ -553,20 +553,6 @@ export function AiQuantPanel({
           {isDataLoading && (
             <span className="text-[11px] text-slate-500 dark:text-slate-400">Chargement des données…</span>
           )}
-          {false && (
-            <select
-              value={preferredProvider}
-              onChange={(e) =>
-                setPreferredProvider(e.target.value as 'auto' | AiProvider)
-              }
-              aria-label="Modèle IA"
-              className="px-2.5 py-2 rounded-lg text-xs font-medium bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
-            >
-              <option value="auto">Groq · Llama 3.3 70B</option>
-              <option value="groq">Groq · Llama 3.3 70B</option>
-            </select>
-          )}
-
           <button
             type="button"
             onClick={handleAnalyze}

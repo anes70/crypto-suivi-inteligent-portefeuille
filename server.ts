@@ -15,6 +15,7 @@ import { getDecryptedProviderKey } from './api/keys';
 import authHandler from './api/auth';
 import keysHandler from './api/keys';
 import {
+  getGeminiApiKey,
   getGroqApiKey,
   handleAnalyzeRequest,
 } from './server/analyzeRoute';
@@ -812,6 +813,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
     const robinhoodAlchemyKey = getRobinhoodAlchemyKey(req);
     const heliusKey = getHeliusKey(req);
     const groqKey = getDecryptedProviderKey(req, 'groq') || getGroqApiKey();
+    const geminiKey = getDecryptedProviderKey(req, 'gemini') || getGeminiApiKey();
     const coingeckoKey = getDecryptedProviderKey(req, 'coingecko');
     const coinstatsKey = getDecryptedProviderKey(req, 'coinstats');
     const coinmarketcapKey = getDecryptedProviderKey(req, 'coinmarketcap');
@@ -824,6 +826,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
       coinstatsConfigured: Boolean(coinstatsKey),
       coinmarketcapConfigured: Boolean(coinmarketcapKey),
       groqConfigured: groqKey.length > 0,
+      geminiConfigured: geminiKey.length > 0,
       basePublicRpc: BASE_PUBLIC_RPC,
       solanaPublicRpc: SOLANA_PUBLIC_RPC,
       robinhoodRpcEndpoint: ROBINHOOD_ALCHEMY_BASE_URL,

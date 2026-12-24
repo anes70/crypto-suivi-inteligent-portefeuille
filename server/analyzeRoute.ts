@@ -38,6 +38,12 @@ export class AiProviderHttpError extends Error {
 }
 
 /** Authentication/configuration failures should not trigger a second paid provider call. */
+function groqHttpError(status: number): AiProviderHttpError {
+  if (status === 401 || status === 403) return new AiProviderHttpError('Groq', status, 'Clé Groq refusée : vérifiez la clé API enregistrée.');
+  if (status === 429) return new AiProviderHttpError('Groq', status, 'Limite ou quota Groq atteint. Réessayez plus tard.');
+  if (status >= 500 || status === 408) return new AiProviderHttpError('Groq', status, 'Groq rencontre une indisponibilité temporaire. Réessayez dans quelques instants.');
+  return new AiProviderHttpError('Groq', status, 'Groq a refusé la requête. Vérifiez la configuration du modèle et réessayez.');
+}
 export function getGroqApiKey(): string {
   return (process.env.GROQ_API_KEY || '').trim();
 }
@@ -494,7 +500,7 @@ async function enrichWithCoinStatsFirst(req: Request, original: AnalyzeTokenPayl
       if (!address) return true;
       const contracts = Array.isArray(item.contractAddresses) ? item.contractAddresses : [item.contractAddress].filter(Boolean);
       return contracts.some((value: unknown) => typeof value === 'string' && value.toLowerCase() === address.toLowerCase());
-    }) || records.find((item) => item && String(item.symbol || '').toUpperCase() === symbol && Number.isFinite(Number(item.price)) && Number(item.price) > 0);
+    });
     if (!exact) return { ...original, marketDataSource: 'fallback' } as AnalyzeTokenPayload;
     const num = (v: unknown): number | null => v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
     return { ...original, token: { ...original.token, currentPriceUsd: num(exact.price) ?? original.token.currentPriceUsd },

@@ -7,6 +7,7 @@ export interface ApiConfigStatus {
   coinstatsConfigured?: boolean;
   coinmarketcapConfigured?: boolean;
   groqConfigured: boolean;
+  geminiConfigured: boolean;
   basePublicRpc: string;
   solanaPublicRpc: string;
   robinhoodRpcEndpoint: string;

@@ -266,22 +266,26 @@ export function SettingsPage({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                Analyse IA Quantitative — Groq (Llama 3.3 70B)
+                Analyse IA Quantitative — Groq (Llama 3.3 70B) / Gemini 2.5 Flash
               </span>
               <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                GROQ_API_KEY
+                GROQ_API_KEY · GEMINI_API_KEY
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Groq rédige l’analyse structurée ; les données CoinStats sont interrogées en premier et les autres fournisseurs servent de secours.
+              Alimente le moteur décisionnel JSON structuré (niveaux cibles, scores et raisonnement). Détecté côté serveur via Groq Free API ou Google AI Studio.
             </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
-            {apiConfig?.groqConfigured ? (
+            {apiConfig?.groqConfigured || apiConfig?.geminiConfigured ? (
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 className="w-4 h-4" />
                 <span>
-                  {'Groq actif'}
+                  {apiConfig?.groqConfigured && apiConfig?.geminiConfigured
+                    ? 'Groq & Gemini actifs'
+                    : apiConfig?.groqConfigured
+                      ? 'Groq actif'
+                      : 'Gemini actif'}
                 </span>
               </span>
             ) : (
