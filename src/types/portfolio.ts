@@ -44,6 +44,7 @@ export interface ChainAllocation {
   apiKeyMissing: boolean;
   apiKeyName: string | null;
   error?: string;
+  coinstatsWarning?: string;
 }
 
 export interface DustFilterStats {
@@ -61,6 +62,7 @@ export interface PortfolioSummary {
   unpricedTokenCount: number;
   portfolioDataComplete: boolean;
   walletDataComplete: boolean;
+  warnings?: string[];
   allocations: ChainAllocation[];
   dustStats: DustFilterStats;
   lastUpdatedAt: number | null;
