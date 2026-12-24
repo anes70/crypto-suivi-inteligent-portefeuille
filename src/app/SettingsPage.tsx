@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
   Database,
@@ -29,6 +29,34 @@ export function SettingsPage({
   const [customTokenInput, setCustomTokenInput] = useState('');
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [cleared, setCleared] = useState(false);
+  const [coinStatsUsage, setCoinStatsUsage] = useState<{ totalCredits: number; usedCredits: number; remainingCredits: number; subscription?: string } | null>(null);
+  const [coinStatsUsageError, setCoinStatsUsageError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!apiConfig?.coinstatsConfigured) return;
+    let active = true;
+    fetch('/api/coinstats/usage')
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload?.error || 'Quota CoinStats indisponible.');
+        return payload;
+      })
+      .then((payload) => {
+        if (active && Number.isFinite(payload?.remainingCredits)) {
+          setCoinStatsUsage({
+            totalCredits: Number(payload.totalCredits) || 0,
+            usedCredits: Number(payload.usedCredits) || 0,
+            remainingCredits: Number(payload.remainingCredits) || 0,
+            ...(typeof payload.subscription === 'string' ? { subscription: payload.subscription } : {}),
+          });
+          setCoinStatsUsageError(null);
+        }
+      })
+      .catch((error) => {
+        if (active) setCoinStatsUsageError(error?.message || 'Quota CoinStats indisponible.');
+      });
+    return () => { active = false; };
+  }, [apiConfig?.coinstatsConfigured]);
 
   const handleAddCustomToken = (e: FormEvent) => {
     e.preventDefault();
@@ -77,13 +105,49 @@ export function SettingsPage({
 
       <CoinStatsChatKeyPrompt />
 
+      {/* CoinStats is the primary data backbone */}
+      <section className="glass-panel rounded-xl border border-blue-500/30 overflow-hidden">
+        <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-slate-900 dark:text-white">CoinStats — moteur central de Meridian</span>
+              {apiConfig?.coinstatsConfigured ? (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400"><CheckCircle2 className="w-3.5 h-3.5" /> Actif</span>
+              ) : (
+                <span className="text-xs font-medium text-amber-600 dark:text-amber-400">Clé à configurer</span>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Source prioritaire pour les soldes multi-chaînes, les prix, les transactions, le PnL et les positions DeFi. Les autres fournisseurs servent de secours, de vérification ou d’enrichissement ciblé.
+            </p>
+            <a href="https://openapi.coinstats.app/" target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:underline">
+              Tableau de bord CoinStats <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+          {coinStatsUsage ? (
+            <div className="w-full sm:w-64 shrink-0">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-500 dark:text-slate-400">Crédits restants</span>
+                <span className="font-mono font-semibold text-slate-900 dark:text-white">{coinStatsUsage.remainingCredits.toLocaleString('fr-FR')} / {coinStatsUsage.totalCredits.toLocaleString('fr-FR')}</span>
+              </div>
+              <div className="mt-2 h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div className="h-full rounded-full bg-blue-500" style={{ width: `${coinStatsUsage.totalCredits > 0 ? Math.max(0, Math.min(100, coinStatsUsage.remainingCredits / coinStatsUsage.totalCredits * 100)) : 0}%` }} />
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Utilisés : {coinStatsUsage.usedCredits.toLocaleString('fr-FR')} · {coinStatsUsage.subscription || 'Plan non précisé'}</p>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500 dark:text-slate-400 sm:max-w-56 shrink-0">{coinStatsUsageError || (apiConfig?.coinstatsConfigured ? 'Lecture du quota…' : 'Ajoute la clé CoinStats dans le gestionnaire sécurisé.')}</p>
+          )}
+        </div>
+      </section>
+
       {/* API Status Matrix */}
       <section className="glass-panel rounded-xl divide-y divide-slate-200/80 dark:divide-slate-800/80 overflow-hidden">
         <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                Base — Alchemy Free API
+                Base — CoinStats prioritaire · Alchemy en secours
               </span>
               <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
                 NEXT_PUBLIC_ALCHEMY_API_KEY
@@ -121,7 +185,7 @@ export function SettingsPage({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                Robinhood Chain — Alchemy RPC
+                Robinhood Chain — CoinStats prioritaire · Alchemy en secours
               </span>
               <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
                 ROBINHOOD_ALCHEMY_API_KEY · NEXT_PUBLIC_ROBINHOOD_ALCHEMY_API_KEY
@@ -164,14 +228,14 @@ export function SettingsPage({
           <div>
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                Solana — Helius Free API
+                Solana — CoinStats prioritaire · Helius en secours
               </span>
               <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
                 NEXT_PUBLIC_HELIUS_API_KEY
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Fournit la DAS API et un RPC rapide sans saturation pour SOL et tous les SPL / Token-2022.
+              CoinStats indexe les soldes SOL et SPL avec leurs cours. Helius DAS / RPC intervient en secours pour les données manquantes.
             </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
