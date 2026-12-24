@@ -2321,6 +2321,7 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
     }
   });
 
+  const coinStatsQuoteCache = new Map<string, { timestamp: number; data: any }>();
   app.post('/api/market/coinstats/quotes', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('Vary', 'Cookie');
@@ -2332,6 +2333,11 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
 
     const rawSymbol = req.body?.symbol;
     const rawContractAddress = req.body?.contractAddress;
+    const rawChain = req.body?.chain;
+    if (rawChain !== 'base' && rawChain !== 'solana' && rawChain !== 'robinhood') {
+      res.status(400).json({ error: 'Réseau non pris en charge pour la correspondance CoinStats.' });
+      return;
+    }
     if (typeof rawSymbol !== 'string' || !/^[A-Za-z0-9]{2,15}$/.test(rawSymbol.trim())) {
       res.status(400).json({ error: 'Fournissez un symbole crypto valide.' });
       return;
@@ -2344,8 +2350,28 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
       return;
     }
 
+    const chain = rawChain as 'base' | 'solana' | 'robinhood';
     const symbol = rawSymbol.trim().toUpperCase();
     const contractAddress = typeof rawContractAddress === 'string' ? rawContractAddress.trim() : null;
+    const normalizeAddress = (value: string) => chain === 'solana' ? value.trim() : value.trim().toLowerCase();
+    const cacheKey = `${chain}:${contractAddress ? normalizeAddress(contractAddress) : symbol}`;
+    const cached = coinStatsQuoteCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < 30_000) {
+      res.json({ ...cached.data, cached: true, stale: false });
+      return;
+    }
+
+    const sendStaleCache = () => {
+      if (!cached || Date.now() - cached.timestamp > 10 * 60_000) return false;
+      res.json({
+        ...cached.data,
+        cached: true,
+        stale: true,
+        warning: 'CoinStats est temporairement indisponible ; dernière cotation vérifiée servie depuis le cache.',
+      });
+      return true;
+    };
+
     try {
       const url = new URL('https://api.coinstats.app/v1/coins');
       if (contractAddress) url.searchParams.set('contractAddresses', contractAddress);
@@ -2361,6 +2387,7 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
       });
 
       if (!response.ok) {
+        if (sendStaleCache()) return;
         const status = response.status === 429 ? 429 : 502;
         res.status(status).json({
           error: response.status === 429
@@ -2378,16 +2405,21 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
         if (
           !asset ||
           typeof asset.symbol !== 'string' ||
-          asset.symbol.toUpperCase() !== symbol ||
           typeof asset.price !== 'number' ||
-          !Number.isFinite(asset.price)
+          !Number.isFinite(asset.price) ||
+          asset.price <= 0
         ) return [];
         const contractAddresses = Array.isArray(asset.contractAddresses)
           ? asset.contractAddresses.filter((value: unknown): value is string => typeof value === 'string')
           : typeof asset.contractAddress === 'string' && asset.contractAddress
             ? [asset.contractAddress]
             : [];
-        if (contractAddress && !contractAddresses.some((value: string) => value.toLowerCase() === contractAddress.toLowerCase())) {
+        if (contractAddress) {
+          const hasExactContract = contractAddresses.some((value: string) =>
+            normalizeAddress(value) === normalizeAddress(contractAddress)
+          );
+          if (!hasExactContract) return [];
+        } else if (asset.symbol.toUpperCase() !== symbol) {
           return [];
         }
         const numberOrNull = (value: unknown) =>
@@ -2407,8 +2439,11 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
         }];
       });
 
-      res.json({ source: 'coinstats', currency: 'USD', quotes, fetchedAt: Date.now() });
+      const data = { source: 'coinstats', currency: 'USD', quotes, fetchedAt: Date.now() };
+      coinStatsQuoteCache.set(cacheKey, { timestamp: Date.now(), data });
+      res.json({ ...data, cached: false, stale: false });
     } catch (error: any) {
+      if (sendStaleCache()) return;
       res.status(502).json({
         error: error?.name === 'TimeoutError'
           ? 'La requête CoinStats a expiré.'
