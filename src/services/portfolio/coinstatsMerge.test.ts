@@ -68,3 +68,16 @@ test('fallback errors do not discard valid CoinStats tokens', () => {
   assert.equal(merged.source, 'coinstats');
   assert.match(String(merged.error), /RPC timeout/);
 });
+test('keeps fallback holdings and exposes CoinStats rate-limit status', () => {
+  const primary = {
+    ...result('base', 'unavailable', []),
+    coinstatsStatus: 'rate-limited' as const,
+    coinstatsWarning: 'Quota CoinStats atteint ; secours utilisé.',
+  };
+  const fallback = result('base', 'alchemy', [token(evmAddress('c'), 3, { symbol: 'AERO', priceUsd: 0.5 })]);
+  const merged = mergeCoinStatsWalletBalances(primary, fallback);
+  assert.equal(merged.source, 'alchemy');
+  assert.equal(merged.tokens.length, 1);
+  assert.equal(merged.coinstatsStatus, 'rate-limited');
+  assert.match(String(merged.coinstatsWarning), /Quota CoinStats atteint/);
+});
