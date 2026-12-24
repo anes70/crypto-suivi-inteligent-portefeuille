@@ -8,12 +8,14 @@ import {
   ExternalLink,
   History,
   KeyRound,
+  Layers,
   Plus,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { fetchCoinStatsTransactions } from '../services/portfolio/coinstatsWallet';
+import { fetchCoinStatsDeFi, type CoinStatsDeFiResult } from '../services/portfolio/coinstatsDeFi';
 import type { ChainTransactionsResult } from '../types/chain';
 import type { TrackedWallet } from '../types/wallet';
 import { formatRelativeTime, formatTokenAmount } from '../utils/format';
@@ -43,6 +45,9 @@ export function WalletsPage({
   const [expandedTxWalletId, setExpandedTxWalletId] = useState<string | null>(null);
   const [txResults, setTxResults] = useState<Record<string, ChainTransactionsResult>>({});
   const [txLoadingId, setTxLoadingId] = useState<string | null>(null);
+  const [expandedDeFiWalletId, setExpandedDeFiWalletId] = useState<string | null>(null);
+  const [defiResults, setDefiResults] = useState<Record<string, CoinStatsDeFiResult & { error?: string }>>({});
+  const [defiLoadingId, setDefiLoadingId] = useState<string | null>(null);
 
   const handleCopy = async (id: string, address: string) => {
     try {
@@ -85,6 +90,19 @@ export function WalletsPage({
     } finally {
       setTxLoadingId(null);
     }
+  };
+
+  const handleToggleDeFi = async (wallet: TrackedWallet) => {
+    if (expandedDeFiWalletId === wallet.id) { setExpandedDeFiWalletId(null); return; }
+    setExpandedDeFiWalletId(wallet.id);
+    if (defiResults[wallet.id] && !defiResults[wallet.id].error) return;
+    setDefiLoadingId(wallet.id);
+    try {
+      const result = await fetchCoinStatsDeFi(wallet);
+      setDefiResults((prev) => ({ ...prev, [wallet.id]: result }));
+    } catch (error: any) {
+      setDefiResults((prev) => ({ ...prev, [wallet.id]: { error: error?.message || 'Impossible de charger les positions DeFi.' } }));
+    } finally { setDefiLoadingId(null); }
   };
 
   return (
@@ -181,6 +199,16 @@ export function WalletsPage({
 
                   <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
                     <button
+                      type="button"
+                      onClick={() => handleToggleDeFi(wallet)}
+                      title="Interroger les positions DeFi CoinStats (400 crédits par réseau, cache 5 minutes)"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 transition-colors cursor-pointer"
+                    >
+                      <Layers className="w-3.5 h-3.5 text-violet-500" />
+                      <span>DeFi</span>
+                      {expandedDeFiWalletId === wallet.id ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                    </button>
+                    <button
                         type="button"
                         onClick={() => handleToggleTransactions(wallet)}
                         className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 transition-colors cursor-pointer"
@@ -214,6 +242,41 @@ export function WalletsPage({
                     </button>
                   </div>
                 </div>
+
+                {expandedDeFiWalletId === wallet.id && (
+                  <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-slate-200/60 dark:border-slate-800/60 bg-violet-50/40 dark:bg-violet-950/10">
+                    {defiLoadingId === wallet.id ? (
+                      <p className="py-2 text-xs text-slate-500 dark:text-slate-400">Analyse des positions DeFi par CoinStats… (400 crédits pour ce réseau)</p>
+                    ) : defiResults[wallet.id]?.error ? (
+                      <p className="py-2 text-xs text-rose-600 dark:text-rose-400">{defiResults[wallet.id].error}</p>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between gap-3 mb-3">
+                          <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">Positions DeFi détectées</span>
+                          <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white">{typeof defiResults[wallet.id]?.totalAssets?.USD === 'number' ? `${defiResults[wallet.id].totalAssets!.USD!.toLocaleString('fr-FR', { maximumFractionDigits: 2 })}` : 'Valeur non fournie'}</span>
+                        </div>
+                        {(defiResults[wallet.id]?.protocols || []).length === 0 ? (
+                          <p className="text-xs text-slate-500 dark:text-slate-400">Aucune position DeFi détectée sur ce réseau.</p>
+                        ) : (
+                          <div className="space-y-2">
+                            {(defiResults[wallet.id]?.protocols || []).map((protocol, index) => (
+                              <div key={protocol.id || `${protocol.name || 'protocol'}-${index}`} className="rounded-lg border border-violet-200/70 dark:border-violet-900/50 bg-white/70 dark:bg-slate-950/30 p-3">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">{protocol.name || 'Protocole DeFi'}</span>
+                                  <span className="font-mono text-xs text-slate-700 dark:text-slate-300">{typeof protocol.totalValue?.USD === 'number' ? `${protocol.totalValue.USD.toLocaleString('fr-FR', { maximumFractionDigits: 2 })}` : ''}</span>
+                                </div>
+                                {(protocol.investments || []).map((investment, investmentIndex) => (
+                                  <div key={`${protocol.id || index}-${investmentIndex}`} className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">{investment.name || 'Position'} · {investment.symbols || (investment.assets || []).map((asset) => asset.symbol).filter(Boolean).join(' + ')}</div>
+                                ))}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        <p className="mt-2 text-[10px] text-slate-400">Source : CoinStats · {defiResults[wallet.id]?.cached ? 'cache 5 min' : 'données actualisées'} · lecture seule</p>
+                      </>
+                    )}
+                  </div>
+                )}
 
                 {/* Expandable CoinStats transaction history panel */}
                 {isExpanded && (
