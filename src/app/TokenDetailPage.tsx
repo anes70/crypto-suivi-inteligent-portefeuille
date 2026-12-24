@@ -358,10 +358,10 @@ export function TokenDetailPage({
     setCoinStatsLoading(true);
     setCoinStatsError(null);
     try {
-      const quotes = await fetchCoinStatsQuotes(holding.symbol, holding.isNative ? undefined : holding.address);
+      const quotes = await fetchCoinStatsQuotes(holding.symbol, holding.isNative ? undefined : holding.address, holding.chain);
       setCoinStatsQuotes(quotes);
       const matchingQuote = resolveCoinStatsQuoteForAsset(quotes, {
-        symbol: holding.symbol, name: holding.name, address: holding.address, isNative: holding.isNative,
+        chain: holding.chain, symbol: holding.symbol, name: holding.name, address: holding.address, isNative: holding.isNative,
       });
       if (matchingQuote) {
         saveMarketQuoteObservation({
@@ -372,7 +372,7 @@ export function TokenDetailPage({
           marketUpdatedAt: null,
         });
       }
-      if (quotes.length === 0) setCoinStatsError(`CoinStats ne retourne aucun actif pour ${holding.symbol}.`);
+      if (quotes.length === 0) setCoinStatsError('Actif non référencé par CoinStats pour ce contrat. Le cours DEX/on-chain reste la référence disponible.');
     } catch (error: any) {
       setCoinStatsError(error?.message || 'Erreur CoinStats.');
       setCoinStatsQuotes([]);
@@ -440,6 +440,7 @@ export function TokenDetailPage({
   };
 
   const assetIdentity = {
+    chain: holding.chain,
     symbol: holding.symbol,
     name: holding.name,
     address: holding.address,
@@ -709,7 +710,7 @@ export function TokenDetailPage({
               {coinStatsLoading ? 'Chargement…' : coinStatsQuotes.length ? 'Actualiser CoinStats' : 'Comparer avec CoinStats'}
             </button>
           </div>
-          {coinStatsError && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{coinStatsError}</p>}
+          {coinStatsError && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">{coinStatsError}</p>}
           {coinStatsQuotes.length > 0 && (
             <div className="space-y-2">
               {coinStatsQuotes.map((quote) => (
