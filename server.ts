@@ -125,6 +125,9 @@ function amountToRawUnits(amount: number, decimals: number): string {
  * The API can return either a flat token array or grouped { balances } rows;
  * normalize both shapes before handing data to the existing portfolio engine.
  */
+const coinStatsBalanceCache = new Map<string, { timestamp: number; data: any }>();
+const COINSTATS_BALANCE_CACHE_TTL_MS = 60_000;
+
 async function fetchCoinStatsWalletBalances(
   req: RequestHeaders,
   address: string,
@@ -132,6 +135,11 @@ async function fetchCoinStatsWalletBalances(
 ): Promise<any | null> {
   const apiKey = getDecryptedProviderKey(req, 'coinstats');
   if (!apiKey) return null;
+  const cacheKey = `${chain}:${address}`;
+  const cached = coinStatsBalanceCache.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < COINSTATS_BALANCE_CACHE_TTL_MS) {
+    return { ...cached.data, cached: true };
+  }
 
   try {
     const url = new URL('https://api.coinstats.app/v1/wallet/balance');
@@ -223,7 +231,7 @@ async function fetchCoinStatsWalletBalances(
       });
     }
 
-    return {
+    const result = {
       chain,
       address,
       source: 'coinstats',
@@ -234,6 +242,8 @@ async function fetchCoinStatsWalletBalances(
         ? { error: `${skippedWithoutContract} actif(s) CoinStats n’ont pas pu être identifiés avec certitude.` }
         : {}),
     };
+    coinStatsBalanceCache.set(cacheKey, { timestamp: Date.now(), data: result });
+    return result;
   } catch (error: any) {
     console.warn('CoinStats wallet balance request failed:', chain, error?.message || error);
     return null;
