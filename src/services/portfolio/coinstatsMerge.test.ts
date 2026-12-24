@@ -56,7 +56,7 @@ test('an empty CoinStats response does not hide fallback tokens', () => {
 
 test('Solana token identities remain case-sensitive', () => {
   const primary = result('solana', 'coinstats', [token('Abcdefghijklmnopqrstuvwxyz123456789', 1)]);
-  const fallback = result('solana', 'helius', [token('abcdefghijklmnopqrstuvwxyz123456789', 2)]);
+  const fallback = result('solana', 'helius', [token('abcdefghijklmnopqrstuvwxyz123456789', 2, { priceUsd: 0.1 })]);
   assert.equal(mergeCoinStatsWalletBalances(primary, fallback).tokens.length, 2);
 });
 
