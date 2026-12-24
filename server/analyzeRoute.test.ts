@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import type { AnalyzeTokenPayload } from '../src/types/ai';
-import { assessAnalysisDataQuality, assessAnalysisSourceFreshness, validateSpotPriceLevels } from './analyzeRoute';
+import { assessAnalysisDataQuality, assessAnalysisSourceFreshness, calibrateSpotPriceLevels, validateSpotPriceLevels } from './analyzeRoute';
 
 function payload(): AnalyzeTokenPayload {
   return {
@@ -131,6 +131,49 @@ test('accepts coherent price levels for a spot position', () => {
     takeProfitUsd: 120,
     stopLossUsd: 90,
   }));
+});
+
+test('widens tight strategic levels when ATR and asset risk require more room', () => {
+  const result = calibrateSpotPriceLevels(100, {
+    targetPriceUsd: 101.7,
+    takeProfitUsd: 102.7,
+    stopLossUsd: 97.6,
+  }, {
+    atrPercent: 1.5,
+    timeframe: '1H',
+    sector: 'DeFi / DEX',
+    riskLevel: 'Élevé',
+    horizon: 'Moyen terme',
+  });
+  assert.ok(result.levels.stopLossUsd < 97.6);
+  assert.ok(result.levels.targetPriceUsd > 101.7);
+  assert.ok(result.levels.takeProfitUsd > result.levels.targetPriceUsd);
+  assert.equal(result.calibration?.adjusted, true);
+  assert.equal(result.calibration?.timeframe, '1H');
+});
+
+test('keeps the model levels unchanged when ATR is unavailable', () => {
+  const levels = { targetPriceUsd: 102, takeProfitUsd: 105, stopLossUsd: 97 };
+  const result = calibrateSpotPriceLevels(100, levels, {
+    atrPercent: null,
+    timeframe: '1H',
+    sector: 'Actif Majeur / L1-L2',
+    riskLevel: 'Faible',
+    horizon: 'Court terme',
+  });
+  assert.deepEqual(result.levels, levels);
+  assert.equal(result.calibration, null);
+});
+
+test('uses a smaller volatility floor for stablecoins than volatile micro-caps', () => {
+  const levels = { targetPriceUsd: 100.1, takeProfitUsd: 100.2, stopLossUsd: 99.9 };
+  const stable = calibrateSpotPriceLevels(100, levels, {
+    atrPercent: 0.1, timeframe: '1H', sector: 'Stablecoin', riskLevel: 'Faible', horizon: 'Court terme',
+  });
+  const micro = calibrateSpotPriceLevels(100, levels, {
+    atrPercent: 0.1, timeframe: '1H', sector: 'Micro-Cap / Volatil', riskLevel: 'Élevé', horizon: 'Court terme',
+  });
+  assert.ok((micro.calibration?.stopLossDistancePct ?? 0) > (stable.calibration?.stopLossDistancePct ?? 0));
 });
 
 test('rejects a target or take-profit at or below the reference price', () => {
