@@ -10,7 +10,7 @@ export type AiDecision =
 
 export type AiHorizon = 'Court terme' | 'Moyen terme' | 'Long terme';
 
-export type AiProvider = 'groq' | 'gemini';
+export type AiProvider = 'groq';
 
 export interface AiScores {
   confidence: number;
@@ -85,6 +85,7 @@ export interface AnalyzeDataFreshness {
 
 export interface AnalyzeTokenPayload {
   preferredProvider?: 'auto' | AiProvider;
+  marketDataSource?: 'coinstats' | 'fallback';
   dataFreshness?: AnalyzeDataFreshness;
   token: {
     chain: ActiveChainId;
