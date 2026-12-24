@@ -1991,6 +1991,173 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
     }
   });
 
+  const coinStatsDeFiCache = new Map<string, { timestamp: number; data: unknown }>();
+  const COINSTATS_DEFI_CACHE_TTL_MS = 5 * 60_000;
+
+  function getCoinStatsWalletContext(req: Request, res: any) {
+    const chain = req.body?.chain;
+    const address = typeof req.body?.address === 'string' ? req.body.address.trim() : '';
+    if (chain !== 'base' && chain !== 'solana' && chain !== 'robinhood') {
+      res.status(400).json({ error: 'Blockchain non prise en charge.' });
+      return null;
+    }
+    const valid = chain === 'solana' ? isValidSolanaAddress(address) : isValidEvmAddress(address);
+    if (!valid) {
+      res.status(400).json({ error: 'Adresse de portefeuille invalide pour cette blockchain.' });
+      return null;
+    }
+    const apiKey = getDecryptedProviderKey(req, 'coinstats');
+    if (!apiKey) {
+      res.status(400).json({ error: 'Ajoutez votre clé CoinStats dans le gestionnaire de clés Meridian.' });
+      return null;
+    }
+    return { chain: chain as CoinStatsWalletChain, address, connectionId: coinStatsConnectionId(chain), apiKey };
+  }
+
+  async function readCoinStatsJson(url: URL, apiKey: string, method: 'GET' | 'PATCH' = 'GET') {
+    const response = await fetch(url, {
+      method,
+      headers: { Accept: 'application/json', 'X-API-KEY': apiKey },
+      signal: AbortSignal.timeout(25_000),
+    });
+    const text = await response.text();
+    let payload: any = null;
+    try { payload = text ? JSON.parse(text) : null; } catch { /* handled below */ }
+    if (!response.ok) {
+      const message = typeof payload?.message === 'string' ? payload.message : typeof payload?.error === 'string' ? payload.error : '';
+      const error = response.status === 401 || response.status === 403
+        ? 'CoinStats a refusé la clé API ou ses permissions.'
+        : response.status === 409
+          ? 'L’historique de ce portefeuille n’est pas encore synchronisé.'
+          : response.status === 429
+            ? 'Quota de crédits ou limite de requêtes CoinStats atteint.'
+            : message || `CoinStats a répondu HTTP ${response.status}.`;
+      const failure = new Error(error);
+      (failure as any).status = response.status;
+      throw failure;
+    }
+    if (payload === null) throw new Error('CoinStats a renvoyé une réponse JSON invalide.');
+    return payload;
+  }
+
+  // DeFi is an explicit, cached enrichment (400 credits per chain). It is not
+  // called during every balance refresh, so opening the dashboard never burns 400 credits.
+  app.post('/api/coinstats/wallet/defi', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const context = getCoinStatsWalletContext(req, res);
+    if (!context) return;
+    const cacheKey = `${context.chain}:${context.address}`;
+    const cached = coinStatsDeFiCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < COINSTATS_DEFI_CACHE_TTL_MS) {
+      res.json({ ...cached.data as object, cached: true });
+      return;
+    }
+    try {
+      const url = new URL('https://api.coinstats.app/v1/wallet/defi');
+      url.searchParams.set('address', context.address);
+      url.searchParams.set('connectionId', context.connectionId);
+      const data = await readCoinStatsJson(url, context.apiKey);
+      coinStatsDeFiCache.set(cacheKey, { timestamp: Date.now(), data });
+      res.json({ ...data, source: 'coinstats', cached: false });
+    } catch (error: any) {
+      res.status(error?.status || 502).json({ error: error?.message || 'Impossible de récupérer les positions DeFi CoinStats.' });
+    }
+  });
+
+  // Sync is user-triggered and cached for a short window to avoid duplicate 50-credit jobs.
+  const coinStatsSyncCache = new Map<string, { timestamp: number; data: unknown }>();
+  app.post('/api/coinstats/wallet/transactions/sync', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const context = getCoinStatsWalletContext(req, res);
+    if (!context) return;
+    const cacheKey = `${context.chain}:${context.address}`;
+    const cached = coinStatsSyncCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < 60_000) {
+      res.json({ ...cached.data as object, cached: true });
+      return;
+    }
+    try {
+      const url = new URL('https://api.coinstats.app/v1/wallet/transactions');
+      url.searchParams.set('address', context.address);
+      url.searchParams.set('connectionId', context.connectionId);
+      const data = await readCoinStatsJson(url, context.apiKey, 'PATCH');
+      coinStatsSyncCache.set(cacheKey, { timestamp: Date.now(), data });
+      res.json({ ...data, source: 'coinstats', cached: false });
+    } catch (error: any) {
+      res.status(error?.status || 502).json({ error: error?.message || 'Impossible de synchroniser les transactions CoinStats.' });
+    }
+  });
+
+  app.post('/api/coinstats/wallet/transactions', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const context = getCoinStatsWalletContext(req, res);
+    if (!context) return;
+    const page = Math.max(1, Math.min(10_000, Number(req.body?.page) || 1));
+    const limit = Math.max(1, Math.min(200, Number(req.body?.limit) || 50));
+    try {
+      const url = new URL('https://api.coinstats.app/v1/wallet/transactions');
+      url.searchParams.set('address', context.address);
+      url.searchParams.set('connectionId', context.connectionId);
+      url.searchParams.set('page', String(page));
+      url.searchParams.set('limit', String(limit));
+      url.searchParams.set('currency', 'USD');
+      url.searchParams.set('hideUnidentifiedCoins', 'false');
+      url.searchParams.set('excludeDetectedSpam', 'true');
+      const data = await readCoinStatsJson(url, context.apiKey);
+      res.json({ ...data, source: 'coinstats' });
+    } catch (error: any) {
+      res.status(error?.status || 502).json({ error: error?.message || 'Impossible de récupérer les transactions CoinStats.' });
+    }
+  });
+
+  app.post('/api/coinstats/wallet/pnl-history', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const context = getCoinStatsWalletContext(req, res);
+    if (!context) return;
+    const allowedRanges = new Set(['24h', '1w', '1m', '3m', '6m', '1y', 'all']);
+    const allowedIntervals = new Set(['hourly', 'daily', 'weekly', 'monthly', 'yearly']);
+    const range = typeof req.body?.range === 'string' ? req.body.range : '1m';
+    const interval = typeof req.body?.interval === 'string' ? req.body.interval : 'daily';
+    if (!allowedRanges.has(range) || !allowedIntervals.has(interval)) {
+      res.status(400).json({ error: 'Période ou intervalle PnL invalide.' });
+      return;
+    }
+    try {
+      const url = new URL('https://api.coinstats.app/v1/wallet/pl/history');
+      url.searchParams.set('address', context.address);
+      url.searchParams.set('connectionId', context.connectionId);
+      url.searchParams.set('range', range);
+      url.searchParams.set('interval', interval);
+      url.searchParams.set('currency', 'USD');
+      const data = await readCoinStatsJson(url, context.apiKey);
+      res.json({ ...data, source: 'coinstats' });
+    } catch (error: any) {
+      res.status(error?.status || 502).json({ error: error?.message || 'Impossible de récupérer l’historique PnL CoinStats.' });
+    }
+  });
+
+  // Credit usage is free and lets Meridian show a live budget meter.
+  app.get('/api/coinstats/usage', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const apiKey = getDecryptedProviderKey(req, 'coinstats');
+    if (!apiKey) {
+      res.status(400).json({ error: 'Ajoutez votre clé CoinStats dans le gestionnaire de clés Meridian.' });
+      return;
+    }
+    try {
+      const url = new URL('https://api.coinstats.app/v1/usage/credits');
+      const data = await readCoinStatsJson(url, apiKey);
+      res.json(data);
+    } catch (error: any) {
+      res.status(error?.status || 502).json({ error: error?.message || 'Impossible de lire le quota CoinStats.' });
+    }
+  });
+
   app.post('/api/market/coinstats/quotes', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('Vary', 'Cookie');
