@@ -16,14 +16,17 @@ import { filterZeroAndDustTokens } from './dustFilter';
 
 const ACTIVE_CHAIN_ORDER: ActiveChainId[] = ['base', 'solana', 'robinhood'];
 
+export function areWalletReadsComplete(
+  results: Pick<ChainFetchResult, 'source' | 'error' | 'apiKeyMissing'>[]
+): boolean {
+  return results.every((result) => result.source !== 'unavailable' && !result.error && !result.apiKeyMissing);
+}
+
 export function isPortfolioDataComplete(
   results: Pick<ChainFetchResult, 'source' | 'error' | 'apiKeyMissing'>[],
   unpricedTokenCount: number
 ): boolean {
-  return (
-    unpricedTokenCount === 0 &&
-    results.every((result) => result.source !== 'unavailable' && !result.error && !result.apiKeyMissing)
-  );
+  return unpricedTokenCount === 0 && areWalletReadsComplete(results);
 }
 
 export function calculatePortfolio24hChange(
@@ -149,6 +152,7 @@ export async function aggregatePortfolio(
       holdings: [],
       unpricedTokenCount: 0,
       portfolioDataComplete: true,
+      walletDataComplete: true,
       allocations: ACTIVE_CHAIN_ORDER.map((chain) => ({
         chain,
         name: ALL_CHAINS[chain].name,
@@ -311,10 +315,8 @@ export async function aggregatePortfolio(
     options?.dustThresholdUsd
   );
   let unpricedTokenCount = holdings.filter((holding) => holding.priceUsd === null).length;
-  let portfolioDataComplete = isPortfolioDataComplete(
-    chainResults.map(({ result }) => result),
-    unpricedTokenCount
-  );
+  const walletDataComplete = areWalletReadsComplete(chainResults.map(({ result }) => result));
+  let portfolioDataComplete = walletDataComplete && unpricedTokenCount === 0;
 
   let totalValueUsd = 0;
   const valueByChain: Record<ActiveChainId, number> = {
@@ -368,7 +370,9 @@ export async function aggregatePortfolio(
 
   const now = Date.now();
   const signature = buildWalletSignature(activeWallets);
-  if (signature && portfolioDataComplete) {
+  // A missing price should not stop the history curve: save the verified subtotal
+  // as a clearly marked partial point. A failed wallet read still blocks snapshots.
+  if (signature && walletDataComplete) {
     const snapshot: PortfolioSnapshot = {
       timestamp: now,
       totalValueUsd,
@@ -376,6 +380,8 @@ export async function aggregatePortfolio(
       solanaValueUsd: valueByChain.solana,
       robinhoodValueUsd: valueByChain.robinhood,
       walletSignature: signature,
+      isPartial: unpricedTokenCount > 0,
+      unpricedTokenCount,
     };
     await savePortfolioSnapshot(snapshot);
   }
@@ -388,6 +394,7 @@ export async function aggregatePortfolio(
     holdings,
     unpricedTokenCount,
     portfolioDataComplete,
+    walletDataComplete,
     allocations,
     dustStats,
     lastUpdatedAt: now,
