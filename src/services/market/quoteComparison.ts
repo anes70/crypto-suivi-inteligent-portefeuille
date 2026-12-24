@@ -1,3 +1,4 @@
+import type { ActiveChainId } from '../../types/chain';
 import type { CoinMarketCapQuote } from './coinmarketcap';
 import type { CoinStatsQuote } from './coinstats';
 
@@ -5,43 +6,65 @@ function normalizeAssetName(value: string | null | undefined): string {
   return value?.trim().toLowerCase().replace(/\s+/g, ' ') ?? '';
 }
 
+type AssetIdentity = {
+  chain: ActiveChainId;
+  symbol: string;
+  name: string;
+  address: string;
+  isNative: boolean;
+};
+
+function normalizeContractAddress(chain: ActiveChainId, address: string): string {
+  const trimmed = address.trim();
+  // Solana mint addresses are base58 and case-sensitive. EVM addresses are not.
+  return chain === 'solana' ? trimmed : trimmed.toLowerCase();
+}
+
 export function resolveComparableCoinStatsQuote(
   cmcQuote: CoinMarketCapQuote | null,
   coinStatsQuotes: CoinStatsQuote[],
-  asset: { symbol: string; name: string; address: string; isNative: boolean },
+  asset: AssetIdentity,
 ): CoinStatsQuote | null {
   if (!cmcQuote || cmcQuote.symbol.trim().toUpperCase() !== asset.symbol.trim().toUpperCase()) return null;
-  const expectedName = normalizeAssetName(cmcQuote.name);
-  if (!expectedName || expectedName !== normalizeAssetName(asset.name)) return null;
-
-  const matches = coinStatsQuotes.filter((quote) => {
-    if (quote.symbol.trim().toUpperCase() !== cmcQuote.symbol.trim().toUpperCase()) return false;
-    if (normalizeAssetName(quote.name) !== expectedName) return false;
-    if (asset.isNative) return true;
-    const expectedAddress = asset.address.trim().toLowerCase();
-    return Boolean(expectedAddress) && quote.contractAddresses.some(
-      (address) => address.trim().toLowerCase() === expectedAddress,
-    );
-  });
-
-  return matches.length === 1 ? matches[0] : null;
+  const match = resolveCoinStatsQuoteForAsset(coinStatsQuotes, asset);
+  if (!match) return null;
+  // Contract identity is stronger than display-name spelling for non-native assets.
+  if (asset.isNative && normalizeAssetName(match.name) !== normalizeAssetName(cmcQuote.name)) return null;
+  return match;
 }
 
 export function resolveCoinStatsQuoteForAsset(
   coinStatsQuotes: CoinStatsQuote[],
-  asset: { symbol: string; name: string; address: string; isNative: boolean },
+  asset: AssetIdentity,
 ): CoinStatsQuote | null {
   const expectedSymbol = asset.symbol.trim().toUpperCase();
   const expectedName = normalizeAssetName(asset.name);
   if (!expectedSymbol || !expectedName) return null;
-  const matches = coinStatsQuotes.filter((quote) => {
-    if (quote.symbol.trim().toUpperCase() !== expectedSymbol) return false;
-    if (normalizeAssetName(quote.name) !== expectedName) return false;
-    if (asset.isNative) return true;
-    const expectedAddress = asset.address.trim().toLowerCase();
-    return Boolean(expectedAddress) && Array.isArray(quote.contractAddresses) &&
-      quote.contractAddresses.some((address) => address.trim().toLowerCase() === expectedAddress);
-  });
+
+  if (!asset.isNative) {
+    const expectedAddress = normalizeContractAddress(asset.chain, asset.address);
+    if (!expectedAddress) return null;
+    const contractMatches = coinStatsQuotes.filter((quote) =>
+      Array.isArray(quote.contractAddresses) &&
+      quote.contractAddresses.some((address) =>
+        normalizeContractAddress(asset.chain, address) === expectedAddress
+      )
+    );
+    if (contractMatches.length === 1) return contractMatches[0];
+    if (contractMatches.length > 1) {
+      const disambiguated = contractMatches.filter((quote) =>
+        quote.symbol.trim().toUpperCase() === expectedSymbol &&
+        normalizeAssetName(quote.name) === expectedName
+      );
+      return disambiguated.length === 1 ? disambiguated[0] : null;
+    }
+    return null;
+  }
+
+  const matches = coinStatsQuotes.filter((quote) =>
+    quote.symbol.trim().toUpperCase() === expectedSymbol &&
+    normalizeAssetName(quote.name) === expectedName
+  );
   return matches.length === 1 ? matches[0] : null;
 }
 
