@@ -2202,6 +2202,57 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
     }
   });
 
+  const coinStatsMarketOverviewCache = new Map<string, { timestamp: number; data: any }>();
+  app.post('/api/market/coinstats/overview', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const apiKey = getDecryptedProviderKey(req, 'coinstats');
+    if (!apiKey) {
+      res.status(400).json({ error: 'Ajoutez votre clé CoinStats dans les paramètres Meridian.' });
+      return;
+    }
+    const cached = coinStatsMarketOverviewCache.get('global');
+    if (cached && Date.now() - cached.timestamp < 60_000) {
+      res.json({ ...cached.data, cached: true });
+      return;
+    }
+    try {
+      const headers = { Accept: 'application/json', 'X-API-KEY': apiKey };
+      const [marketResponse, coinsResponse] = await Promise.all([
+        fetch('https://api.coinstats.app/v1/markets', { headers, signal: AbortSignal.timeout(10_000) }),
+        fetch('https://api.coinstats.app/v1/coins?limit=5&sortBy=marketCap&sortDir=desc&currency=USD', { headers, signal: AbortSignal.timeout(10_000) }),
+      ]);
+      if (!marketResponse.ok || !coinsResponse.ok) {
+        const failed = !marketResponse.ok ? marketResponse : coinsResponse;
+        const body = await failed.text().catch(() => '');
+        const status = failed.status === 429 ? 429 : 502;
+        res.status(status).json({ error: failed.status === 401 || failed.status === 403
+          ? 'CoinStats a refusé la clé ou ses permissions.'
+          : failed.status === 429
+            ? 'Limite de crédits ou de requêtes CoinStats atteinte.'
+            : `CoinStats marché indisponible (HTTP ${failed.status}).` });
+        return;
+      }
+      const [market, coinsPayload] = await Promise.all([marketResponse.json(), coinsResponse.json()]);
+      const coins = Array.isArray(coinsPayload?.result) ? coinsPayload.result.slice(0, 5).map((coin: any) => ({
+        id: typeof coin.id === 'string' ? coin.id : null,
+        name: typeof coin.name === 'string' ? coin.name : '',
+        symbol: typeof coin.symbol === 'string' ? coin.symbol : '',
+        priceUsd: typeof coin.price === 'number' ? coin.price : null,
+        change24h: typeof coin.priceChange1d === 'number' ? coin.priceChange1d : null,
+        marketCapUsd: typeof coin.marketCap === 'number' ? coin.marketCap : null,
+        icon: typeof coin.icon === 'string' ? coin.icon : null,
+      })) : [];
+      const data = { source: 'coinstats', fetchedAt: Date.now(), market, coins };
+      coinStatsMarketOverviewCache.set('global', { timestamp: Date.now(), data });
+      res.json({ ...data, cached: false });
+    } catch (error: any) {
+      res.status(502).json({ error: error?.name === 'TimeoutError'
+        ? 'La requête marché CoinStats a expiré.'
+        : 'Impossible de récupérer le marché CoinStats.' });
+    }
+  });
+
   app.post('/api/market/coinstats/quotes', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('Vary', 'Cookie');
