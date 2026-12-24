@@ -471,7 +471,7 @@ async function callGroqAnalyze(
     } catch {
       providerMessage = rawError;
     }
-    const safeMessage = providerMessage.replace(/https?:\\/\\/\\S+/g, '[URL]').replace(/[\\r\\n\\t]+/g, ' ').trim().slice(0, 220);
+    const safeMessage = providerMessage.replace(/https?:\/\/\S+/g, '[URL]').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 220);
     if (response.status === 404) {
       const modelIssue = /model_not_found|model_decommissioned|model.*not found|model.*decommission/i.test(`${providerCode} ${safeMessage}`);
       const detail = providerCode ? `Code Groq : ${providerCode}. ` : '';
