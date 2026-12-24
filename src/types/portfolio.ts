@@ -40,7 +40,7 @@ export interface ChainAllocation {
   valueUsd: number;
   percentage: number;
   tokenCount: number;
-  source: 'alchemy' | 'helius' | 'public-rpc' | 'unavailable' | 'idle';
+  source: 'alchemy' | 'helius' | 'coinstats' | 'public-rpc' | 'unavailable' | 'idle';
   apiKeyMissing: boolean;
   apiKeyName: string | null;
   error?: string;
