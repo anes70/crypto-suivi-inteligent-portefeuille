@@ -1066,8 +1066,8 @@ export function AiQuantPanel({
                 <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
                   <p className="font-semibold text-blue-700 dark:text-blue-300">Calibrage volatilité · ATR(14)</p>
                   <p className="mt-1">ATR {activeAnalysis.levelCalibration.atrPercent.toFixed(2)} % · {activeAnalysis.levelCalibration.timeframe} · {activeAnalysis.levelCalibration.sector} · risque {activeAnalysis.levelCalibration.riskLevel} · {activeAnalysis.levelCalibration.horizon.toLowerCase()}.</p>
-                  <p className="mt-1">Distances minimales appliquées : stop −{activeAnalysis.levelCalibration.stopLossDistancePct.toFixed(2)} % · cible +{activeAnalysis.levelCalibration.targetDistancePct.toFixed(2)} % · take-profit +{activeAnalysis.levelCalibration.takeProfitDistancePct.toFixed(2)} %.</p>
-                  <p className="mt-1">{activeAnalysis.levelCalibration.adjusted ? 'Les niveaux trop proches ont été élargis automatiquement.' : 'Les niveaux proposés respectaient déjà les distances minimales.'}{activeAnalysis.levelCalibration.capped ? ' Une limite de sécurité a plafonné une distance extrême : prudence renforcée.' : ''}</p>
+                  <p className="mt-1">Distances finales retenues : stop −{activeAnalysis.levelCalibration.stopLossDistancePct.toFixed(2)} % · cible +{activeAnalysis.levelCalibration.targetDistancePct.toFixed(2)} % · take-profit +{activeAnalysis.levelCalibration.takeProfitDistancePct.toFixed(2)} %.</p>
+                  <p className="mt-1">{activeAnalysis.levelCalibration.adjusted ? 'Les niveaux trop proches ont été élargis automatiquement.' : 'Les niveaux proposés respectaient déjà les seuils de volatilité.'}{activeAnalysis.levelCalibration.capped ? ' Une limite de sécurité a plafonné une distance extrême : prudence renforcée.' : ''}</p>
                 </div>
               ) : (
                 <p className="text-[11px] text-amber-700 dark:text-amber-300">ATR(14) indisponible : les niveaux n’ont pas pu être recalibrés sur la volatilité réelle.</p>
