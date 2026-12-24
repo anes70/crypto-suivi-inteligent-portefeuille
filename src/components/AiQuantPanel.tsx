@@ -70,6 +70,7 @@ interface AiQuantPanelProps {
   socialAnalysis: SocialPulseAnalysis | null;
   apiConfig: ApiConfigStatus | null;
   onGoToConfig: () => void;
+  onGoToManage: () => void;
 }
 
 function getDecisionStyle(decision: AiDecision): {
@@ -180,6 +181,7 @@ export function AiQuantPanel({
   socialAnalysis,
   apiConfig,
   onGoToConfig,
+  onGoToManage,
 }: AiQuantPanelProps) {
   const [history, setHistory] = useState<AiTokenAnalysis[]>(() =>
     loadTokenAiHistory(holding.chain, holding.address)
@@ -970,19 +972,19 @@ export function AiQuantPanel({
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">Poids actuel</p>
                   <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
-                    {portfolioFit.currentWeightPct === null ? '—' : `${portfolioFit.currentWeightPct.toFixed(1)} %`}
+                    {portfolioFit.currentWeightPct === null ? '—' : `${portfolioDataComplete ? '' : '≈ '}${portfolioFit.currentWeightPct.toFixed(1)} %`}
                   </p>
                 </div>
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">Achat suggéré</p>
                   <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
-                    {portfolioFit.suggestedBuyPct.toFixed(2)} % du portefeuille
+                    {portfolioFit.status === 'eligible' ? `${portfolioFit.suggestedBuyPct.toFixed(2)} % du portefeuille` : 'Non proposé'}
                   </p>
                 </div>
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">Équivalent indicatif</p>
                   <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
-                    {formatSuggestedUsd(portfolioFit.suggestedAmountUsd)}
+                    {portfolioFit.status === 'eligible' ? formatSuggestedUsd(portfolioFit.suggestedAmountUsd) : '—'}
                   </p>
                 </div>
               </div>
@@ -1024,6 +1026,18 @@ export function AiQuantPanel({
                 </div>
               )}
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{portfolioFit.reason}</p>
+              {pnl.avgBuyPriceUsd === null && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-500/5 p-3">
+                  <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">PMA absent : le poids actuel reste calculable, mais le ROI et les prises de profits ne peuvent pas être vérifiés.</p>
+                  <button type="button" onClick={onGoToManage} className="rounded-md border border-amber-500/40 px-3 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-500/10">Renseigner le PMA</button>
+                </div>
+              )}
+              {!portfolioDataComplete && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-500/5 p-3">
+                  <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">Des soldes ou des cours manquent : le poids affiché est une estimation sur la partie valorisée.</p>
+                  <button type="button" onClick={onGoToConfig} className="rounded-md border border-amber-500/40 px-3 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-500/10">Vérifier les sources API</button>
+                </div>
+              )}
               <p className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
                 Règles provisoires : renforcement uniquement si les scores technique, marché et qualité du risque sont tous suffisants, avec au moins 75 % de couverture ; prise de profits seulement si le ROI atteint 20 % ou si le RSI atteint 70 avec un ROI positif ; vente seulement si au moins une catégorie quantitative confirme une faiblesse. Une sortie totale exige deux catégories faibles et une confiance élevée. Plafond de concentration : 50 % par actif ; proposition de base : 1 % du portefeuille. Seuils non validés par backtest ; aucun ordre n'est exécuté automatiquement.
               </p>
