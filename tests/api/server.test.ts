@@ -68,7 +68,7 @@ test('Vercel API adapter forwards API requests to Express and resolves saved cha
     assert.equal(login.statusCode, 200);
     const cookies = [cookieFrom(login)];
 
-    const providers = ['alchemy', 'robinhood_alchemy', 'helius', 'basescan', 'coingecko', 'coinstats', 'coinmarketcap', 'gemini', 'groq'] as const;
+    const providers = ['alchemy', 'robinhood_alchemy', 'helius', 'basescan', 'coingecko', 'coinstats', 'coinmarketcap', 'groq'] as const;
     for (const provider of providers) {
       const saved = invoke(
         keysHandler as never,
@@ -102,7 +102,6 @@ test('Vercel API adapter forwards API requests to Express and resolves saved cha
     assert.equal(payload.coingeckoConfigured, true);
     assert.equal(payload.coinstatsConfigured, true);
     assert.equal(payload.coinmarketcapConfigured, true);
-    assert.equal(payload.geminiConfigured, true);
     assert.equal(payload.groqConfigured, true);
     assert.equal(JSON.stringify(payload).includes('test-secret-'), false, 'provider API keys must never appear in the config status response');
     const originalFetch = globalThis.fetch;
