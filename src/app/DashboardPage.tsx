@@ -177,6 +177,11 @@ export function DashboardPage({
                   Lecture de portefeuille incomplète : au moins un réseau ou portefeuille n’a pas pu être vérifié. Les nouveaux points historiques restent suspendus pour éviter une courbe trompeuse.
                 </p>
               )}
+              {portfolio.warnings?.map((warning) => (
+                <p key={warning} role="status" className="mt-2 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+                  CoinStats : {warning}
+                </p>
+              ))}
               {portfolio.walletDataComplete && portfolio.unpricedTokenCount > 0 && (
                 <p className="mt-2 text-xs leading-relaxed text-amber-600 dark:text-amber-400">
                   Historique partiel : les actifs sans cours fiable sont exclus de la valeur enregistrée. Les points sont conservés, mais le total peut être sous-estimé ; le PnL périodique reste suspendu.
