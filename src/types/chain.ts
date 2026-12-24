@@ -37,6 +37,8 @@ export interface ChainFetchResult {
   apiKeyMissing: boolean;
   apiKeyName: string | null;
   error?: string;
+  coinstatsStatus?: 'ok' | 'partial' | 'rate-limited' | 'unauthorized' | 'unavailable';
+  coinstatsWarning?: string;
   tokens: RawChainToken[];
 }
 
