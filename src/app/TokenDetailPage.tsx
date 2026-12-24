@@ -163,6 +163,7 @@ export function TokenDetailPage({
   const [coinStatsQuotes, setCoinStatsQuotes] = useState<CoinStatsQuote[]>([]);
   const [coinStatsLoading, setCoinStatsLoading] = useState(false);
   const [coinStatsError, setCoinStatsError] = useState<string | null>(null);
+  const [coinStatsNotMapped, setCoinStatsNotMapped] = useState(false);
   const [coinGeckoQuote, setCoinGeckoQuote] = useState<CoinGeckoMarketQuote | null>(null);
   const [coinGeckoLoading, setCoinGeckoLoading] = useState(false);
   const [coinGeckoError, setCoinGeckoError] = useState<string | null>(null);
@@ -357,12 +358,13 @@ export function TokenDetailPage({
   const handleLoadCoinStatsQuote = async () => {
     setCoinStatsLoading(true);
     setCoinStatsError(null);
+    setCoinStatsNotMapped(false);
     try {
-      const quotes = await fetchCoinStatsQuotes(holding.symbol, holding.isNative ? undefined : holding.address);
-      setCoinStatsQuotes(quotes);
+      const quotes = await fetchCoinStatsQuotes(holding.symbol, holding.chain, holding.isNative ? undefined : holding.address);
       const matchingQuote = resolveCoinStatsQuoteForAsset(quotes, {
         symbol: holding.symbol, name: holding.name, address: holding.address, isNative: holding.isNative,
       });
+      setCoinStatsQuotes(matchingQuote ? [matchingQuote] : []);
       if (matchingQuote) {
         saveMarketQuoteObservation({
           assetKey: marketHistoryAssetKey,
@@ -372,9 +374,13 @@ export function TokenDetailPage({
           marketUpdatedAt: null,
         });
       }
-      if (quotes.length === 0) setCoinStatsError(`CoinStats ne retourne aucun actif pour ${holding.symbol}.`);
+      if (!matchingQuote) {
+        setCoinStatsNotMapped(true);
+        setCoinStatsError(`CoinStats ne référence pas de contrat correspondant à ${holding.symbol} sur ${getChainLabel(holding.chain)}. Ce n’est pas une panne du prix on-chain : Meridian conserve le cours DexScreener / portefeuille comme référence et désactive uniquement la comparaison CoinStats.`);
+      }
     } catch (error: any) {
       setCoinStatsError(error?.message || 'Erreur CoinStats.');
+      setCoinStatsNotMapped(false);
       setCoinStatsQuotes([]);
     } finally {
       setCoinStatsLoading(false);
@@ -709,7 +715,7 @@ export function TokenDetailPage({
               {coinStatsLoading ? 'Chargement…' : coinStatsQuotes.length ? 'Actualiser CoinStats' : 'Comparer avec CoinStats'}
             </button>
           </div>
-          {coinStatsError && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{coinStatsError}</p>}
+          {coinStatsError && <p role={coinStatsNotMapped ? 'status' : 'alert'} className={coinStatsNotMapped ? 'text-xs text-slate-600 dark:text-slate-300' : 'text-xs text-amber-700 dark:text-amber-300'}>{coinStatsError}</p>}
           {coinStatsQuotes.length > 0 && (
             <div className="space-y-2">
               {coinStatsQuotes.map((quote) => (
