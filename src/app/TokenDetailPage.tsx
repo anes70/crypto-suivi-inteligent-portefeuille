@@ -1126,6 +1126,7 @@ export function TokenDetailPage({
           socialAnalysis={socialPulse?.analysis ?? null}
           apiConfig={apiConfig}
           onGoToConfig={onGoToConfig}
+          onGoToManage={() => setActiveTab('manage')}
         />
       ) : activeTab === 'social' ? (
         <CommunityPulsePanel
