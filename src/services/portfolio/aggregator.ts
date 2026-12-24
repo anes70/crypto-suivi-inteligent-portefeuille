@@ -254,7 +254,7 @@ export async function aggregatePortfolio(
     for (const token of result.tokens) {
       const lookupKey = isEvmChain(chain) ? token.address.toLowerCase() : token.address;
       const dex = chainPriceMap[lookupKey];
-      const candidatePriceUsd = dex?.priceUsd ?? token.priceUsd ?? null;
+      const candidatePriceUsd = token.priceUsd ?? dex?.priceUsd ?? null;
       const candidateValueUsd =
         candidatePriceUsd !== null ? token.balance * candidatePriceUsd : 0;
       const valuationValid =
@@ -262,7 +262,7 @@ export async function aggregatePortfolio(
         Number.isFinite(candidateValueUsd) &&
         candidateValueUsd >= 0;
       const priceUsd = valuationValid ? candidatePriceUsd : null;
-      const priceChange24h = priceUsd !== null ? dex?.priceChange24h ?? token.priceChange24h ?? null : null;
+      const priceChange24h = priceUsd !== null ? token.priceChange24h ?? dex?.priceChange24h ?? null : null;
       const valueUsd = valuationValid ? candidateValueUsd : 0;
 
       const resolvedSymbol = token.isNative
