@@ -235,6 +235,7 @@ export async function aggregatePortfolio(
       apiKeyMissing: boolean;
       apiKeyName: string | null;
       error?: string;
+      coinstatsWarning?: string;
     }
   > = {
     base: { hasWallet: false, source: 'idle', apiKeyMissing: false, apiKeyName: null },
@@ -259,6 +260,7 @@ export async function aggregatePortfolio(
         tracker.error = [...existingErrors, result.error].filter(Boolean).join(' | ');
       }
     }
+    if (result.coinStatsWarning) tracker.coinStatsWarning = result.coinStatsWarning;
 
     const chainPriceMap = pricesByChain[chain];
     for (const token of result.tokens) {
@@ -365,6 +367,7 @@ export async function aggregatePortfolio(
       apiKeyMissing: tracker.apiKeyMissing,
       apiKeyName: tracker.apiKeyName,
       error: tracker.error,
+      coinstatsWarning: tracker.coinstatsWarning,
     };
   });
 
@@ -395,6 +398,7 @@ export async function aggregatePortfolio(
     unpricedTokenCount,
     portfolioDataComplete,
     walletDataComplete,
+    warnings: [...new Set(chainResults.map(({ result }) => result.coinStatsWarning).filter((warning): warning is string => Boolean(warning)))],
     allocations,
     dustStats,
     lastUpdatedAt: now,
