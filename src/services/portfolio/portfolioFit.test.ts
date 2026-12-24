@@ -26,6 +26,8 @@ function input(weightValue: number, overrides: Partial<PortfolioFitInput> = {}) 
     allHoldings: [holding],
     totalPortfolioUsd: 1_000,
     portfolioDataComplete: true,
+    walletDataComplete: true,
+    unpricedTokenCount: 0,
     decision: 'RENFORCER',
     potentialScore: 80,
     riskScore: 30,
@@ -71,10 +73,30 @@ test('does not suggest a purchase when the asset decision is not RENFORCER', () 
   assert.equal(result.suggestedBuyPct, 0);
 });
 
-test('blocks when portfolio data is incomplete', () => {
-  const result = calculatePortfolioFit(input(300, { portfolioDataComplete: false }));
+test('shows a maximum known weight but does not size a buy when unrelated assets are unpriced', () => {
+  const result = calculatePortfolioFit(input(300, { portfolioDataComplete: false, unpricedTokenCount: 2 }));
   assert.equal(result.status, 'unavailable');
-  assert.equal(result.suggestedBuyPct, 0);
+  assert.equal(result.currentWeightPct, 30);
+  assert.equal(result.currentWeightIsUpperBound, true);
+  assert.equal(result.suggestedBuyPct, null);
+  assert.equal(result.suggestedAmountUsd, null);
+  assert.match(result.reason, /borne haute/);
+});
+
+test('hides the portfolio weight when a wallet read is incomplete', () => {
+  const result = calculatePortfolioFit(input(300, { walletDataComplete: false }));
+  assert.equal(result.status, 'unavailable');
+  assert.equal(result.currentWeightPct, null);
+  assert.equal(result.suggestedBuyPct, null);
+  assert.match(result.reason, /Lecture portefeuille incomplète/);
+});
+
+test('does not calculate a weight when the selected asset itself has no reliable price', () => {
+  const unpriced = { ...btc, valueUsd: 0, priceUsd: null };
+  const result = calculatePortfolioFit(input(0, { holding: unpriced, allHoldings: [unpriced] }));
+  assert.equal(result.status, 'unavailable');
+  assert.equal(result.currentWeightPct, null);
+  assert.match(result.reason, /cours de cet actif n’est pas fiable/);
 });
 
 test('reduces the suggested allocation as risk approaches the rejection threshold', () => {
@@ -176,7 +198,7 @@ test('keeps sell sizing available even when composite buy coverage is insufficie
 test('does not use a stale AI analysis to suggest buying or selling sizes', () => {
   const buy = calculatePortfolioFit(input(300, { analysisIsFresh: false }));
   assert.equal(buy.status, 'unavailable');
-  assert.equal(buy.suggestedBuyPct, 0);
+  assert.equal(buy.suggestedBuyPct, null);
 
   const sell = calculatePortfolioFit(input(300, {
     decision: 'PRENDRE PROFITS',
@@ -246,7 +268,7 @@ test('uses RSI for profit-taking only when the position has a positive return', 
 test('does not size a buy or sell when quantitative coverage is outside 0-100%', () => {
   const invalidHigh = calculatePortfolioFit(input(300, { compositeCoveragePct: 150 }));
   assert.equal(invalidHigh.status, 'unavailable');
-  assert.equal(invalidHigh.suggestedBuyPct, 0);
+  assert.equal(invalidHigh.suggestedBuyPct, null);
   assert.equal(invalidHigh.suggestedSellPct, 0);
 
   const invalidInfinite = calculatePortfolioFit(input(300, {
