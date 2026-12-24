@@ -441,7 +441,54 @@ async function callGroqAnalyze(
         body: JSON.stringify({
           model: GROQ_MODEL,
           temperature: 0.2,
-          response_format: { type: 'json_object' },
+          max_completion_tokens: 2200,
+          response_format: {
+            type: 'json_schema',
+            json_schema: {
+              name: 'meridian_token_analysis',
+              strict: true,
+              schema: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  decision: { type: 'string', enum: ['CONSERVER', 'RENFORCER', 'VENDRE', 'PRENDRE PROFITS', 'ATTENDRE', 'ÉVITER'] },
+                  summary: { type: 'string' },
+                  scores: {
+                    type: 'object', additionalProperties: false,
+                    properties: {
+                      confidence: { type: 'integer' },
+                      risk: { type: 'integer' },
+                      potential: { type: 'integer' },
+                      reinforcementStrength: { type: 'integer' },
+                      horizon: { type: 'string', enum: ['Court terme', 'Moyen terme', 'Long terme'] }
+                    },
+                    required: ['confidence', 'risk', 'potential', 'reinforcementStrength', 'horizon']
+                  },
+                  priceLevels: {
+                    type: 'object', additionalProperties: false,
+                    properties: {
+                      targetPriceUsd: { type: 'number' },
+                      takeProfitUsd: { type: 'number' },
+                      stopLossUsd: { type: 'number' },
+                      idealBuyZone: {
+                        type: 'object', additionalProperties: false,
+                        properties: { minUsd: { type: 'number' }, maxUsd: { type: 'number' } },
+                        required: ['minUsd', 'maxUsd']
+                      },
+                      dangerZone: {
+                        type: 'object', additionalProperties: false,
+                        properties: { minUsd: { type: 'number' }, maxUsd: { type: 'number' } },
+                        required: ['minUsd', 'maxUsd']
+                      }
+                    },
+                    required: ['targetPriceUsd', 'takeProfitUsd', 'stopLossUsd', 'idealBuyZone', 'dangerZone']
+                  },
+                  reasoning: { type: 'array', items: { type: 'string' } }
+                },
+                required: ['decision', 'summary', 'scores', 'priceLevels', 'reasoning']
+              }
+            }
+          },
           include_reasoning: false,
           messages: [
             { role: 'system', content: buildSystemInstruction() },
