@@ -126,6 +126,8 @@ export function isValidPortfolioSnapshot(value: unknown): value is PortfolioSnap
     hasValidNumber(snapshot.baseValueUsd) &&
     hasValidNumber(snapshot.solanaValueUsd) &&
     (snapshot.robinhoodValueUsd === undefined || hasValidNumber(snapshot.robinhoodValueUsd)) &&
+    (snapshot.isPartial === undefined || typeof snapshot.isPartial === 'boolean') &&
+    (snapshot.unpricedTokenCount === undefined || (Number.isInteger(snapshot.unpricedTokenCount) && snapshot.unpricedTokenCount >= 0)) &&
     typeof snapshot.walletSignature === 'string' &&
     snapshot.walletSignature.trim().length > 0
   );
