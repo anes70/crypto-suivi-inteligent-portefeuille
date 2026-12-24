@@ -252,7 +252,8 @@ export function computePortfolioPnlSummary(
       snapshots,
       WEEK_MS,
       undefined,
-      portfolio.portfolioDataComplete
+      portfolio.portfolioDataComplete,
+      incompleteNote
     ),
     monthly: buildSnapshotPeriodMetric(
       'PnL 30j',
@@ -260,7 +261,8 @@ export function computePortfolioPnlSummary(
       snapshots,
       MONTH_MS,
       undefined,
-      portfolio.portfolioDataComplete
+      portfolio.portfolioDataComplete,
+      incompleteNote
     ),
   };
 }
