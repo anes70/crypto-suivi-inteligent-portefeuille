@@ -63,10 +63,10 @@ export function DashboardPage({
   const isUp = portfolio.change24hUsd >= 0;
 
   const missingEnvKeys: string[] = [];
-  if (apiConfig && !apiConfig.alchemyConfigured) {
+  if (apiConfig && !apiConfig.coinstatsConfigured && !apiConfig.alchemyConfigured) {
     missingEnvKeys.push('NEXT_PUBLIC_ALCHEMY_API_KEY');
   }
-  if (apiConfig && !apiConfig.heliusConfigured) {
+  if (apiConfig && !apiConfig.coinstatsConfigured && !apiConfig.heliusConfigured) {
     missingEnvKeys.push('NEXT_PUBLIC_HELIUS_API_KEY');
   }
 
@@ -103,10 +103,10 @@ export function DashboardPage({
           title="Clé API requise"
           description={
             !apiConfig?.alchemyConfigured && !apiConfig?.heliusConfigured
-              ? 'Les clés gratuites Alchemy (Base ERC-20 complet) et Helius (Solana SPL fiable) ne sont pas configurées dans votre .env. Le mode RPC public Base reste actif pour ETH et les actifs principaux.'
+              ? 'CoinStats est la source principale recommandée. Sans sa clé, configurez Alchemy pour Base et Helius pour Solana afin d’obtenir une découverte de tokens plus complète.'
               : !apiConfig?.alchemyConfigured
-                ? 'Clé Alchemy manquante dans .env : Base utilise le RPC public (ETH + tokens principaux). Ajoutez la clé gratuite pour la découverte ERC-20 exhaustive.'
-                : 'Clé Helius manquante dans .env : Solana utilise le RPC public qui peut limiter les requêtes. Ajoutez une clé Helius Free Tier dans .env.'
+                ? 'CoinStats n’est pas configuré et Alchemy manque : Base utilise le RPC public, avec une découverte ERC-20 limitée.'
+                : 'CoinStats n’est pas configuré et Helius manque : la découverte SPL repose sur le RPC public, avec des limites possibles.'
           }
           envKeyNames={missingEnvKeys}
           onGoToConfig={onGoToConfig}
@@ -114,7 +114,7 @@ export function DashboardPage({
       )}
 
       {/* Discreet optional indicator for Robinhood Chain Alchemy API key */}
-      {apiConfig && !apiConfig.robinhoodAlchemyConfigured && (
+      {apiConfig && !apiConfig.coinstatsConfigured && !apiConfig.robinhoodAlchemyConfigured && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/50 text-xs text-slate-600 dark:text-slate-400">
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-2 h-2 rounded-full bg-[#00C805] shrink-0" aria-hidden="true" />
@@ -124,7 +124,7 @@ export function DashboardPage({
               <code className="font-mono text-[11px] text-slate-800 dark:text-slate-200">
                 ROBINHOOD_ALCHEMY_API_KEY
               </code>{' '}
-              dans <code className="font-mono text-[11px]">.env</code> pour activer le suivi RPC dédié.
+              dans <code className="font-mono text-[11px]">.env</code> en secours si CoinStats est indisponible.
             </span>
           </div>
           <button
