@@ -20,25 +20,25 @@ const quote = (overrides: Partial<CoinStatsQuote> = {}): CoinStatsQuote => ({
   percentChange24h: null, percentChange7d: null, rank: null, ...overrides,
 });
 
-test('matches an EVM token only when its contract and exact name match', () => {
+test('matches an EVM token by exact contract even when the display name differs', () => {
   assert.equal(resolveComparableCoinStatsQuote(cmc, [quote()], {
-    symbol: 'EXT', name: 'Example Token', address: '0xAbC', isNative: false,
+    chain: 'base', symbol: 'EXT', name: 'Example Token', address: '0xAbC', isNative: false,
   })?.priceUsd, 10);
   assert.equal(resolveComparableCoinStatsQuote(cmc, [quote({ contractAddresses: ['0xdef'] })], {
-    symbol: 'EXT', name: 'Example Token', address: '0xabc', isNative: false,
+    chain: 'base', symbol: 'EXT', name: 'Example Token', address: '0xabc', isNative: false,
   }), null);
 });
 
 test('does not guess when no exact or unique match exists', () => {
-  const asset = { symbol: 'EXT', name: 'Example Token', address: '0xabc', isNative: false };
-  assert.equal(resolveComparableCoinStatsQuote(cmc, [quote({ name: 'Other Token' })], asset), null);
+  const asset = { chain: 'base', symbol: 'EXT', name: 'Example Token', address: '0xabc', isNative: false };
+  assert.equal(resolveComparableCoinStatsQuote(cmc, [quote({ name: 'Other Token' })], asset)?.id, 'ext');
   assert.equal(resolveComparableCoinStatsQuote(cmc, [quote(), quote({ id: 'ext-2' })], asset), null);
   assert.equal(resolveComparableCoinStatsQuote(null, [quote()], asset), null);
 });
 
 test('allows a native asset match by exact symbol and normalized name', () => {
   assert.equal(resolveComparableCoinStatsQuote(cmc, [quote({ contractAddresses: [] })], {
-    symbol: 'EXT', name: 'Example Token', address: 'native', isNative: true,
+    chain: 'base', chain: 'base', symbol: 'EXT', name: 'Example Token', address: 'native', isNative: true,
   })?.id, 'ext');
 });
 
@@ -116,10 +116,25 @@ test('classifies agreement only from two fresh, timestamped providers', () => {
 
 test('resolves a unique CoinStats asset without requiring a CMC quote', () => {
   const match = resolveCoinStatsQuoteForAsset([quote()], {
-    symbol: 'EXT', name: 'Example Token', address: '0xABC', isNative: false,
+    chain: 'base', symbol: 'EXT', name: 'Example Token', address: '0xABC', isNative: false,
   });
   assert.equal(match?.id, 'ext');
   assert.equal(resolveCoinStatsQuoteForAsset([quote(), quote({ id: 'ext-2' })], {
-    symbol: 'EXT', name: 'Example Token', address: '0xabc', isNative: false,
+    chain: 'base', symbol: 'EXT', name: 'Example Token', address: '0xabc', isNative: false,
   }), null);
+});
+
+
+test('keeps Solana mint addresses case-sensitive during CoinStats mapping', () => {
+  const mint = 'So11111111111111111111111111111111111111112';
+  const solQuote = quote({ symbol: 'JUPSOL', name: 'Jupiter Staked SOL', contractAddresses: [mint] });
+  const asset = {
+    chain: 'solana' as const,
+    symbol: 'JUPSOL',
+    name: 'Jupiter Staked SOL',
+    address: mint,
+    isNative: false,
+  };
+  assert.equal(resolveCoinStatsQuoteForAsset([solQuote], asset)?.symbol, 'JUPSOL');
+  assert.equal(resolveCoinStatsQuoteForAsset([quote({ contractAddresses: [mint.toLowerCase()] })], asset), null);
 });
