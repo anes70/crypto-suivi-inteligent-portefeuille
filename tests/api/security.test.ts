@@ -204,7 +204,7 @@ test('API key deletion clears the same scoped cookie', () => {
 test('all provider keys are encrypted and can only be decrypted server-side for an authenticated session', async () => {
   setup();
   const { getDecryptedProviderKey } = await import('../../api/keys');
-  const providers = ['coinstats', 'gemini', 'groq', 'coinmarketcap', 'coingecko', 'alchemy', 'robinhood_alchemy', 'helius', 'basescan'] as const;
+  const providers = ['coinstats', 'groq', 'coinmarketcap', 'coingecko', 'alchemy', 'robinhood_alchemy', 'helius', 'basescan'] as const;
   const login = invoke(authHandler as never, 'POST', { password: PASSWORD });
   const sessionCookie = cookieFrom(login);
   const encryptedCookies: string[] = [];

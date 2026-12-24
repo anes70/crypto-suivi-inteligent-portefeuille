@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import type { AnalyzeTokenPayload } from '../src/types/ai';
-import { AiProviderHttpError, assessAnalysisDataQuality, assessAnalysisSourceFreshness, sanitizeGeminiError, shouldFallbackFromGroq, validateSpotPriceLevels } from './analyzeRoute';
+import { assessAnalysisDataQuality, assessAnalysisSourceFreshness, validateSpotPriceLevels } from './analyzeRoute';
 
 function payload(): AnalyzeTokenPayload {
   return {
@@ -85,33 +85,6 @@ function payload(): AnalyzeTokenPayload {
 }
 
 
-
-test('sanitizes Gemini authentication, quota and upstream errors without echoing provider bodies', () => {
-  const authError = sanitizeGeminiError({ status: 401, message: 'secret provider response body' });
-  assert.match(authError.message, /Clé Gemini refusée/);
-  assert.doesNotMatch(authError.message, /secret provider response body/);
-
-  const quotaError = sanitizeGeminiError({ status: 429, message: 'private quota details' });
-  assert.match(quotaError.message, /quota Gemini atteint/);
-  assert.doesNotMatch(quotaError.message, /private quota details/);
-
-  const upstreamError = sanitizeGeminiError({ status: 503, message: 'internal stack trace' });
-  assert.match(upstreamError.message, /indisponibilité temporaire/);
-  assert.doesNotMatch(upstreamError.message, /internal stack trace/);
-});
-
-test('does not retry Groq authentication or request errors through Gemini', () => {
-  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 401, 'clé refusée')), false);
-  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 403, 'accès refusé')), false);
-  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 400, 'requête invalide')), false);
-});
-
-test('allows Groq fallback for throttling, temporary upstream failures and network errors', () => {
-  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 408, 'timeout')), true);
-  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 429, 'rate limited')), true);
-  assert.equal(shouldFallbackFromGroq(new AiProviderHttpError('Groq', 503, 'unavailable')), true);
-  assert.equal(shouldFallbackFromGroq(new TypeError('network failure')), true);
-});
 
 test('caps model confidence at 25 when all contextual data sections are unavailable', () => {
   const quality = assessAnalysisDataQuality(payload());
