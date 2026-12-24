@@ -63,12 +63,11 @@ export function DashboardPage({
   const activeWalletCount = wallets.filter((w) => w.enabled).length;
   const isUp = portfolio.change24hUsd >= 0;
 
+  // CoinStats is the primary provider. Alchemy and Helius are optional fallbacks,
+  // so their absence must never be presented as a required configuration.
   const missingEnvKeys: string[] = [];
-  if (apiConfig && !apiConfig.coinstatsConfigured && !apiConfig.alchemyConfigured) {
-    missingEnvKeys.push('Alchemy · Base');
-  }
-  if (apiConfig && !apiConfig.coinstatsConfigured && !apiConfig.heliusConfigured) {
-    missingEnvKeys.push('Helius · Solana');
+  if (apiConfig && !apiConfig.coinstatsConfigured) {
+    missingEnvKeys.push('CoinStats');
   }
 
   const pnlSummary = useMemo(
@@ -102,20 +101,14 @@ export function DashboardPage({
       {missingEnvKeys.length > 0 && (
         <ApiKeyRequiredCard
           title="Connexion API à compléter"
-          description={
-            !apiConfig?.alchemyConfigured && !apiConfig?.heliusConfigured
-              ? 'CoinStats est la source principale. Pour assurer le relais des données, ajoutez Alchemy · Base et Helius · Solana dans Assistant → Clés API et connexions.'
-              : !apiConfig?.alchemyConfigured
-                ? 'CoinStats n’est pas configuré et Alchemy · Base manque : Base utilise le RPC public, avec une découverte ERC-20 limitée. Ajoutez la clé dans Assistant → Clés API et connexions.'
-                : 'CoinStats n’est pas configuré et Helius · Solana manque : la découverte SPL repose sur le RPC public, avec des limites possibles. Ajoutez la clé dans Assistant → Clés API et connexions.'
-          }
+          description="CoinStats est la source principale des données de portefeuille. Sa clé n’est pas détectée pour cette session. Vérifiez son enregistrement dans Assistant → Clés API et connexions. Alchemy · Base et Helius · Solana restent des solutions de secours facultatives."
           envKeyNames={missingEnvKeys}
           onGoToConfig={onGoToConfig}
         />
       )}
 
       {/* Discreet optional indicator for Robinhood Chain Alchemy API key */}
-      {apiConfig && !apiConfig.coinstatsConfigured && !apiConfig.robinhoodAlchemyConfigured && (
+      {apiConfig?.coinstatsConfigured === true && !apiConfig.robinhoodAlchemyConfigured && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/50 text-xs text-slate-600 dark:text-slate-400">
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-2 h-2 rounded-full bg-[#00C805] shrink-0" aria-hidden="true" />
