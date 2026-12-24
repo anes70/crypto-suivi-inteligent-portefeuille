@@ -86,6 +86,7 @@ function portfolio(overrides: Partial<PortfolioSummary> = {}): PortfolioSummary 
     holdings: [],
     unpricedTokenCount: 0,
     portfolioDataComplete: true,
+    walletDataComplete: true,
     allocations: [],
     dustStats: { totalRawCount: 0, filteredZeroOrDustCount: 0, thresholdUsd: 0.01 },
     lastUpdatedAt: Date.now(),
