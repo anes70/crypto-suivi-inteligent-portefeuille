@@ -24,7 +24,7 @@ const VALID_HORIZONS: AiHorizon[] = [
   'Long terme',
 ];
 
-const GROQ_MODEL = 'llama-3.3-70b-versatile';
+const GROQ_MODEL = 'openai/gpt-oss-120b';
 
 export class AiProviderHttpError extends Error {
   constructor(
@@ -442,6 +442,7 @@ async function callGroqAnalyze(
           model: GROQ_MODEL,
           temperature: 0.2,
           response_format: { type: 'json_object' },
+          include_reasoning: false,
           messages: [
             { role: 'system', content: buildSystemInstruction() },
             { role: 'user', content: buildUserPrompt(payload, dataQuality) },
