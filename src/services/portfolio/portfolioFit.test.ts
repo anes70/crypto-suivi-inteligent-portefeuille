@@ -71,10 +71,14 @@ test('does not suggest a purchase when the asset decision is not RENFORCER', () 
   assert.equal(result.suggestedBuyPct, 0);
 });
 
-test('blocks when portfolio data is incomplete', () => {
+test('keeps current position weight visible but disables sizing when portfolio data is incomplete', () => {
   const result = calculatePortfolioFit(input(300, { portfolioDataComplete: false }));
   assert.equal(result.status, 'unavailable');
+  assert.equal(result.currentWeightPct, 30);
+  assert.equal(result.currentPositionUsd, 300);
   assert.equal(result.suggestedBuyPct, 0);
+  assert.equal(result.suggestedAmountUsd, 0);
+  assert.match(result.reason, /Poids calculé sur les actifs valorisés uniquement/);
 });
 
 test('reduces the suggested allocation as risk approaches the rejection threshold', () => {
