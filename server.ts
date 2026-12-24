@@ -2323,6 +2323,7 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
     }
   });
 
+  const coinStatsQuoteCache = new Map<string, { timestamp: number; data: any }>();
   app.post('/api/market/coinstats/quotes', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('Vary', 'Cookie');
@@ -2333,7 +2334,13 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
     }
 
     const rawSymbol = req.body?.symbol;
+    const rawChain = req.body?.chain;
     const rawContractAddress = req.body?.contractAddress;
+    if (rawChain !== 'base' && rawChain !== 'solana' && rawChain !== 'robinhood') {
+      res.status(400).json({ error: 'Blockchain requise pour identifier le contrat CoinStats.' });
+      return;
+    }
+    const chain = rawChain as 'base' | 'solana' | 'robinhood';
     if (typeof rawSymbol !== 'string' || !/^[A-Za-z0-9]{2,15}$/.test(rawSymbol.trim())) {
       res.status(400).json({ error: 'Fournissez un symbole crypto valide.' });
       return;
@@ -2348,10 +2355,17 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
 
     const symbol = rawSymbol.trim().toUpperCase();
     const contractAddress = typeof rawContractAddress === 'string' ? rawContractAddress.trim() : null;
+    const cacheKey = `${chain}:${symbol}:${contractAddress || 'native'}`;
+    const cachedQuote = coinStatsQuoteCache.get(cacheKey);
+    if (cachedQuote && Date.now() - cachedQuote.timestamp < 5 * 60_000) {
+      res.json({ ...cachedQuote.data, cached: true });
+      return;
+    }
     try {
       const url = new URL('https://api.coinstats.app/v1/coins');
       if (contractAddress) url.searchParams.set('contractAddresses', contractAddress);
       else url.searchParams.set('symbol', symbol);
+      url.searchParams.set('blockchains', chain);
       url.searchParams.set('currency', 'USD');
       url.searchParams.set('limit', '20');
       const response = await fetch(url, {
@@ -2409,7 +2423,9 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
         }];
       });
 
-      res.json({ source: 'coinstats', currency: 'USD', quotes, fetchedAt: Date.now() });
+      const data = { source: 'coinstats', chain, currency: 'USD', quotes, fetchedAt: Date.now() };
+      coinStatsQuoteCache.set(cacheKey, { timestamp: Date.now(), data });
+      res.json({ ...data, cached: false });
     } catch (error: any) {
       res.status(502).json({
         error: error?.name === 'TimeoutError'
