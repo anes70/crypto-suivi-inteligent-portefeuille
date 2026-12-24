@@ -321,19 +321,22 @@ export function calibrateSpotPriceLevels(
     return { levels, calibration: null };
   }
 
-  const sectorFloor = context.sector === 'Stablecoin' ? 0.6
-    : context.sector === 'Actif Majeur / L1-L2' ? 2.5
-      : context.sector === 'DeFi / DEX' ? 3.5
-        : context.sector === 'Écosystème / Mid-Cap' ? 4.5 : 6;
+  const sectorKey = context.sector.toLocaleLowerCase('fr-FR');
+  const sectorFloor = sectorKey.includes('stable') ? 0.6
+    : sectorKey.includes('major') || sectorKey.includes('l1') ? 2.5
+      : sectorKey.includes('defi') ? 3.5
+        : sectorKey.includes('mid') ? 4.5 : 6;
 
-  const timeframeFactor = context.timeframe === '15m' ? 1
-    : context.timeframe === '1H' ? 1.25
-      : context.timeframe === '4H' ? 1.5
-        : context.timeframe === '1D' ? 1.75 : 1.25;
+  const timeframeKey = context.timeframe.toLowerCase();
+  const timeframeFactor = timeframeKey === '15m' ? 1
+    : timeframeKey === '1h' ? 1.25
+      : timeframeKey === '4h' ? 1.5
+        : timeframeKey === '1d' ? 1.75 : 1.25;
   const horizonFactor = context.horizon === 'Court terme' ? 1
     : context.horizon === 'Moyen terme' ? 1.4 : 1.8;
-  const riskFactor = context.riskLevel === 'Élevé' ? 1.5
-    : context.riskLevel === 'Modéré' ? 1.2 : 1;
+  const riskKey = context.riskLevel.toLocaleLowerCase('fr-FR');
+  const riskFactor = riskKey.includes('élev') || riskKey.includes('high') ? 1.5
+    : riskKey.includes('modér') || riskKey.includes('moderate') ? 1.2 : 1;
   const volatilityUnitPct = atr * timeframeFactor * horizonFactor * riskFactor;
 
   const minimumStopPct = Math.max(sectorFloor, volatilityUnitPct * 1.5);
