@@ -60,6 +60,7 @@ function ApiKeyManager() {
       setValues((current) => ({ ...current, [provider]: '' }));
       setVisible((current) => ({ ...current, [provider]: false }));
       setMessages((current) => ({ ...current, [provider]: 'Clé enregistrée de manière chiffrée pour ce navigateur.' }));
+      window.dispatchEvent(new Event('meridian:api-keys-updated'));
     } catch (error) {
       setErrors((current) => ({ ...current, [provider]: error instanceof Error ? error.message : 'Une erreur est survenue.' }));
     } finally {
@@ -82,6 +83,7 @@ function ApiKeyManager() {
       setConfigured((current) => ({ ...current, [provider]: false }));
       setValues((current) => ({ ...current, [provider]: '' }));
       setMessages((current) => ({ ...current, [provider]: 'Clé supprimée de ce navigateur.' }));
+      window.dispatchEvent(new Event('meridian:api-keys-updated'));
     } catch (error) {
       setErrors((current) => ({ ...current, [provider]: error instanceof Error ? error.message : 'Une erreur est survenue.' }));
     } finally {
