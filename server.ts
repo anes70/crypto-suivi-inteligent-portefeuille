@@ -1040,7 +1040,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         }
       }
 
-      const fallbackResult: ChainFetchResult =
+      const fallbackResult: ChainFetchResult = {
         chain: 'base' as const, address, source: usingAlchemy ? 'alchemy' : 'public-rpc',
         apiKeyMissing: !usingAlchemy, apiKeyName: !usingAlchemy ? 'ALCHEMY_API_KEY' : null,
         tokens,
@@ -1238,7 +1238,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         }
       }
 
-      const fallbackResult: ChainFetchResult =
+      const fallbackResult: ChainFetchResult = {
         chain: 'robinhood' as const, address, source: 'alchemy', apiKeyMissing: false, apiKeyName: null,
         tokens,
         ...(missingMetadataCount > 0 ? { error: `${missingMetadataCount} token(s) ignoré(s) : métadonnées/decimals Alchemy indisponibles.` } : {}),
@@ -1580,7 +1580,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
             });
           }
 
-          const heliusFallbackResult: ChainFetchResult =
+          const heliusFallbackResult: ChainFetchResult = {
             chain: 'solana' as const, address, source: 'helius', apiKeyMissing: false, apiKeyName: null,
             ...([paginationWarning, invalidTokenMetadataCount > 0
               ? `${invalidTokenMetadataCount} actif(s) ignoré(s) : solde brut ou décimales Helius invalides.`
@@ -1715,7 +1715,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         }
       }
 
-      const fallbackResult: ChainFetchResult =
+      const fallbackResult: ChainFetchResult = {
         chain: 'solana' as const, address, source: usingHelius ? 'helius' : 'public-rpc',
         apiKeyMissing: !usingHelius, apiKeyName: !usingHelius ? 'HELIUS_API_KEY' : null,
         ...(tokenReadWarnings.length > 0 ? { error: `Lecture Solana partielle : ${tokenReadWarnings.join(' ; ')}` } : {}),
