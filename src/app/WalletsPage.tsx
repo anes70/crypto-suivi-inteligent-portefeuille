@@ -1,6 +1,7 @@
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Activity,
   Check,
   ChevronDown,
   ChevronUp,
@@ -16,6 +17,7 @@ import {
 import { useState } from 'react';
 import { fetchCoinStatsTransactions } from '../services/portfolio/coinstatsWallet';
 import { fetchCoinStatsDeFi, type CoinStatsDeFiResult } from '../services/portfolio/coinstatsDeFi';
+import { fetchCoinStatsWalletPnl, type CoinStatsWalletPnl } from '../services/portfolio/coinstatsPnl';
 import type { ChainTransactionsResult } from '../types/chain';
 import type { TrackedWallet } from '../types/wallet';
 import { formatRelativeTime, formatTokenAmount } from '../utils/format';
@@ -48,6 +50,9 @@ export function WalletsPage({
   const [expandedDeFiWalletId, setExpandedDeFiWalletId] = useState<string | null>(null);
   const [defiResults, setDefiResults] = useState<Record<string, CoinStatsDeFiResult & { error?: string }>>({});
   const [defiLoadingId, setDefiLoadingId] = useState<string | null>(null);
+  const [expandedPnlWalletId, setExpandedPnlWalletId] = useState<string | null>(null);
+  const [pnlResults, setPnlResults] = useState<Record<string, CoinStatsWalletPnl & { error?: string }>>({});
+  const [pnlLoadingId, setPnlLoadingId] = useState<string | null>(null);
 
   const handleCopy = async (id: string, address: string) => {
     try {
@@ -103,6 +108,19 @@ export function WalletsPage({
     } catch (error: any) {
       setDefiResults((prev) => ({ ...prev, [wallet.id]: { error: error?.message || 'Impossible de charger les positions DeFi.' } }));
     } finally { setDefiLoadingId(null); }
+  };
+
+  const handleTogglePnl = async (wallet: TrackedWallet) => {
+    if (expandedPnlWalletId === wallet.id) { setExpandedPnlWalletId(null); return; }
+    setExpandedPnlWalletId(wallet.id);
+    if (pnlResults[wallet.id] && !pnlResults[wallet.id].error) return;
+    setPnlLoadingId(wallet.id);
+    try {
+      const result = await fetchCoinStatsWalletPnl(wallet);
+      setPnlResults((prev) => ({ ...prev, [wallet.id]: result }));
+    } catch (error: any) {
+      setPnlResults((prev) => ({ ...prev, [wallet.id]: { error: error?.message || 'Impossible de charger le PnL CoinStats.' } }));
+    } finally { setPnlLoadingId(null); }
   };
 
   return (
@@ -200,6 +218,16 @@ export function WalletsPage({
                   <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
                     <button
                       type="button"
+                      onClick={() => handleTogglePnl(wallet)}
+                      title="PnL réalisé et non réalisé CoinStats (25 crédits, transactions synchronisées requises)"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 transition-colors cursor-pointer"
+                    >
+                      <Activity className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>PnL</span>
+                      {expandedPnlWalletId === wallet.id ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleToggleDeFi(wallet)}
                       title="Interroger les positions DeFi CoinStats (400 crédits par réseau, cache 5 minutes)"
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-800 transition-colors cursor-pointer"
@@ -242,6 +270,43 @@ export function WalletsPage({
                     </button>
                   </div>
                 </div>
+
+                {expandedPnlWalletId === wallet.id && (
+                  <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-slate-200/60 dark:border-slate-800/60 bg-emerald-50/40 dark:bg-emerald-950/10">
+                    {pnlLoadingId === wallet.id ? (
+                      <p className="py-2 text-xs text-slate-500 dark:text-slate-400">Calcul du PnL réalisé et non réalisé par CoinStats…</p>
+                    ) : pnlResults[wallet.id]?.error ? (
+                      <p className="py-2 text-xs text-rose-600 dark:text-rose-400">{pnlResults[wallet.id].error}</p>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
+                          {[
+                            { label: 'Valeur actuelle', value: pnlResults[wallet.id]?.summary?.totalValue?.USD },
+                            { label: 'Coût total', value: pnlResults[wallet.id]?.summary?.totalCost?.USD },
+                            { label: 'PnL total', value: pnlResults[wallet.id]?.summary?.profit?.allTime?.USD },
+                            { label: 'PnL non réalisé', value: pnlResults[wallet.id]?.summary?.profit?.unrealized?.USD },
+                          ].map((item) => (
+                            <div key={item.label} className="rounded-lg border border-emerald-200/70 dark:border-emerald-900/50 bg-white/70 dark:bg-slate-950/30 p-3">
+                              <p className="text-[10px] text-slate-500 dark:text-slate-400">{item.label}</p>
+                              <p className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">{typeof item.value === 'number' ? `${item.value < 0 ? '−' : ''}${Math.abs(item.value).toLocaleString('fr-FR', { maximumFractionDigits: 2 })}` : '—'}</p>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="flex items-center justify-between gap-3 text-xs mb-2">
+                          <span className="text-slate-600 dark:text-slate-300">PnL réalisé</span>
+                          <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{typeof pnlResults[wallet.id]?.summary?.profit?.realized?.USD === 'number' ? `${pnlResults[wallet.id]!.summary!.profit!.realized!.USD! < 0 ? '−' : '+'}${Math.abs(pnlResults[wallet.id]!.summary!.profit!.realized!.USD!).toLocaleString('fr-FR', { maximumFractionDigits: 2 })}` : '—'}</span>
+                        </div>
+                        {(pnlResults[wallet.id]?.result || []).slice(0, 8).map((holding, index) => (
+                          <div key={`${holding.coin?.symbol || 'asset'}-${index}`} className="flex items-center justify-between gap-3 py-1.5 border-t border-emerald-200/50 dark:border-emerald-900/30 text-xs">
+                            <span className="text-slate-700 dark:text-slate-300">{holding.coin?.name || holding.coin?.symbol || 'Actif'} <span className="text-slate-400">{holding.coin?.symbol || ''}</span></span>
+                            <span className="font-mono text-slate-800 dark:text-slate-200">{typeof holding.profit?.allTime?.USD === 'number' ? `${holding.profit.allTime.USD < 0 ? '−' : '+'}${Math.abs(holding.profit.allTime.USD).toLocaleString('fr-FR', { maximumFractionDigits: 2 })}` : '—'}</span>
+                          </div>
+                        ))}
+                        <p className="mt-2 text-[10px] text-slate-400">Source : CoinStats · 25 crédits par réseau · historique de transactions requis · lecture seule.</p>
+                      </>
+                    )}
+                  </div>
+                )}
 
                 {expandedDeFiWalletId === wallet.id && (
                   <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-slate-200/60 dark:border-slate-800/60 bg-violet-50/40 dark:bg-violet-950/10">
