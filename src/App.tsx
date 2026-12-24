@@ -73,6 +73,7 @@ const EMPTY_PORTFOLIO: PortfolioSummary = {
   holdings: [],
   unpricedTokenCount: 0,
   portfolioDataComplete: true,
+  walletDataComplete: true,
   allocations: [
     {
       chain: 'base',
