@@ -1040,7 +1040,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
       }
 
       const fallbackResult = {
-        chain: 'base', address, source: usingAlchemy ? 'alchemy' : 'public-rpc',
+        chain: 'base' as const, address, source: usingAlchemy ? 'alchemy' : 'public-rpc',
         apiKeyMissing: !usingAlchemy, apiKeyName: !usingAlchemy ? 'ALCHEMY_API_KEY' : null,
         tokens,
         ...(missingMetadataCount > 0 ? { error: `${missingMetadataCount} token(s) ignoré(s) : métadonnées/decimals Alchemy indisponibles.` } : {}),
@@ -1050,7 +1050,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
       if (coinStatsResult) {
         const address = String(req.body?.address || '').trim();
         res.json(mergeCoinStatsWalletBalances(coinStatsResult, {
-          chain: 'base', address, source: 'unavailable', apiKeyMissing: false, apiKeyName: null,
+          chain: 'base' as const, address, source: 'unavailable', apiKeyMissing: false, apiKeyName: null,
           error: error?.message || 'Le fournisseur de secours Base est indisponible.', tokens: [],
         }));
         return;
@@ -1077,7 +1077,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
       const robinhoodKey = getRobinhoodAlchemyKey(req);
       if (!robinhoodKey) {
         res.json(mergeCoinStatsWalletBalances(coinStatsResult, {
-          chain: 'robinhood', address, source: 'unavailable', apiKeyMissing: true,
+          chain: 'robinhood' as const, address, source: 'unavailable', apiKeyMissing: true,
           apiKeyName: 'ROBINHOOD_ALCHEMY_API_KEY',
           error: 'Clé API Alchemy Robinhood absente ; seules les données CoinStats sont disponibles.', tokens: [],
         }));
@@ -1238,7 +1238,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
       }
 
       const fallbackResult = {
-        chain: 'robinhood', address, source: 'alchemy', apiKeyMissing: false, apiKeyName: null,
+        chain: 'robinhood' as const, address, source: 'alchemy', apiKeyMissing: false, apiKeyName: null,
         tokens,
         ...(missingMetadataCount > 0 ? { error: `${missingMetadataCount} token(s) ignoré(s) : métadonnées/decimals Alchemy indisponibles.` } : {}),
       };
@@ -1247,7 +1247,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
       if (coinStatsResult) {
         const address = String(req.body?.address || '').trim();
         res.json(mergeCoinStatsWalletBalances(coinStatsResult, {
-          chain: 'robinhood', address, source: 'unavailable', apiKeyMissing: false, apiKeyName: null,
+          chain: 'robinhood' as const, address, source: 'unavailable', apiKeyMissing: false, apiKeyName: null,
           error: error?.message || 'Le fournisseur de secours Robinhood est indisponible.', tokens: [],
         }));
         return;
@@ -1580,7 +1580,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
           }
 
           const heliusFallbackResult = {
-            chain: 'solana', address, source: 'helius', apiKeyMissing: false, apiKeyName: null,
+            chain: 'solana' as const, address, source: 'helius', apiKeyMissing: false, apiKeyName: null,
             ...([paginationWarning, invalidTokenMetadataCount > 0
               ? `${invalidTokenMetadataCount} actif(s) ignoré(s) : solde brut ou décimales Helius invalides.`
               : null].filter(Boolean).length > 0
@@ -1715,7 +1715,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
       }
 
       const fallbackResult = {
-        chain: 'solana', address, source: usingHelius ? 'helius' : 'public-rpc',
+        chain: 'solana' as const, address, source: usingHelius ? 'helius' : 'public-rpc',
         apiKeyMissing: !usingHelius, apiKeyName: !usingHelius ? 'HELIUS_API_KEY' : null,
         ...(tokenReadWarnings.length > 0 ? { error: `Lecture Solana partielle : ${tokenReadWarnings.join(' ; ')}` } : {}),
         tokens,
@@ -1727,7 +1727,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
       if (coinStatsResult) {
         const address = String(req.body?.address || '').trim();
         res.json(mergeCoinStatsWalletBalances(coinStatsResult, {
-          chain: 'solana', address, source: 'unavailable', apiKeyMissing: missingKey,
+          chain: 'solana' as const, address, source: 'unavailable', apiKeyMissing: missingKey,
           apiKeyName: missingKey ? 'HELIUS_API_KEY' : null,
           error: error?.message || 'Le fournisseur de secours Solana est indisponible.', tokens: [],
         }));
