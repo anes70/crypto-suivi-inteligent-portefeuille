@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import type { AnalyzeTokenPayload } from '../src/types/ai';
-import { assessAnalysisDataQuality, assessAnalysisSourceFreshness, validateSpotPriceLevels } from './analyzeRoute';
+import { assessAnalysisDataQuality, assessAnalysisSourceFreshness, calibrateSpotPriceLevels, validateSpotPriceLevels } from './analyzeRoute';
 
 function payload(): AnalyzeTokenPayload {
   return {
@@ -124,6 +124,52 @@ test('does not cap confidence when on-chain, technical and social sections are p
   assert.deepEqual(quality.warnings, []);
 });
 
+
+test('widens tight strategic levels using hourly ATR for a volatile micro-cap', () => {
+  const result = calibrateSpotPriceLevels({
+    currentPriceUsd: 100,
+    levels: { targetPriceUsd: 101.7, takeProfitUsd: 102.7, stopLossUsd: 97.6 },
+    atrPercent: 1,
+    timeframe: '1H',
+    candleCount: 100,
+    sector: 'Micro-Cap / Volatil',
+    horizon: 'Court terme',
+  });
+  assert.equal(result.calibration.method, 'atr');
+  assert.ok(result.calibration.dailyAtrPercent! > 4.8);
+  assert.ok(result.levels.targetPriceUsd > 110);
+  assert.ok(result.levels.takeProfitUsd > result.levels.targetPriceUsd);
+  assert.ok(result.levels.stopLossUsd < 95);
+});
+
+test('keeps wider model levels and does not calibrate when ATR history is insufficient', () => {
+  const modelLevels = { targetPriceUsd: 125, takeProfitUsd: 140, stopLossUsd: 80 };
+  const calibrated = calibrateSpotPriceLevels({
+    currentPriceUsd: 100,
+    levels: modelLevels,
+    atrPercent: 0.5,
+    timeframe: '1h',
+    candleCount: 12,
+    sector: 'Actif Majeur / L1-L2',
+    horizon: 'Court terme',
+  });
+  assert.equal(calibrated.calibration.method, 'model');
+  assert.deepEqual(calibrated.levels, modelLevels);
+});
+
+test('normalizes ATR from a daily timeframe without multiplying volatility', () => {
+  const result = calibrateSpotPriceLevels({
+    currentPriceUsd: 100,
+    levels: { targetPriceUsd: 101, takeProfitUsd: 102, stopLossUsd: 99 },
+    atrPercent: 2,
+    timeframe: '1D',
+    candleCount: 100,
+    sector: 'Actif Majeur / L1-L2',
+    horizon: 'Court terme',
+  });
+  assert.equal(result.calibration.method, 'atr');
+  assert.equal(result.calibration.dailyAtrPercent, 2);
+});
 
 test('accepts coherent price levels for a spot position', () => {
   assert.doesNotThrow(() => validateSpotPriceLevels(100, {
