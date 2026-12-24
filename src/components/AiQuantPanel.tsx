@@ -56,6 +56,8 @@ interface AiQuantPanelProps {
   totalPortfolioUsd: number;
   allHoldings: TokenHolding[];
   portfolioDataComplete: boolean;
+  walletDataComplete: boolean;
+  unpricedTokenCount: number;
   livePriceUsd: number;
   metrics: OnChainTokenMetrics | null;
   classification: TokenClassification;
@@ -166,6 +168,8 @@ export function AiQuantPanel({
   totalPortfolioUsd,
   allHoldings,
   portfolioDataComplete,
+  walletDataComplete,
+  unpricedTokenCount,
   livePriceUsd,
   metrics,
   classification,
@@ -508,6 +512,8 @@ export function AiQuantPanel({
         allHoldings,
         totalPortfolioUsd,
         portfolioDataComplete,
+        walletDataComplete,
+        unpricedTokenCount,
         decision: activeAnalysis.decision,
         potentialScore: activeAnalysis.scores.potential,
         riskScore: activeAnalysis.scores.risk,
@@ -968,21 +974,21 @@ export function AiQuantPanel({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Poids actuel</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{portfolioFit.currentWeightIsUpperBound ? 'Poids maximal estimé' : 'Poids actuel'}</p>
                   <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
-                    {portfolioFit.currentWeightPct === null ? '—' : `${portfolioFit.currentWeightPct.toFixed(1)} %`}
+                    {portfolioFit.currentWeightPct === null ? '—' : `${portfolioFit.currentWeightIsUpperBound ? '≤ ' : ''}${portfolioFit.currentWeightPct.toFixed(1)} %`}
                   </p>
                 </div>
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">Achat suggéré</p>
                   <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
-                    {portfolioFit.suggestedBuyPct.toFixed(2)} % du portefeuille
+                    {portfolioFit.suggestedBuyPct === null ? '—' : `${portfolioFit.suggestedBuyPct.toFixed(2)} % du portefeuille`}
                   </p>
                 </div>
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">Équivalent indicatif</p>
                   <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
-                    {formatSuggestedUsd(portfolioFit.suggestedAmountUsd)}
+                    {portfolioFit.suggestedAmountUsd === null ? '—' : formatSuggestedUsd(portfolioFit.suggestedAmountUsd)}
                   </p>
                 </div>
               </div>
@@ -1024,6 +1030,12 @@ export function AiQuantPanel({
                 </div>
               )}
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{portfolioFit.reason}</p>
+              {pnl.avgBuyPriceUsd === null && (
+                <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <p className="text-xs text-slate-700 dark:text-slate-200">PMA manquant : le PnL et le ROI de ta position ne sont pas calculables. Les déclencheurs de prise de profits basés sur le rendement restent donc indisponibles.</p>
+                  <a href="#token-pnl-panel" className="text-xs font-semibold text-amber-700 dark:text-amber-300 underline underline-offset-2 whitespace-nowrap">Compléter le PMA</a>
+                </div>
+              )}
               <p className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
                 Règles provisoires : renforcement uniquement si les scores technique, marché et qualité du risque sont tous suffisants, avec au moins 75 % de couverture ; prise de profits seulement si le ROI atteint 20 % ou si le RSI atteint 70 avec un ROI positif ; vente seulement si au moins une catégorie quantitative confirme une faiblesse. Une sortie totale exige deux catégories faibles et une confiance élevée. Plafond de concentration : 50 % par actif ; proposition de base : 1 % du portefeuille. Seuils non validés par backtest ; aucun ordre n'est exécuté automatiquement.
               </p>
