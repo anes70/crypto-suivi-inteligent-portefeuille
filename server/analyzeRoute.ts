@@ -1,7 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { Request, Response as ExpressResponse } from 'express';
 import { getDecryptedProviderKey } from '../api/keys';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import type {
   AiDecision,
   AiHorizon,
@@ -26,7 +25,6 @@ const VALID_HORIZONS: AiHorizon[] = [
 ];
 
 const GROQ_MODEL = 'llama-3.3-70b-versatile';
-const GEMINI_MODEL = 'gemini-2.5-flash';
 
 export class AiProviderHttpError extends Error {
   constructor(
@@ -40,48 +38,6 @@ export class AiProviderHttpError extends Error {
 }
 
 /** Authentication/configuration failures should not trigger a second paid provider call. */
-export function shouldFallbackFromGroq(error: unknown): boolean {
-  if (!(error instanceof AiProviderHttpError)) return true;
-  return error.status === 408 || error.status === 429 || error.status >= 500;
-}
-
-function getProviderHttpStatus(error: any): number | null {
-  const value = Number(error?.status ?? error?.statusCode ?? error?.code);
-  return Number.isInteger(value) && value >= 100 && value <= 599 ? value : null;
-}
-
-export function sanitizeGeminiError(error: any): Error {
-  const status = getProviderHttpStatus(error);
-  if (status === 401 || status === 403) {
-    return new Error('Clé Gemini refusée : vérifiez la clé API enregistrée et ses autorisations.');
-  }
-  if (status === 429) {
-    return new Error('Limite ou quota Gemini atteint. Réessayez plus tard ou utilisez Groq.');
-  }
-  if (status !== null && status >= 500) {
-    return new Error('Gemini rencontre une indisponibilité temporaire. Réessayez dans quelques instants.');
-  }
-  if (status !== null && status >= 400) {
-    return new Error('Gemini a refusé la requête. Vérifiez la configuration et réessayez.');
-  }
-  return error instanceof Error
-    ? new Error('Gemini n’a pas pu terminer l’analyse. Vérifiez la connexion puis réessayez.')
-    : new Error('Erreur inconnue pendant la requête Gemini.');
-}
-
-function groqHttpError(status: number): AiProviderHttpError {
-  if (status === 401 || status === 403) {
-    return new AiProviderHttpError('Groq', status, 'Clé Groq refusée : vérifiez la clé API enregistrée.');
-  }
-  if (status === 429) {
-    return new AiProviderHttpError('Groq', status, 'Limite ou quota Groq atteint. Réessayez plus tard ou utilisez Gemini.');
-  }
-  if (status >= 500 || status === 408) {
-    return new AiProviderHttpError('Groq', status, 'Groq rencontre une indisponibilité temporaire. Réessayez dans quelques instants.');
-  }
-  return new AiProviderHttpError('Groq', status, 'Groq a refusé la requête. Vérifiez la configuration du modèle et réessayez.');
-}
-
 export function getGroqApiKey(): string {
   return (process.env.GROQ_API_KEY || '').trim();
 }
@@ -520,241 +476,42 @@ async function callGroqAnalyze(
   );
 }
 
-async function callGeminiAnalyze(
-  apiKey: string,
-  payload: AnalyzeTokenPayload
-): Promise<AiTokenAnalysis> {
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-
-  const dataQuality = assessAnalysisDataQuality(payload);
-  const runWithModel = async (modelName: string) => {
-    const response = await ai.models.generateContent({
-      model: modelName,
-      contents: buildUserPrompt(payload, dataQuality),
-      config: {
-        systemInstruction: buildSystemInstruction(),
-        ...(modelName === 'gemini-4-hydrogen'
-          ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-          : {}),
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          required: ['decision', 'summary', 'scores', 'priceLevels', 'reasoning'],
-          properties: {
-            decision: {
-              type: Type.STRING,
-              enum: [
-                'CONSERVER',
-                'RENFORCER',
-                'VENDRE',
-                'PRENDRE PROFITS',
-                'ATTENDRE',
-                'ÉVITER',
-              ],
-            },
-            summary: { type: Type.STRING },
-            scores: {
-              type: Type.OBJECT,
-              required: [
-                'confidence',
-                'risk',
-                'potential',
-                'reinforcementStrength',
-                'horizon',
-              ],
-              properties: {
-                confidence: { type: Type.INTEGER },
-                risk: { type: Type.INTEGER },
-                potential: { type: Type.INTEGER },
-                reinforcementStrength: { type: Type.INTEGER },
-                horizon: {
-                  type: Type.STRING,
-                  enum: ['Court terme', 'Moyen terme', 'Long terme'],
-                },
-              },
-            },
-            priceLevels: {
-              type: Type.OBJECT,
-              required: [
-                'targetPriceUsd',
-                'takeProfitUsd',
-                'stopLossUsd',
-                'idealBuyZone',
-                'dangerZone',
-              ],
-              properties: {
-                targetPriceUsd: { type: Type.NUMBER },
-                takeProfitUsd: { type: Type.NUMBER },
-                stopLossUsd: { type: Type.NUMBER },
-                idealBuyZone: {
-                  type: Type.OBJECT,
-                  required: ['minUsd', 'maxUsd'],
-                  properties: {
-                    minUsd: { type: Type.NUMBER },
-                    maxUsd: { type: Type.NUMBER },
-                  },
-                },
-                dangerZone: {
-                  type: Type.OBJECT,
-                  required: ['minUsd', 'maxUsd'],
-                  properties: {
-                    minUsd: { type: Type.NUMBER },
-                    maxUsd: { type: Type.NUMBER },
-                  },
-                },
-              },
-            },
-            reasoning: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-          },
-        },
-      },
-    });
-
-    const text = response.text;
-    if (!text) {
-      throw new Error('Réponse vide reçue depuis Gemini API.');
-    }
-
-    const parsed = extractJsonObject(text);
-    return normalizeAiOutput(
-      parsed,
-      payload.token.currentPriceUsd,
-      'gemini',
-      modelName,
-      dataQuality
-    );
-  };
-
+async function enrichWithCoinStatsFirst(req: Request, original: AnalyzeTokenPayload): Promise<AnalyzeTokenPayload> {
+  const apiKey = getDecryptedProviderKey(req, 'coinstats');
+  if (!apiKey) return { ...original, marketDataSource: 'fallback' } as AnalyzeTokenPayload;
   try {
-    return await runWithModel(GEMINI_MODEL);
-  } catch (err: any) {
-    const status = getProviderHttpStatus(err);
-    const msg = String(err?.message || '');
-    const isTransientOrMissing =
-      status === 404 ||
-      status === 503 ||
-      msg.includes('NOT_FOUND') ||
-      msg.includes('UNAVAILABLE') ||
-      msg.includes('high demand');
-    if (status === 401 || status === 403 || status === 429) {
-      throw sanitizeGeminiError(err);
-    }
-    if (isTransientOrMissing) {
-      await new Promise((r) => setTimeout(r, 600));
-      try {
-        return await runWithModel('gemini-4-hydrogen');
-      } catch (fallbackErr: any) {
-        const fallbackStatus = getProviderHttpStatus(fallbackErr);
-        if (fallbackStatus === 503 || String(fallbackErr?.message || '').includes('UNAVAILABLE')) {
-          throw new Error(
-            'Les modèles Gemini sont temporairement indisponibles. Réessayez dans quelques secondes ou configurez Groq.'
-          );
-        }
-        throw sanitizeGeminiError(fallbackErr);
-      }
-    }
-    throw sanitizeGeminiError(err);
-  }
+    const url = new URL('https://api.coinstats.app/v1/coins');
+    const address = original.token.address?.trim();
+    if (address && address.length >= 8) url.searchParams.set('contractAddresses', address);
+    else url.searchParams.set('symbol', original.token.symbol.toUpperCase());
+    url.searchParams.set('currency', 'USD'); url.searchParams.set('limit', '20');
+    const response = await fetch(url, { headers: { Accept: 'application/json', 'X-API-KEY': apiKey }, signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return { ...original, marketDataSource: 'fallback' } as AnalyzeTokenPayload;
+    const data: any = await response.json(); const records: any[] = Array.isArray(data?.result) ? data.result : [];
+    const symbol = original.token.symbol.toUpperCase();
+    const exact = records.find((item) => {
+      if (!item || String(item.symbol || '').toUpperCase() !== symbol || !Number.isFinite(Number(item.price)) || Number(item.price) <= 0) return false;
+      if (!address) return true;
+      const contracts = Array.isArray(item.contractAddresses) ? item.contractAddresses : [item.contractAddress].filter(Boolean);
+      return contracts.some((value: unknown) => typeof value === 'string' && value.toLowerCase() === address.toLowerCase());
+    }) || records.find((item) => item && String(item.symbol || '').toUpperCase() === symbol && Number.isFinite(Number(item.price)) && Number(item.price) > 0);
+    if (!exact) return { ...original, marketDataSource: 'fallback' } as AnalyzeTokenPayload;
+    const num = (v: unknown): number | null => v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
+    return { ...original, token: { ...original.token, currentPriceUsd: num(exact.price) ?? original.token.currentPriceUsd },
+      onchain: { ...original.onchain, marketCapUsd: num(exact.marketCap) ?? original.onchain.marketCapUsd, volume24hUsd: num(exact.volume) ?? original.onchain.volume24hUsd, priceChange1hPct: num(exact.priceChange1h) ?? original.onchain.priceChange1hPct, priceChange24hPct: num(exact.priceChange1d) ?? original.onchain.priceChange24hPct },
+      marketDataSource: 'coinstats' } as AnalyzeTokenPayload;
+  } catch { return { ...original, marketDataSource: 'fallback' } as AnalyzeTokenPayload; }
 }
-
 export async function handleAnalyzeRequest(req: Request, res: ExpressResponse) {
   try {
-    const payload = req.body as AnalyzeTokenPayload;
-    if (
-      !payload?.token ||
-      typeof payload.token.symbol !== 'string' ||
-      !payload.token.symbol.trim() ||
-      typeof payload.token.name !== 'string' ||
-      !payload.token.name.trim() ||
-      !Number.isFinite(payload.token.currentPriceUsd) ||
-      payload.token.currentPriceUsd <= 0
-    ) {
-      res.status(400).json({
-        apiKeyMissing: false,
-        error: 'Données token incomplètes pour lancer l’analyse quantitative.',
-      });
-      return;
+    const rawPayload = req.body as AnalyzeTokenPayload;
+    if (!rawPayload?.token || typeof rawPayload.token.symbol !== 'string' || !rawPayload.token.symbol.trim() || typeof rawPayload.token.name !== 'string' || !rawPayload.token.name.trim() || !Number.isFinite(rawPayload.token.currentPriceUsd) || rawPayload.token.currentPriceUsd <= 0) {
+      res.status(400).json({ apiKeyMissing: false, error: 'Données token incomplètes pour lancer l’analyse quantitative.' }); return;
     }
-
-    // Personal credentials are decrypted only on the server for this authenticated request.
-    // Environment credentials remain a backwards-compatible fallback for existing deployments.
     const groqKey = getDecryptedProviderKey(req, 'groq') || getGroqApiKey();
-    const geminiKey = getDecryptedProviderKey(req, 'gemini') || getGeminiApiKey();
-
-    if (!groqKey && !geminiKey) {
-      res.status(503).json({
-        apiKeyMissing: true,
-        error:
-          'Aucune clé API IA détectée. Définissez GROQ_API_KEY ou GEMINI_API_KEY dans votre environnement serveur.',
-      });
-      return;
-    }
-
-    const preferred = payload.preferredProvider || 'auto';
-    if (!['auto', 'groq', 'gemini'].includes(preferred)) {
-      res.status(400).json({
-        apiKeyMissing: false,
-        error: 'Fournisseur IA demandé non reconnu.',
-      });
-      return;
-    }
-    let analysis: AiTokenAnalysis;
-
-    if (preferred === 'groq') {
-      if (!groqKey) {
-        res.status(503).json({
-          apiKeyMissing: true,
-          error: 'GROQ_API_KEY est absente de l’environnement serveur.',
-        });
-        return;
-      }
-      analysis = await callGroqAnalyze(groqKey, payload);
-    } else if (preferred === 'gemini') {
-      if (!geminiKey) {
-        res.status(503).json({
-          apiKeyMissing: true,
-          error: 'GEMINI_API_KEY est absente de l’environnement serveur.',
-        });
-        return;
-      }
-      analysis = await callGeminiAnalyze(geminiKey, payload);
-    } else {
-      // Auto: prefer Groq (Llama 3.3 70B) when configured, else Gemini 2.5 Flash
-      if (groqKey) {
-        try {
-          analysis = await callGroqAnalyze(groqKey, payload);
-        } catch (groqErr) {
-          if (geminiKey && shouldFallbackFromGroq(groqErr)) {
-            analysis = await callGeminiAnalyze(geminiKey, payload);
-          } else {
-            throw groqErr;
-          }
-        }
-      } else {
-        analysis = await callGeminiAnalyze(geminiKey, payload);
-      }
-    }
-
-    res.json({
-      apiKeyMissing: false,
-      analysis,
-    });
-  } catch (error: any) {
-    res.status(502).json({
-      apiKeyMissing: false,
-      error:
-        error?.message ||
-        'Erreur lors de l’analyse quantitative par le moteur IA.',
-    });
-  }
+    if (!groqKey) { res.status(503).json({ apiKeyMissing: true, error: 'Clé Groq manquante. Configurez GROQ_API_KEY pour le moteur de rédaction IA.' }); return; }
+    const payload = await enrichWithCoinStatsFirst(req, rawPayload);
+    const analysis = await callGroqAnalyze(groqKey, payload);
+    res.json({ apiKeyMissing: false, analysis, dataProvider: payload.marketDataSource || 'fallback' });
+  } catch (error: any) { res.status(502).json({ apiKeyMissing: false, error: error?.message || 'Erreur lors de l’analyse quantitative par le moteur IA.' }); }
 }

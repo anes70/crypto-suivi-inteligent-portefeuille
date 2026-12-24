@@ -204,7 +204,7 @@ export function AiQuantPanel({
   }, [holding.chain, holding.address]);
 
   const noServerKeyConfigured =
-    apiConfig !== null && !apiConfig.groqConfigured && !apiConfig.geminiConfigured;
+    apiConfig !== null && !apiConfig.groqConfigured;
 
   const buildPayload = (): AnalyzeTokenPayload => {
     const portfolioWeightPct =
@@ -553,7 +553,7 @@ export function AiQuantPanel({
           {isDataLoading && (
             <span className="text-[11px] text-slate-500 dark:text-slate-400">Chargement des données…</span>
           )}
-          {apiConfig?.groqConfigured && apiConfig?.geminiConfigured && (
+          {false && (
             <select
               value={preferredProvider}
               onChange={(e) =>
@@ -562,9 +562,8 @@ export function AiQuantPanel({
               aria-label="Modèle IA"
               className="px-2.5 py-2 rounded-lg text-xs font-medium bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
             >
-              <option value="auto">Auto (Groq / Gemini)</option>
+              <option value="auto">Groq · Llama 3.3 70B</option>
               <option value="groq">Groq · Llama 3.3 70B</option>
-              <option value="gemini">Google · Gemini 2.5 Flash</option>
             </select>
           )}
 
@@ -596,8 +595,8 @@ export function AiQuantPanel({
       {(apiKeyMissing || noServerKeyConfigured) && (
         <ApiKeyRequiredCard
           title="Clé API requise (Moteur IA)"
-          description="Configurez GROQ_API_KEY (Llama 3.3 70B gratuit sur console.groq.com) dans votre .env ou activez GEMINI_API_KEY dans les Secrets serveur pour exécuter l'analyse quantitative."
-          envKeyNames={['GROQ_API_KEY', 'GEMINI_API_KEY']}
+          description="Configurez votre clé Groq dans les paramètres Meridian. Les données de marché sont interrogées en priorité chez CoinStats."
+          envKeyNames={['GROQ_API_KEY']}
           onGoToConfig={onGoToConfig}
         />
       )}
@@ -886,7 +885,7 @@ export function AiQuantPanel({
 
               <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                 <span className="font-mono">
-                  {activeAnalysis.provider === 'groq' ? 'Groq' : 'Gemini'} ·{' '}
+                  Groq ·{' '}
                   {activeAnalysis.model}
                 </span>
                 <span>
