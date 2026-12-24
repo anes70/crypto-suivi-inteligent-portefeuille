@@ -6,6 +6,7 @@ type WalletBalanceResult = ChainFetchResult & {
   fallbackTokenCount?: number;
   coinstatsTokenCount?: number;
   fallbackUnavailable?: boolean;
+  filteredSpamCandidateCount?: number;
   cached?: boolean;
 };
 
