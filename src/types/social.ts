@@ -54,6 +54,8 @@ export interface CryptoCompareNewsItem {
   categories: string;
 }
 
+export type RedditFeedStatus = 'ok' | 'no-results' | 'rate-limited' | 'blocked' | 'unavailable' | 'cached-fallback';
+
 export interface SocialPulsePayload {
   chain: ActiveChainId;
   address: string;
@@ -66,6 +68,9 @@ export interface SocialPulsePayload {
   communityMetrics: CommunityMetrics;
   developerActivity: DeveloperActivity;
   redditPosts: RedditPostItem[];
+  /** Explicitly distinguishes no search results from Reddit access/rate-limit failures. */
+  redditStatus?: RedditFeedStatus;
+  redditStatusMessage?: string | null;
   news: CryptoCompareNewsItem[];
   fetchedAt: number;
 }
@@ -94,10 +99,10 @@ export interface SocialFeedEntry {
 }
 
 export interface SocialPulseAnalysis {
-  sentimentLabel: SentimentLabel;
-  positivePct: number;
-  neutralPct: number;
-  negativePct: number;
+  sentimentLabel: SentimentLabel | null;
+  positivePct: number | null;
+  neutralPct: number | null;
+  negativePct: number | null;
   buzzIndex: number; // 0-100
   buzzLabel: 'Calme' | 'Modéré' | 'Soutenu' | 'Élevé';
   dominantNarrative: NarrativeCategory | 'Infrastructure / Autre';

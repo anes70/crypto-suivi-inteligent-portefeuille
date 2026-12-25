@@ -56,6 +56,8 @@ interface AiQuantPanelProps {
   totalPortfolioUsd: number;
   allHoldings: TokenHolding[];
   portfolioDataComplete: boolean;
+  walletDataComplete: boolean;
+  unpricedTokenCount: number;
   livePriceUsd: number;
   metrics: OnChainTokenMetrics | null;
   classification: TokenClassification;
@@ -70,6 +72,7 @@ interface AiQuantPanelProps {
   socialAnalysis: SocialPulseAnalysis | null;
   apiConfig: ApiConfigStatus | null;
   onGoToConfig: () => void;
+  onGoToPnl: () => void;
 }
 
 function getDecisionStyle(decision: AiDecision): {
@@ -166,6 +169,8 @@ export function AiQuantPanel({
   totalPortfolioUsd,
   allHoldings,
   portfolioDataComplete,
+  walletDataComplete,
+  unpricedTokenCount,
   livePriceUsd,
   metrics,
   classification,
@@ -180,6 +185,7 @@ export function AiQuantPanel({
   socialAnalysis,
   apiConfig,
   onGoToConfig,
+  onGoToPnl,
 }: AiQuantPanelProps) {
   const [history, setHistory] = useState<AiTokenAnalysis[]>(() =>
     loadTokenAiHistory(holding.chain, holding.address)
@@ -508,6 +514,8 @@ export function AiQuantPanel({
         allHoldings,
         totalPortfolioUsd,
         portfolioDataComplete,
+        walletDataComplete,
+        unpricedTokenCount,
         decision: activeAnalysis.decision,
         potentialScore: activeAnalysis.scores.potential,
         riskScore: activeAnalysis.scores.risk,
@@ -968,21 +976,21 @@ export function AiQuantPanel({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Poids actuel</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{portfolioFit.currentWeightIsUpperBound ? 'Poids maximal estimé' : 'Poids actuel'}</p>
                   <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
-                    {portfolioFit.currentWeightPct === null ? '—' : `${portfolioFit.currentWeightPct.toFixed(1)} %`}
+                    {portfolioFit.currentWeightPct === null ? '—' : `${portfolioFit.currentWeightIsUpperBound ? '≤ ' : ''}${portfolioFit.currentWeightPct.toFixed(1)} %`}
                   </p>
                 </div>
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">Achat suggéré</p>
                   <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
-                    {portfolioFit.suggestedBuyPct.toFixed(2)} % du portefeuille
+                    {portfolioFit.suggestedBuyPct === null ? '—' : `${portfolioFit.suggestedBuyPct.toFixed(2)} % du portefeuille`}
                   </p>
                 </div>
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">Équivalent indicatif</p>
                   <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
-                    {formatSuggestedUsd(portfolioFit.suggestedAmountUsd)}
+                    {portfolioFit.suggestedAmountUsd === null ? '—' : formatSuggestedUsd(portfolioFit.suggestedAmountUsd)}
                   </p>
                 </div>
               </div>
@@ -1005,7 +1013,7 @@ export function AiQuantPanel({
                     <div className="rounded-lg bg-white/70 dark:bg-slate-950/40 p-3">
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">Valeur actuelle de la position</p>
                       <p className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
-                        {formatSuggestedUsd(portfolioFit.currentPositionUsd)}
+                        {formatSuggestedUsd(portfolioFit.currentPositionUsd ?? 0)}
                       </p>
                     </div>
                     <div className="rounded-lg bg-white/70 dark:bg-slate-950/40 p-3">
@@ -1017,13 +1025,19 @@ export function AiQuantPanel({
                     <div className="rounded-lg bg-white/70 dark:bg-slate-950/40 p-3">
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">Position restante estimée</p>
                       <p className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
-                        {formatSuggestedUsd(Math.max(0, portfolioFit.currentPositionUsd - portfolioFit.suggestedSellAmountUsd))}
+                        {formatSuggestedUsd(Math.max(0, (portfolioFit.currentPositionUsd ?? 0) - portfolioFit.suggestedSellAmountUsd))}
                       </p>
                     </div>
                   </div>
                 </div>
               )}
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{portfolioFit.reason}</p>
+              {pnl.avgBuyPriceUsd === null && (
+                <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <p className="text-xs text-slate-700 dark:text-slate-200">PMA manquant : le PnL et le ROI de ta position ne sont pas calculables. Les déclencheurs de prise de profits basés sur le rendement restent donc indisponibles.</p>
+                  <button type="button" onClick={onGoToPnl} className="text-xs font-semibold text-amber-700 dark:text-amber-300 underline underline-offset-2 whitespace-nowrap">Compléter le PMA</button>
+                </div>
+              )}
               <p className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
                 Règles provisoires : renforcement uniquement si les scores technique, marché et qualité du risque sont tous suffisants, avec au moins 75 % de couverture ; prise de profits seulement si le ROI atteint 20 % ou si le RSI atteint 70 avec un ROI positif ; vente seulement si au moins une catégorie quantitative confirme une faiblesse. Une sortie totale exige deux catégories faibles et une confiance élevée. Plafond de concentration : 50 % par actif ; proposition de base : 1 % du portefeuille. Seuils non validés par backtest ; aucun ordre n'est exécuté automatiquement.
               </p>
@@ -1047,6 +1061,17 @@ export function AiQuantPanel({
                   </span>
                 </div>
               </div>
+
+              {activeAnalysis.levelCalibration ? (
+                <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
+                  <p className="font-semibold text-blue-700 dark:text-blue-300">Calibrage volatilité · ATR(14)</p>
+                  <p className="mt-1">ATR {activeAnalysis.levelCalibration.atrPercent.toFixed(2)} % · {activeAnalysis.levelCalibration.timeframe} · {activeAnalysis.levelCalibration.sector} · risque {activeAnalysis.levelCalibration.riskLevel} · {activeAnalysis.levelCalibration.horizon.toLowerCase()}.</p>
+                  <p className="mt-1">Distances finales retenues : stop −{activeAnalysis.levelCalibration.stopLossDistancePct.toFixed(2)} % · cible +{activeAnalysis.levelCalibration.targetDistancePct.toFixed(2)} % · take-profit +{activeAnalysis.levelCalibration.takeProfitDistancePct.toFixed(2)} %.</p>
+                  <p className="mt-1">{activeAnalysis.levelCalibration.adjusted ? 'Les niveaux trop proches ont été élargis automatiquement.' : 'Les niveaux proposés respectaient déjà les seuils de volatilité.'}{activeAnalysis.levelCalibration.capped ? ' Une limite de sécurité a plafonné une distance extrême : prudence renforcée.' : ''}</p>
+                </div>
+              ) : (
+                <p className="text-[11px] text-amber-700 dark:text-amber-300">ATR(14) indisponible : les niveaux n’ont pas pu être recalibrés sur la volatilité réelle.</p>
+              )}
 
               <div className="space-y-2.5">
                 <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-2">

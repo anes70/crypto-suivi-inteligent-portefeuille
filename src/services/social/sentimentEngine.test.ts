@@ -66,3 +66,13 @@ test('the letters "ai" inside "paid" do not create an AI narrative match', () =>
   assert.equal(aiNarrative?.score, 0);
   assert.equal(result.dominantNarrative, 'Infrastructure / Autre');
 });
+test('does not turn an empty social feed into neutral 0% sentiment', () => {
+  const payload = makePayload('Ignored');
+  payload.news = [];
+  payload.redditPosts = [];
+  const result = analyzeSocialPulse(payload);
+  assert.equal(result.sentimentLabel, null);
+  assert.equal(result.positivePct, null);
+  assert.equal(result.neutralPct, null);
+  assert.equal(result.negativePct, null);
+});

@@ -4,6 +4,7 @@ import { getDecryptedProviderKey } from '../api/keys';
 import type {
   AiDecision,
   AiHorizon,
+  AiLevelCalibration,
   AiProvider,
   AiTokenAnalysis,
   AnalyzeTokenPayload,
@@ -291,21 +292,128 @@ export function validateSpotPriceLevels(
   }
 }
 
+
+export interface SpotPriceCalibrationContext {
+  atrPercent: number | null;
+  timeframe: string;
+  sector: string;
+  riskLevel: string;
+  horizon: AiHorizon;
+}
+
+export interface SpotPriceCalibrationResult {
+  levels: SpotPriceLevels;
+  calibration: AiLevelCalibration | null;
+}
+
+/**
+ * Deterministic guardrail around LLM-proposed spot levels.
+ * ATR is measured per selected candle timeframe; category/risk/horizon raise
+ * the minimum distance so normal market noise is less likely to trigger exits.
+ */
+export function calibrateSpotPriceLevels(
+  currentPriceUsd: number,
+  levels: SpotPriceLevels,
+  context: SpotPriceCalibrationContext,
+): SpotPriceCalibrationResult {
+  const atr = context.atrPercent;
+  if (!Number.isFinite(atr) || atr === null || atr <= 0 || atr > 100) {
+    return { levels, calibration: null };
+  }
+
+  const sectorKey = context.sector.toLocaleLowerCase('fr-FR');
+  const sectorFloor = sectorKey.includes('stable') ? 0.6
+    : sectorKey.includes('major') || sectorKey.includes('l1') ? 2.5
+      : sectorKey.includes('defi') ? 3.5
+        : sectorKey.includes('mid') ? 4.5 : 6;
+
+  const timeframeKey = context.timeframe.toLowerCase();
+  const timeframeFactor = timeframeKey === '15m' ? 1
+    : timeframeKey === '1h' ? 1.25
+      : timeframeKey === '4h' ? 1.5
+        : timeframeKey === '1d' ? 1.75 : 1.25;
+  const horizonFactor = context.horizon === 'Court terme' ? 1
+    : context.horizon === 'Moyen terme' ? 1.4 : 1.8;
+  const riskKey = context.riskLevel.toLocaleLowerCase('fr-FR');
+  const riskFactor = riskKey.includes('élev') || riskKey.includes('high') ? 1.5
+    : riskKey.includes('modér') || riskKey.includes('moderate') ? 1.2 : 1;
+  const volatilityUnitPct = atr * timeframeFactor * horizonFactor * riskFactor;
+
+  const minimumStopPct = Math.max(sectorFloor, volatilityUnitPct * 1.5);
+  const minimumTargetPct = Math.max(sectorFloor * 1.35, volatilityUnitPct * 2);
+  const minimumTakeProfitPct = Math.max(
+    sectorFloor * 2,
+    volatilityUnitPct * 2.8,
+  );
+
+  const originalStopPct = ((currentPriceUsd - levels.stopLossUsd) / currentPriceUsd) * 100;
+  const originalTargetPct = ((levels.targetPriceUsd - currentPriceUsd) / currentPriceUsd) * 100;
+  const originalTakeProfitPct = ((levels.takeProfitUsd - currentPriceUsd) / currentPriceUsd) * 100;
+
+  const rawStopPct = Math.max(originalStopPct, minimumStopPct);
+  const rawTargetPct = Math.max(originalTargetPct, minimumTargetPct);
+  const rawTakeProfitPct = Math.max(
+    originalTakeProfitPct,
+    minimumTakeProfitPct,
+    rawTargetPct + Math.max(volatilityUnitPct * 0.75, sectorFloor * 0.5),
+  );
+
+  const stopLossDistancePct = Math.min(60, rawStopPct);
+  const targetDistancePct = Math.min(150, rawTargetPct);
+  const takeProfitDistancePct = Math.min(200, Math.max(rawTakeProfitPct, targetDistancePct + 0.1));
+  const price = (value: number) => Number(value.toPrecision(12));
+  const calibratedLevels: SpotPriceLevels = {
+    stopLossUsd: price(currentPriceUsd * (1 - stopLossDistancePct / 100)),
+    targetPriceUsd: price(currentPriceUsd * (1 + targetDistancePct / 100)),
+    takeProfitUsd: price(currentPriceUsd * (1 + takeProfitDistancePct / 100)),
+  };
+
+  return {
+    levels: calibratedLevels,
+    calibration: {
+      atrPercent: atr,
+      timeframe: context.timeframe,
+      sector: context.sector,
+      riskLevel: context.riskLevel,
+      horizon: context.horizon,
+      stopLossDistancePct: Number(stopLossDistancePct.toFixed(2)),
+      targetDistancePct: Number(targetDistancePct.toFixed(2)),
+      takeProfitDistancePct: Number(takeProfitDistancePct.toFixed(2)),
+      adjusted: stopLossDistancePct > originalStopPct + 0.001 ||
+        targetDistancePct > originalTargetPct + 0.001 ||
+        takeProfitDistancePct > originalTakeProfitPct + 0.001,
+      capped: rawStopPct > 60 || rawTargetPct > 150 || rawTakeProfitPct > 200,
+    },
+  };
+}
+
 function normalizeAiOutput(
   parsed: any,
   currentPriceUsd: number,
   provider: AiProvider,
   model: string,
-  dataQuality: AnalysisDataQuality
+  dataQuality: AnalysisDataQuality,
+  payload: AnalyzeTokenPayload,
 ): AiTokenAnalysis {
   if (!Number.isFinite(currentPriceUsd) || currentPriceUsd <= 0) {
     throw new Error('Prix de référence invalide : impossible de valider les niveaux stratégiques.');
   }
 
-  const targetPriceUsd = requirePositivePrice(parsed?.priceLevels?.targetPriceUsd, 'cible');
-  const takeProfitUsd = requirePositivePrice(parsed?.priceLevels?.takeProfitUsd, 'take-profit');
-  const stopLossUsd = requirePositivePrice(parsed?.priceLevels?.stopLossUsd, 'stop-loss');
-  validateSpotPriceLevels(currentPriceUsd, { targetPriceUsd, takeProfitUsd, stopLossUsd });
+  const rawTargetPriceUsd = requirePositivePrice(parsed?.priceLevels?.targetPriceUsd, 'cible');
+  const rawTakeProfitUsd = requirePositivePrice(parsed?.priceLevels?.takeProfitUsd, 'take-profit');
+  const rawStopLossUsd = requirePositivePrice(parsed?.priceLevels?.stopLossUsd, 'stop-loss');
+  const rawLevels = { targetPriceUsd: rawTargetPriceUsd, takeProfitUsd: rawTakeProfitUsd, stopLossUsd: rawStopLossUsd };
+  validateSpotPriceLevels(currentPriceUsd, rawLevels);
+  const horizon = normalizeHorizon(parsed?.scores?.horizon);
+  const calibrated = calibrateSpotPriceLevels(currentPriceUsd, rawLevels, {
+    atrPercent: payload.technical.atrPercent,
+    timeframe: payload.technical.timeframe,
+    sector: payload.onchain.sector,
+    riskLevel: payload.onchain.riskLevel,
+    horizon,
+  });
+  const { targetPriceUsd, takeProfitUsd, stopLossUsd } = calibrated.levels;
+  validateSpotPriceLevels(currentPriceUsd, calibrated.levels);
   const rawBuyMin = requirePositivePrice(parsed?.priceLevels?.idealBuyZone?.minUsd, 'zone d’achat minimale');
   const rawBuyMax = requirePositivePrice(parsed?.priceLevels?.idealBuyZone?.maxUsd, 'zone d’achat maximale');
   const rawDangerMin = requirePositivePrice(parsed?.priceLevels?.dangerZone?.minUsd, 'zone de danger minimale');
@@ -338,7 +446,7 @@ function normalizeAiOutput(
       risk: requireScore(parsed?.scores?.risk, 'risk'),
       potential: requireScore(parsed?.scores?.potential, 'potential'),
       reinforcementStrength: requireScore(parsed?.scores?.reinforcementStrength, 'renforcement'),
-      horizon: normalizeHorizon(parsed?.scores?.horizon),
+      horizon,
     },
     priceLevels: {
       targetPriceUsd,
@@ -353,6 +461,7 @@ function normalizeAiOutput(
         maxUsd: Math.max(rawDangerMin, rawDangerMax),
       },
     },
+    levelCalibration: calibrated.calibration,
     reasoning,
     provider,
     model,
@@ -502,7 +611,8 @@ async function callGroqAnalyze(
     payload.token.currentPriceUsd,
     'groq',
     GROQ_MODEL,
-    dataQuality
+    dataQuality,
+    payload,
   );
 }
 

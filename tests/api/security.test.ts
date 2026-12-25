@@ -164,6 +164,28 @@ test('logout preserves encrypted API keys but blocks their use until a new login
   assert.equal(getDecryptedProviderKey(request('GET', undefined, newSessionCookie + '; ' + encryptedKeyCookie), 'coinstats'), 'secret-api-key-123');
 });
 
+
+test('server-only CoinStats environment key is available to authenticated server calls without being returned', async () => {
+  setup();
+  const previous = process.env.COINSTATS_API_KEY;
+  process.env.COINSTATS_API_KEY = 'test-only-coinstats-env-key-123456';
+  try {
+    const { getDecryptedProviderKey } = await import('../../api/keys');
+    const login = invoke(authHandler as never, 'POST', { password: PASSWORD });
+    const sessionCookie = cookieFrom(login);
+    const authenticatedRequest = request('GET', undefined, sessionCookie);
+    assert.equal(getDecryptedProviderKey(authenticatedRequest, 'coinstats'), 'test-only-coinstats-env-key-123456');
+
+    const status = invoke(keysHandler as never, 'GET', undefined, sessionCookie);
+    assert.equal(status.statusCode, 200);
+    assert.equal(JSON.parse(status.body).configured.coinstats, true);
+    assert.equal(status.body.includes('test-only-coinstats-env-key-123456'), false);
+  } finally {
+    if (previous === undefined) delete process.env.COINSTATS_API_KEY;
+    else process.env.COINSTATS_API_KEY = previous;
+  }
+});
+
 test('API key endpoint rejects requests without an authenticated session', () => {
   setup();
   const res = invoke(keysHandler as never, 'POST', { provider: 'coinstats', apiKey: 'secret-api-key-123' });

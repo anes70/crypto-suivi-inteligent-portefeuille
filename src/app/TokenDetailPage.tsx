@@ -163,6 +163,7 @@ export function TokenDetailPage({
   const [coinStatsQuotes, setCoinStatsQuotes] = useState<CoinStatsQuote[]>([]);
   const [coinStatsLoading, setCoinStatsLoading] = useState(false);
   const [coinStatsError, setCoinStatsError] = useState<string | null>(null);
+  const [coinStatsNotMapped, setCoinStatsNotMapped] = useState(false);
   const [coinGeckoQuote, setCoinGeckoQuote] = useState<CoinGeckoMarketQuote | null>(null);
   const [coinGeckoLoading, setCoinGeckoLoading] = useState(false);
   const [coinGeckoError, setCoinGeckoError] = useState<string | null>(null);
@@ -350,19 +351,28 @@ export function TokenDetailPage({
   const portfolioWeight =
     totalPortfolioUsd > 0 ? (holding.valueUsd / totalPortfolioUsd) * 100 : 0;
 
-  const livePrice = metrics?.priceUsd ?? holding.priceUsd;
-  const change24h = metrics?.priceChange24h ?? holding.priceChange24h;
+  const portfolioPrice = typeof holding.priceUsd === 'number' && Number.isFinite(holding.priceUsd) && holding.priceUsd > 0
+    ? holding.priceUsd : null;
+  const dexPrice = typeof metrics?.priceUsd === 'number' && Number.isFinite(metrics.priceUsd) && metrics.priceUsd > 0
+    ? metrics.priceUsd : null;
+  // The portfolio price is the source of truth when available (CoinStats first); DEX is a fallback.
+  const livePrice = portfolioPrice ?? dexPrice;
+  const livePriceSource = portfolioPrice !== null
+    ? holding.priceSource === 'coinstats' ? 'CoinStats' : holding.priceSource === 'fallback' ? 'Source de secours du portefeuille' : 'Portefeuille'
+    : dexPrice !== null ? 'DexScreener · secours' : 'Cours indisponible';
+  const change24h = holding.priceChange24h ?? metrics?.priceChange24h ?? null;
   const isUp24h = (change24h ?? 0) >= 0;
 
   const handleLoadCoinStatsQuote = async () => {
     setCoinStatsLoading(true);
     setCoinStatsError(null);
+    setCoinStatsNotMapped(false);
     try {
-      const quotes = await fetchCoinStatsQuotes(holding.symbol, holding.isNative ? undefined : holding.address);
-      setCoinStatsQuotes(quotes);
+      const quotes = await fetchCoinStatsQuotes(holding.symbol, holding.chain, holding.isNative ? undefined : holding.address);
       const matchingQuote = resolveCoinStatsQuoteForAsset(quotes, {
         symbol: holding.symbol, name: holding.name, address: holding.address, isNative: holding.isNative,
       });
+      setCoinStatsQuotes(matchingQuote ? [matchingQuote] : []);
       if (matchingQuote) {
         saveMarketQuoteObservation({
           assetKey: marketHistoryAssetKey,
@@ -372,9 +382,13 @@ export function TokenDetailPage({
           marketUpdatedAt: null,
         });
       }
-      if (quotes.length === 0) setCoinStatsError(`CoinStats ne retourne aucun actif pour ${holding.symbol}.`);
+      if (!matchingQuote) {
+        setCoinStatsNotMapped(true);
+        setCoinStatsError(`CoinStats ne référence pas de contrat correspondant à ${holding.symbol} sur ${getChainLabel(holding.chain)}. Ce n’est pas une panne du prix on-chain : Meridian conserve le cours déjà validé par le portefeuille ou la source on-chain comme référence et désactive uniquement la comparaison CoinStats.`);
+      }
     } catch (error: any) {
       setCoinStatsError(error?.message || 'Erreur CoinStats.');
+      setCoinStatsNotMapped(false);
       setCoinStatsQuotes([]);
     } finally {
       setCoinStatsLoading(false);
@@ -592,6 +606,7 @@ export function TokenDetailPage({
                 </span>
               )}
             </div>
+            <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">Source du cours : {livePriceSource}. Les cours CMC/CoinGecko sont des comparaisons, pas la référence de calcul.</p>
           </div>
 
           <div className="pl-4 border-l border-slate-200 dark:border-slate-800">
@@ -709,7 +724,7 @@ export function TokenDetailPage({
               {coinStatsLoading ? 'Chargement…' : coinStatsQuotes.length ? 'Actualiser CoinStats' : 'Comparer avec CoinStats'}
             </button>
           </div>
-          {coinStatsError && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{coinStatsError}</p>}
+          {coinStatsError && <p role={coinStatsNotMapped ? 'status' : 'alert'} className={coinStatsNotMapped ? 'text-xs text-slate-600 dark:text-slate-300' : 'text-xs text-amber-700 dark:text-amber-300'}>{coinStatsError}</p>}
           {coinStatsQuotes.length > 0 && (
             <div className="space-y-2">
               {coinStatsQuotes.map((quote) => (
@@ -1112,6 +1127,8 @@ export function TokenDetailPage({
           totalPortfolioUsd={totalPortfolioUsd}
           allHoldings={allHoldings}
           portfolioDataComplete={portfolio.portfolioDataComplete}
+          walletDataComplete={portfolio.walletDataComplete}
+          unpricedTokenCount={portfolio.unpricedTokenCount}
           livePriceUsd={livePrice ?? 0}
           metrics={metrics}
           classification={classification}
@@ -1126,6 +1143,7 @@ export function TokenDetailPage({
           socialAnalysis={socialPulse?.analysis ?? null}
           apiConfig={apiConfig}
           onGoToConfig={onGoToConfig}
+          onGoToPnl={() => setActiveTab('overview')}
         />
       ) : activeTab === 'social' ? (
         <CommunityPulsePanel
@@ -1139,6 +1157,7 @@ export function TokenDetailPage({
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           {/* Left 7 cols: PnL + Market Metrics */}
           <div className="xl:col-span-7 space-y-5">
+            <div id="token-pnl-panel">
             <TokenPnlPanel
               holding={holding}
               poolAddress={metrics?.poolAddress ?? null}
@@ -1152,6 +1171,7 @@ export function TokenDetailPage({
               }
               onGoToConfig={onGoToConfig}
             />
+            </div>
 
             {/* Variations 1h / 6h / 24h & Volumes */}
             <section className="glass-panel rounded-xl p-5">

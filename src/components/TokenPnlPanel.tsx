@@ -74,7 +74,7 @@ export function TokenPnlPanel({
           res.apiKeyName ||
             (holding.chain === 'robinhood'
               ? 'ROBINHOOD_ALCHEMY_API_KEY'
-              : 'NEXT_PUBLIC_HELIUS_API_KEY')
+              : 'HELIUS_API_KEY')
         );
         return;
       }
@@ -244,8 +244,8 @@ export function TokenPnlPanel({
           title="Clé API requise"
           description={
             holding.chain === 'robinhood'
-              ? 'L’import automatique des transactions historiques Robinhood Chain nécessite une clé ROBINHOOD_ALCHEMY_API_KEY dans votre fichier .env. Vous pouvez toujours saisir votre PMA manuellement ci-dessus.'
-              : 'L’import automatique des transactions historiques Solana nécessite une clé Helius Free API dans votre fichier .env. Vous pouvez toujours saisir votre PMA manuellement ci-dessus.'
+              ? 'L’import automatique des transactions historiques Robinhood Chain nécessite une clé ROBINHOOD_ALCHEMY_API_KEY dans Assistant → Clés API et connexions. Vous pouvez toujours saisir votre PMA manuellement ci-dessus.'
+              : 'L’import automatique des transactions historiques Solana nécessite une clé Helius Free API dans Assistant → Clés API et connexions. Vous pouvez toujours saisir votre PMA manuellement ci-dessus.'
           }
           envKeyNames={[missingApiKey]}
           onGoToConfig={onGoToConfig}

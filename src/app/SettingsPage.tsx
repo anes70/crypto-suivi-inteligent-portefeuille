@@ -150,7 +150,7 @@ export function SettingsPage({
                 Base — CoinStats prioritaire · Alchemy en secours
               </span>
               <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                NEXT_PUBLIC_ALCHEMY_API_KEY
+                ALCHEMY_API_KEY · serveur uniquement
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -188,7 +188,7 @@ export function SettingsPage({
                 Robinhood Chain — CoinStats prioritaire · Alchemy en secours
               </span>
               <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                ROBINHOOD_ALCHEMY_API_KEY · NEXT_PUBLIC_ROBINHOOD_ALCHEMY_API_KEY
+                ROBINHOOD_ALCHEMY_API_KEY · serveur uniquement
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -231,7 +231,7 @@ export function SettingsPage({
                 Solana — CoinStats prioritaire · Helius en secours
               </span>
               <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                NEXT_PUBLIC_HELIUS_API_KEY
+                HELIUS_API_KEY · serveur uniquement
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">

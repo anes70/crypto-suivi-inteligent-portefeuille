@@ -235,6 +235,7 @@ export async function aggregatePortfolio(
       apiKeyMissing: boolean;
       apiKeyName: string | null;
       error?: string;
+      coinstatsWarning?: string;
     }
   > = {
     base: { hasWallet: false, source: 'idle', apiKeyMissing: false, apiKeyName: null },
@@ -259,17 +260,29 @@ export async function aggregatePortfolio(
         tracker.error = [...existingErrors, result.error].filter(Boolean).join(' | ');
       }
     }
+    if (result.coinstatsWarning) tracker.coinstatsWarning = result.coinstatsWarning;
 
     const chainPriceMap = pricesByChain[chain];
     for (const token of result.tokens) {
       const lookupKey = isEvmChain(chain) ? token.address.toLowerCase() : token.address;
       const coinStatsPrice = chainPriceMap.coinstats[lookupKey];
       const dex = chainPriceMap.dex[lookupKey];
-      const candidatePriceUsd = token.priceUsd ?? coinStatsPrice?.priceUsd ?? dex?.priceUsd ?? null;
+      const validTokenPrice = typeof token.priceUsd === 'number' && Number.isFinite(token.priceUsd) && token.priceUsd > 0
+        ? token.priceUsd : null;
+      const validCoinStatsPrice = typeof coinStatsPrice?.priceUsd === 'number' && Number.isFinite(coinStatsPrice.priceUsd) && coinStatsPrice.priceUsd > 0
+        ? coinStatsPrice.priceUsd : null;
+      const validDexPrice = typeof dex?.priceUsd === 'number' && Number.isFinite(dex.priceUsd) && dex.priceUsd > 0
+        ? dex.priceUsd : null;
+      const candidatePriceUsd = validTokenPrice ?? validCoinStatsPrice ?? validDexPrice;
+      const priceSource: TokenHolding['priceSource'] = validTokenPrice !== null
+        ? token.priceSource ?? (result.source === 'coinstats' ? 'coinstats' : 'fallback')
+        : validCoinStatsPrice !== null ? 'coinstats'
+          : validDexPrice !== null ? 'dexscreener' : 'unknown';
       const candidateValueUsd =
         candidatePriceUsd !== null ? token.balance * candidatePriceUsd : 0;
       const valuationValid =
         candidatePriceUsd !== null &&
+        Number.isFinite(candidatePriceUsd) && candidatePriceUsd > 0 &&
         Number.isFinite(candidateValueUsd) &&
         candidateValueUsd >= 0;
       const priceUsd = valuationValid ? candidatePriceUsd : null;
@@ -296,6 +309,7 @@ export async function aggregatePortfolio(
         decimals: token.decimals,
         balance: token.balance,
         priceUsd,
+        priceSource,
         priceChange24h,
         valueUsd,
         liquidityUsd: dex?.liquidityUsd ?? null,
@@ -365,6 +379,7 @@ export async function aggregatePortfolio(
       apiKeyMissing: tracker.apiKeyMissing,
       apiKeyName: tracker.apiKeyName,
       error: tracker.error,
+      coinstatsWarning: tracker.coinstatsWarning,
     };
   });
 
@@ -395,6 +410,7 @@ export async function aggregatePortfolio(
     unpricedTokenCount,
     portfolioDataComplete,
     walletDataComplete,
+    warnings: [...new Set(chainResults.map(({ result }) => result.coinstatsWarning).filter((warning): warning is string => Boolean(warning)))],
     allocations,
     dustStats,
     lastUpdatedAt: now,

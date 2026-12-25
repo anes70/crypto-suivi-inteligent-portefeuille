@@ -12,14 +12,16 @@ function result(chain: ChainFetchResult['chain'], source: ChainFetchResult['sour
 }
 
 test('CoinStats remains primary and fallback adds only missing EVM tokens', () => {
-  const primary = result('base', 'coinstats', [token(evmAddress('b'), 2, { symbol: 'USDC', name: 'USD Coin' })]);
+  const primary = result('base', 'coinstats', [token(evmAddress('b'), 2, { symbol: 'USDC', name: 'USD Coin', priceUsd: 1 })]);
   const fallback = result('base', 'alchemy', [token(evmAddress('b'), 999, { symbol: 'USDC', name: 'Different balance' }), token(evmAddress('c'), 3, { symbol: 'AERO', name: 'Aerodrome', priceUsd: 0.5 })]);
   const merged = mergeCoinStatsWalletBalances(primary, fallback);
   assert.equal(merged.source, 'coinstats');
   assert.equal(merged.tokens.length, 2);
   assert.equal(merged.tokens[0].balance, 2);
   assert.equal(merged.tokens[0].symbol, 'USDC');
+  assert.equal(merged.tokens[0].priceSource, 'coinstats');
   assert.equal(merged.tokens[1].symbol, 'AERO');
+  assert.equal(merged.tokens[1].priceSource, 'fallback');
   assert.equal(merged.fallbackUsed, true);
 });
 
@@ -44,6 +46,7 @@ test('CoinStats metadata is enriched without replacing its balance', () => {
   assert.equal(merged.tokens[0].balance, 2);
   assert.equal(merged.tokens[0].symbol, 'USDC');
   assert.equal(merged.tokens[0].priceUsd, 1);
+  assert.equal(merged.tokens[0].priceSource, 'fallback');
 });
 
 test('an empty CoinStats response does not hide fallback tokens', () => {
@@ -67,4 +70,24 @@ test('fallback errors do not discard valid CoinStats tokens', () => {
   assert.equal(merged.tokens.length, 1);
   assert.equal(merged.source, 'coinstats');
   assert.match(String(merged.error), /RPC timeout/);
+});
+test('keeps fallback holdings and exposes CoinStats rate-limit status', () => {
+  const primary = {
+    ...result('base', 'unavailable', []),
+    coinstatsStatus: 'rate-limited' as const,
+    coinstatsWarning: 'Quota CoinStats atteint ; secours utilisé.',
+  };
+  const fallback = result('base', 'alchemy', [token(evmAddress('c'), 3, { symbol: 'AERO', priceUsd: 0.5 })]);
+  const merged = mergeCoinStatsWalletBalances(primary, fallback);
+  assert.equal(merged.source, 'alchemy');
+  assert.equal(merged.tokens.length, 1);
+  assert.equal(merged.coinstatsStatus, 'rate-limited');
+  assert.match(String(merged.coinstatsWarning), /Quota CoinStats atteint/);
+});
+test('does not treat a zero CoinStats quote as a valid price source', () => {
+  const primary = result('base', 'coinstats', [token(evmAddress('b'), 2, { symbol: 'SCAM', priceUsd: 0 })]);
+  const fallback = result('base', 'alchemy', []);
+  const merged = mergeCoinStatsWalletBalances(primary, fallback);
+  assert.equal(merged.tokens[0].priceSource, undefined);
+  assert.equal(merged.tokens[0].priceUsd, 0);
 });

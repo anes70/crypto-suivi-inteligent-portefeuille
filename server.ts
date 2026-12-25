@@ -153,7 +153,14 @@ async function fetchCoinStatsWalletBalances(
     if (!response.ok) {
       const body = await response.text().catch(() => '');
       console.warn('CoinStats wallet balance failed:', chain, response.status, body.slice(0, 300));
-      return null;
+      const status = response.status === 429 ? 'rate-limited'
+        : response.status === 401 || response.status === 403 ? 'unauthorized' : 'unavailable';
+      const warning = status === 'rate-limited'
+        ? 'Quota ou limite de requêtes CoinStats atteint ; le fournisseur de secours a été utilisé.'
+        : status === 'unauthorized'
+          ? 'CoinStats a refusé la clé API ; le fournisseur de secours a été utilisé.'
+          : `CoinStats est indisponible (HTTP ${response.status}) ; le fournisseur de secours a été utilisé.`;
+      return { chain, address, source: 'unavailable', apiKeyMissing: false, apiKeyName: null, tokens: [], coinstatsStatus: status, coinstatsWarning: warning };
     }
 
     const payload: any = await response.json();
@@ -227,7 +234,7 @@ async function fetchCoinStatsWalletBalances(
         rawBalance: amountToRawUnits(amount, decimals),
         isNative,
         ...(typeof record.imgUrl === 'string' ? { logoUrl: record.imgUrl } : {}),
-        ...(priceUsd !== undefined ? { priceUsd } : {}),
+        ...(priceUsd !== undefined ? { priceUsd, priceSource: 'coinstats' as const } : {}),
         ...(priceChange24h !== undefined ? { priceChange24h } : {}),
       });
     }
@@ -239,15 +246,19 @@ async function fetchCoinStatsWalletBalances(
       apiKeyMissing: false,
       apiKeyName: null,
       tokens,
+      coinstatsStatus: skippedWithoutContract > 0 ? 'partial' : 'ok',
       ...(skippedWithoutContract > 0
-        ? { error: `${skippedWithoutContract} actif(s) CoinStats n’ont pas pu être identifiés avec certitude.` }
+        ? { coinstatsWarning: `${skippedWithoutContract} actif(s) CoinStats n’ont pas pu être identifiés avec certitude ; ils ne sont pas ajoutés sans contrat fiable.` }
         : {}),
     };
     coinStatsBalanceCache.set(cacheKey, { timestamp: Date.now(), data: result });
     return result;
   } catch (error: any) {
     console.warn('CoinStats wallet balance request failed:', chain, error?.message || error);
-    return null;
+    const warning = error?.name === 'TimeoutError'
+      ? 'La requête CoinStats a expiré ; le fournisseur de secours a été utilisé.'
+      : 'CoinStats n’a pas répondu ; le fournisseur de secours a été utilisé.';
+    return { chain, address, source: 'unavailable', apiKeyMissing: false, apiKeyName: null, tokens: [], coinstatsStatus: 'unavailable', coinstatsWarning: warning };
   }
 }
 
@@ -267,8 +278,10 @@ function normalizeActiveChain(raw: unknown): 'base' | 'solana' | 'robinhood' {
 }
 
 const socialCache = new Map<string, { timestamp: number; data: any }>();
+const redditCache = new Map<string, { timestamp: number; posts: any[] }>();
 const newsCache = new Map<string, { timestamp: number; data: any[] }>();
 const SOCIAL_CACHE_TTL_MS = 180_000; // 3 minutes
+const REDDIT_CACHE_TTL_MS = 6 * 60 * 60_000; // Keep the last successful public feed for up to 6 hours.
 
 interface CryptoCompareArticle {
   id: string;
@@ -2321,6 +2334,7 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
     }
   });
 
+  const coinStatsQuoteCache = new Map<string, { timestamp: number; data: any }>();
   app.post('/api/market/coinstats/quotes', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('Vary', 'Cookie');
@@ -2331,7 +2345,13 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
     }
 
     const rawSymbol = req.body?.symbol;
+    const rawChain = req.body?.chain;
     const rawContractAddress = req.body?.contractAddress;
+    if (rawChain !== 'base' && rawChain !== 'solana' && rawChain !== 'robinhood') {
+      res.status(400).json({ error: 'Blockchain requise pour identifier le contrat CoinStats.' });
+      return;
+    }
+    const chain = rawChain as 'base' | 'solana' | 'robinhood';
     if (typeof rawSymbol !== 'string' || !/^[A-Za-z0-9]{2,15}$/.test(rawSymbol.trim())) {
       res.status(400).json({ error: 'Fournissez un symbole crypto valide.' });
       return;
@@ -2346,10 +2366,17 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
 
     const symbol = rawSymbol.trim().toUpperCase();
     const contractAddress = typeof rawContractAddress === 'string' ? rawContractAddress.trim() : null;
+    const cacheKey = `${chain}:${symbol}:${contractAddress || 'native'}`;
+    const cachedQuote = coinStatsQuoteCache.get(cacheKey);
+    if (cachedQuote && Date.now() - cachedQuote.timestamp < 5 * 60_000) {
+      res.json({ ...cachedQuote.data, cached: true });
+      return;
+    }
     try {
       const url = new URL('https://api.coinstats.app/v1/coins');
       if (contractAddress) url.searchParams.set('contractAddresses', contractAddress);
       else url.searchParams.set('symbol', symbol);
+      url.searchParams.set('blockchains', chain);
       url.searchParams.set('currency', 'USD');
       url.searchParams.set('limit', '20');
       const response = await fetch(url, {
@@ -2360,6 +2387,12 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
         signal: AbortSignal.timeout(10_000),
       });
 
+      if (response.status === 404) {
+        const data = { source: 'coinstats', chain, currency: 'USD', quotes: [], lookupStatus: 'not-found', fetchedAt: Date.now() };
+        coinStatsQuoteCache.set(cacheKey, { timestamp: Date.now(), data });
+        res.json({ ...data, cached: false });
+        return;
+      }
       if (!response.ok) {
         const status = response.status === 429 ? 429 : 502;
         res.status(status).json({
@@ -2407,7 +2440,9 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
         }];
       });
 
-      res.json({ source: 'coinstats', currency: 'USD', quotes, fetchedAt: Date.now() });
+      const data = { source: 'coinstats', chain, currency: 'USD', quotes, fetchedAt: Date.now() };
+      coinStatsQuoteCache.set(cacheKey, { timestamp: Date.now(), data });
+      res.json({ ...data, cached: false });
     } catch (error: any) {
       res.status(502).json({
         error: error?.name === 'TimeoutError'
@@ -3265,18 +3300,19 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
           : `${searchTerm} crypto`
       );
 
-      const fetchRedditPosts = async () => {
+      const fetchRedditPosts = async (): Promise<{
+        posts: Array<{
+          id: string; title: string; subreddit: string; url: string; createdAt: number;
+          score: number; upvoteRatio: number | null; numComments: number;
+        }>;
+        status: 'ok' | 'no-results' | 'rate-limited' | 'blocked' | 'unavailable';
+        message: string | null;
+      }> => {
         const posts: Array<{
-          id: string;
-          title: string;
-          subreddit: string;
-          url: string;
-          createdAt: number;
-          score: number;
-          upvoteRatio: number | null;
-          numComments: number;
+          id: string; title: string; subreddit: string; url: string; createdAt: number;
+          score: number; upvoteRatio: number | null; numComments: number;
         }> = [];
-        if (!searchTerm) return posts;
+        if (!searchTerm) return { posts, status: 'no-results', message: 'Aucun symbole exploitable pour rechercher sur Reddit.' };
         try {
           const redditRes = await fetch(
             `https://www.reddit.com/search.json?q=${redditQuery}&sort=new&limit=15&t=month`,
@@ -3285,31 +3321,44 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
                 Accept: 'application/json',
                 'User-Agent': 'MeridianWeb3Portfolio/1.0 (read-only market research)',
               },
+              signal: AbortSignal.timeout(6_000),
             }
           );
-          if (redditRes.ok) {
-            const rJson = await redditRes.json();
-            const children: any[] = rJson?.data?.children || [];
-            for (const child of children) {
-              const p = child?.data;
-              if (!p?.title) continue;
-              const rawRatio = Number(p.upvote_ratio);
-              posts.push({
-                id: String(p.id || p.permalink),
-                title: String(p.title),
-                subreddit: String(p.subreddit_name_prefixed || `r/${p.subreddit || 'crypto'}`),
-                url: `https://www.reddit.com${p.permalink || ''}`,
-                createdAt: Number(p.created_utc || 0) * 1000,
-                score: Number(p.score ?? 0),
-                upvoteRatio: Number.isFinite(rawRatio) ? rawRatio : null,
-                numComments: Number(p.num_comments ?? 0),
-              });
-            }
+          if (!redditRes.ok) {
+            const status = redditRes.status === 429 ? 'rate-limited' : redditRes.status === 403 || redditRes.status === 451 ? 'blocked' : 'unavailable';
+            const message = redditRes.status === 429
+              ? 'Reddit limite temporairement les requêtes (HTTP 429).'
+              : status === 'blocked'
+                ? `Reddit bloque cette requête depuis le serveur (HTTP ${redditRes.status}).`
+                : `Reddit est temporairement indisponible (HTTP ${redditRes.status}).`;
+            return { posts, status, message };
           }
-        } catch {
-          // ignore reddit transient errors
+          const rJson = await redditRes.json();
+          const children: any[] = rJson?.data?.children || [];
+          for (const child of children) {
+            const p = child?.data;
+            if (!p?.title) continue;
+            const rawRatio = Number(p.upvote_ratio);
+            posts.push({
+              id: String(p.id || p.permalink),
+              title: String(p.title),
+              subreddit: String(p.subreddit_name_prefixed || `r/${p.subreddit || 'crypto'}`),
+              url: `https://www.reddit.com${p.permalink || ''}`,
+              createdAt: Number(p.created_utc || 0) * 1000,
+              score: Number(p.score ?? 0),
+              upvoteRatio: Number.isFinite(rawRatio) ? rawRatio : null,
+              numComments: Number(p.num_comments ?? 0),
+            });
+          }
+          return posts.length > 0
+            ? { posts, status: 'ok', message: null }
+            : { posts, status: 'no-results', message: 'Aucune publication récente trouvée pour cet actif.' };
+        } catch (error: any) {
+          const message = error?.name === 'TimeoutError'
+            ? 'La recherche Reddit a dépassé son délai de 6 secondes.'
+            : 'Reddit ne répond pas depuis le serveur de Meridian.';
+          return { posts, status: 'unavailable', message };
         }
-        return posts;
       };
 
       const [redditRes, newsRes] = await Promise.allSettled([
@@ -3317,7 +3366,22 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
         fetchCryptoCompareNews({ symbol, name, limit: 15, force }),
       ]);
 
-      const redditPosts = redditRes.status === 'fulfilled' ? redditRes.value : [];
+      const redditResult = redditRes.status === 'fulfilled'
+        ? redditRes.value
+        : { posts: [], status: 'unavailable' as const, message: 'La requête Reddit a échoué avant de recevoir une réponse.' };
+      let redditPosts = redditResult.posts;
+      let redditStatus: 'ok' | 'no-results' | 'rate-limited' | 'blocked' | 'unavailable' | 'cached-fallback' = redditResult.status;
+      let redditStatusMessage = redditResult.message;
+      if (redditStatus === 'ok' && redditPosts.length > 0) {
+        redditCache.set(cacheKey, { timestamp: Date.now(), posts: redditPosts });
+      } else if (redditStatus !== 'no-results') {
+        const cachedReddit = redditCache.get(cacheKey);
+        if (cachedReddit && Date.now() - cachedReddit.timestamp < REDDIT_CACHE_TTL_MS) {
+          redditPosts = cachedReddit.posts;
+          redditStatus = 'cached-fallback';
+          redditStatusMessage = 'Reddit est temporairement limité ou inaccessible. Dernier flux vérifié affiché depuis le cache.';
+        }
+      }
       const news = newsRes.status === 'fulfilled' ? newsRes.value : [];
 
       const numOrNull = (v: unknown): number | null => {
@@ -3356,6 +3420,8 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
           closedIssues: numOrNull(cgData?.developer_data?.closed_issues),
         },
         redditPosts,
+        redditStatus,
+        redditStatusMessage,
         news,
         fetchedAt: Date.now(),
       };

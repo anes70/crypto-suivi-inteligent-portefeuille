@@ -268,7 +268,7 @@ test('Vercel API adapter forwards API requests to Express and resolves saved cha
       const coinStatsResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinstats/quotes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
-        body: JSON.stringify({ symbol: 'btc' }),
+        body: JSON.stringify({ chain: 'base', symbol: 'btc' }),
       });
       assert.equal(coinStatsResponse.status, 200);
       const coinStatsPayload = await coinStatsResponse.json() as {
@@ -285,7 +285,7 @@ test('Vercel API adapter forwards API requests to Express and resolves saved cha
       const contractQuoteResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinstats/quotes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
-        body: JSON.stringify({ symbol: 'BTC', contractAddress: '0x0000000000000000000000000000000000000002' }),
+        body: JSON.stringify({ chain: 'base', symbol: 'BTC', contractAddress: '0x0000000000000000000000000000000000000002' }),
       });
       assert.equal(contractQuoteResponse.status, 200);
       const contractQuotePayload = await contractQuoteResponse.json() as { quotes: Array<{ id: string | null }> };
@@ -295,7 +295,7 @@ test('Vercel API adapter forwards API requests to Express and resolves saved cha
       const unmatchedContractResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinstats/quotes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
-        body: JSON.stringify({ symbol: 'BTC', contractAddress: '0x0000000000000000000000000000000000000003' }),
+        body: JSON.stringify({ chain: 'base', symbol: 'BTC', contractAddress: '0x0000000000000000000000000000000000000003' }),
       });
       assert.equal(unmatchedContractResponse.status, 200);
       const unmatchedContractPayload = await unmatchedContractResponse.json() as { quotes: unknown[] };
@@ -305,7 +305,7 @@ test('Vercel API adapter forwards API requests to Express and resolves saved cha
       const invalidCoinStatsResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinstats/quotes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
-        body: JSON.stringify({ symbol: 'BTC/USD' }),
+        body: JSON.stringify({ chain: 'base', symbol: 'BTC/USD' }),
       });
       assert.equal(invalidCoinStatsResponse.status, 400, 'invalid CoinStats symbols must be rejected before contacting the provider');
       const baseBalancesResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/chains/base/balances`, {

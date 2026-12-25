@@ -1,10 +1,12 @@
 import type { TokenHolding } from '../../types/portfolio';
 
 export interface PortfolioFitInput {
-  holding: Pick<TokenHolding, 'chain' | 'address'>;
+  holding: Pick<TokenHolding, 'chain' | 'address' | 'priceUsd' | 'valueUsd'>;
   allHoldings: TokenHolding[];
   totalPortfolioUsd: number;
   portfolioDataComplete: boolean;
+  walletDataComplete: boolean;
+  unpricedTokenCount: number;
   decision: string;
   potentialScore: number;
   riskScore: number;
@@ -22,9 +24,10 @@ export interface PortfolioFitInput {
 export interface PortfolioFitResult {
   status: 'unavailable' | 'blocked' | 'eligible';
   currentWeightPct: number | null;
-  suggestedBuyPct: number;
-  suggestedAmountUsd: number;
-  currentPositionUsd: number;
+  currentWeightIsUpperBound: boolean;
+  suggestedBuyPct: number | null;
+  suggestedAmountUsd: number | null;
+  currentPositionUsd: number | null;
   suggestedSellPct: number;
   suggestedSellAmountUsd: number;
   maxAssetWeightPct: number;
@@ -54,12 +57,18 @@ function validRsi(value: number | null): value is number {
  * This is a conservative first-pass policy, not a statistically validated strategy.
  */
 export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitResult {
-  const unavailable = (reason: string): PortfolioFitResult => ({
+  const unavailable = (
+    reason: string,
+    currentWeightPct: number | null = null,
+    currentPositionUsd: number | null = null,
+    currentWeightIsUpperBound = false,
+  ): PortfolioFitResult => ({
     status: 'unavailable',
-    currentWeightPct: null,
-    suggestedBuyPct: 0,
-    suggestedAmountUsd: 0,
-    currentPositionUsd: 0,
+    currentWeightPct,
+    currentWeightIsUpperBound,
+    suggestedBuyPct: null,
+    suggestedAmountUsd: null,
+    currentPositionUsd,
     suggestedSellPct: 0,
     suggestedSellAmountUsd: 0,
     maxAssetWeightPct: MAX_ASSET_WEIGHT_PCT,
@@ -70,12 +79,14 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     return unavailable('L’analyse IA est trop ancienne ou le prix a trop évolué. Relance l’analyse avant d’utiliser une proposition de positionnement.');
   }
 
-  if (
-    !Number.isFinite(input.totalPortfolioUsd) ||
-    input.totalPortfolioUsd <= 0 ||
-    !input.portfolioDataComplete
-  ) {
-    return unavailable('La valeur ou la composition du portefeuille est incomplète.');
+  if (!input.walletDataComplete) {
+    return unavailable('Lecture portefeuille incomplète : au moins un portefeuille n’a pas pu être vérifié. Le poids et le dimensionnement sont masqués pour éviter une estimation trompeuse.');
+  }
+  if (!Number.isFinite(input.totalPortfolioUsd) || input.totalPortfolioUsd <= 0) {
+    return unavailable('Aucune valeur de portefeuille fiable n’est disponible pour calculer un poids.');
+  }
+  if (input.holding.priceUsd === null || !Number.isFinite(input.holding.priceUsd) || input.holding.priceUsd <= 0) {
+    return unavailable('Le cours de cet actif n’est pas fiable : sa valeur de position et son poids ne peuvent pas être calculés.');
   }
 
   if (
@@ -91,25 +102,41 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   }
 
   const targetAddress = normalizeAddress(input.holding.chain, input.holding.address);
-  const assetValueUsd = input.allHoldings.reduce((total, item) => {
-    if (
-      item.chain !== input.holding.chain ||
-      normalizeAddress(item.chain, item.address) !== targetAddress ||
-      !Number.isFinite(item.valueUsd) ||
-      item.valueUsd <= 0
-    ) {
-      return total;
-    }
+  const assetHoldings = input.allHoldings.filter((item) =>
+    item.chain === input.holding.chain &&
+    normalizeAddress(item.chain, item.address) === targetAddress
+  );
+  const assetValueUsd = assetHoldings.reduce((total, item) => {
+    if (!Number.isFinite(item.valueUsd) || item.valueUsd <= 0) return total;
     return total + item.valueUsd;
   }, 0);
+  const assetPositionHasUnpricedHolding = assetHoldings.some((item) =>
+    item.priceUsd === null || !Number.isFinite(item.priceUsd) || item.priceUsd <= 0
+  );
 
   if (!Number.isFinite(assetValueUsd)) {
     return unavailable('La valeur cumulée de cet actif est invalide.');
   }
 
+  if (assetPositionHasUnpricedHolding) {
+    return unavailable('Une partie de cette position n’a pas de cours fiable. La valeur connue ne suffit pas à calculer son poids total.', null, assetValueUsd, true);
+  }
+
   const currentWeightPct = (assetValueUsd / input.totalPortfolioUsd) * 100;
   if (!Number.isFinite(currentWeightPct) || currentWeightPct < 0) {
     return unavailable('Impossible de calculer le poids actuel de cet actif.');
+  }
+
+  // When unrelated holdings are unpriced, the denominator is only a priced subtotal.
+  // The resulting percentage is therefore an upper bound, never an exact portfolio weight.
+  if (!input.portfolioDataComplete || input.unpricedTokenCount > 0) {
+    const count = Math.max(0, Math.floor(input.unpricedTokenCount || 0));
+    return unavailable(
+      `Portefeuille partiellement valorisé : ${count || 'Au moins un'} actif(s) sans cours fiable. Le poids affiché est une borne haute (≤), pas un poids exact. L’achat suggéré reste suspendu jusqu’à la fiabilisation des cours.`,
+      currentWeightPct,
+      assetValueUsd,
+      true,
+    );
   }
 
   // Sell sizing is expressed as a percentage of the current position, not of the portfolio.
@@ -145,6 +172,7 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   const blocked = (reason: string): PortfolioFitResult => ({
     status: 'blocked',
     currentWeightPct,
+    currentWeightIsUpperBound: false,
     suggestedBuyPct: 0,
     suggestedAmountUsd: 0,
     currentPositionUsd: assetValueUsd,
@@ -221,6 +249,7 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   return {
     status: 'eligible',
     currentWeightPct,
+    currentWeightIsUpperBound: false,
     suggestedBuyPct,
     suggestedAmountUsd,
     currentPositionUsd: assetValueUsd,

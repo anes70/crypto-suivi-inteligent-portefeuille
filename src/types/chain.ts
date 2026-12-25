@@ -28,6 +28,7 @@ export interface RawChainToken {
   logoUrl?: string;
   priceUsd?: number;
   priceChange24h?: number;
+  priceSource?: 'coinstats' | 'fallback';
 }
 
 export interface ChainFetchResult {
@@ -37,6 +38,8 @@ export interface ChainFetchResult {
   apiKeyMissing: boolean;
   apiKeyName: string | null;
   error?: string;
+  coinstatsStatus?: 'ok' | 'partial' | 'rate-limited' | 'unauthorized' | 'unavailable';
+  coinstatsWarning?: string;
   tokens: RawChainToken[];
 }
 

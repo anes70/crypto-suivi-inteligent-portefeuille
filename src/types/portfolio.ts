@@ -22,6 +22,7 @@ export interface TokenHolding {
   decimals: number;
   balance: number;
   priceUsd: number | null;
+  priceSource?: 'coinstats' | 'fallback' | 'dexscreener' | 'unknown';
   priceChange24h: number | null;
   valueUsd: number;
   liquidityUsd: number | null;
@@ -44,6 +45,7 @@ export interface ChainAllocation {
   apiKeyMissing: boolean;
   apiKeyName: string | null;
   error?: string;
+  coinstatsWarning?: string;
 }
 
 export interface DustFilterStats {
@@ -61,6 +63,7 @@ export interface PortfolioSummary {
   unpricedTokenCount: number;
   portfolioDataComplete: boolean;
   walletDataComplete: boolean;
+  warnings?: string[];
   allocations: ChainAllocation[];
   dustStats: DustFilterStats;
   lastUpdatedAt: number | null;

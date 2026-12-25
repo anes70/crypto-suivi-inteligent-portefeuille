@@ -106,7 +106,8 @@ function buildSnapshotPeriodMetric(
   snapshots: PortfolioSnapshot[],
   windowMs: number,
   fallbackDaily?: { pnlUsd: number; pnlPct: number; coveragePercent: number },
-  dataComplete = true
+  dataComplete = true,
+  incompleteNote = 'Données portefeuille incomplètes — calcul suspendu'
 ): PeriodPnlMetric {
   if (!dataComplete) {
     return {
@@ -114,7 +115,7 @@ function buildSnapshotPeriodMetric(
       pnlUsd: null,
       pnlPercent: null,
       hasBaseline: false,
-      note: 'Données portefeuille incomplètes — calcul suspendu',
+      note: incompleteNote,
     };
   }
 
@@ -218,6 +219,11 @@ export function computePortfolioPnlSummary(
   const DAY_MS = 24 * 60 * 60 * 1000;
   const WEEK_MS = 7 * DAY_MS;
   const MONTH_MS = 30 * DAY_MS;
+  const incompleteNote = !portfolio.walletDataComplete
+    ? 'Lecture de portefeuille incomplète : PnL global suspendu pour éviter un total trompeur.'
+    : portfolio.unpricedTokenCount > 0
+      ? `${portfolio.unpricedTokenCount} actif(s) sans cours fiable : PnL global suspendu. Les points historiques partiels restent conservés.`
+      : 'Données portefeuille incomplètes — calcul suspendu';
 
   return {
     totalCostBasisUsd,
@@ -237,7 +243,8 @@ export function computePortfolioPnlSummary(
             coveragePercent: portfolio.change24hCoveragePercent,
           }
         : undefined,
-      portfolio.portfolioDataComplete
+      portfolio.portfolioDataComplete,
+      incompleteNote
     ),
     weekly: buildSnapshotPeriodMetric(
       'PnL 7j',
@@ -245,7 +252,8 @@ export function computePortfolioPnlSummary(
       snapshots,
       WEEK_MS,
       undefined,
-      portfolio.portfolioDataComplete
+      portfolio.portfolioDataComplete,
+      incompleteNote
     ),
     monthly: buildSnapshotPeriodMetric(
       'PnL 30j',
@@ -253,7 +261,8 @@ export function computePortfolioPnlSummary(
       snapshots,
       MONTH_MS,
       undefined,
-      portfolio.portfolioDataComplete
+      portfolio.portfolioDataComplete,
+      incompleteNote
     ),
   };
 }
