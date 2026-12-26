@@ -1,0 +1,151 @@
+import express, { type Request, type Response } from 'express';
+import { getDecryptedProviderKey } from '../api/keys';
+
+type Action = 
+  | 'coins' | 'coin' | 'coin-chart' | 'coin-average-price' | 'coin-exchange-price'
+  | 'ticker-exchanges' | 'ticker-markets' | 'fiats' | 'blockchains' | 'market-cap'
+  | 'fear-greed' | 'fear-greed-chart' | 'btc-dominance' | 'rainbow-chart' | 'status'
+  | 'wallet-balance-historical' | 'wallet-chart' | 'wallet-transactions-types'
+  | 'wallet-nft-summary' | 'wallet-nft-collections' | 'wallet-nfts' | 'token-risk'
+  | 'portfolio-list' | 'portfolio-value' | 'portfolio-coins' | 'portfolio-chart'
+  | 'portfolio-transactions' | 'portfolio-transaction-types' | 'portfolio-defi'
+  | 'portfolio-snapshot' | 'perpetual-positions' | 'perpetual-trades'
+  | 'prediction-markets' | 'prediction-events' | 'prediction-analytics'
+  | 'prediction-market-signals' | 'prediction-volume' | 'nft-trending';
+
+const ACTIONS: Record<Action, { path: (p: Record<string, unknown>) => string; cost: string; ttl: number; required?: string[] }> = {
+  coins: { path: () => '/coins', cost: 'Variable selon la réponse', ttl: 30_000 },
+  coin: { path: p => '/coins/' + encodeURIComponent(String(p.coinId || '')), cost: 'Selon endpoint', ttl: 60_000, required: ['coinId'] },
+  'coin-chart': { path: p => '/coins/' + encodeURIComponent(String(p.coinId || '')) + '/charts', cost: 'Selon endpoint', ttl: 60_000, required: ['coinId','period'] },
+  'coin-average-price': { path: () => '/coins/price/avg', cost: '1 crédit', ttl: 60_000, required: ['coinId','timestamp'] },
+  'coin-exchange-price': { path: () => '/coins/price/exchange', cost: '1 crédit', ttl: 60_000, required: ['exchange','from','to','timestamp'] },
+  'ticker-exchanges': { path: () => '/tickers/exchanges', cost: '2 crédits', ttl: 300_000 },
+  'ticker-markets': { path: () => '/tickers/markets', cost: 'Selon endpoint', ttl: 60_000, required: ['coinId'] },
+  fiats: { path: () => '/fiats', cost: '1 crédit', ttl: 3_600_000 },
+  blockchains: { path: () => '/wallet/blockchains', cost: '1 crédit', ttl: 3_600_000 },
+  'market-cap': { path: () => '/markets', cost: 'Selon endpoint', ttl: 30_000 },
+  'fear-greed': { path: () => '/insights/fear-and-greed', cost: '10 crédits', ttl: 600_000 },
+  'fear-greed-chart': { path: () => '/insights/fear-and-greed/chart', cost: '10 crédits', ttl: 3_600_000 },
+  'btc-dominance': { path: () => '/insights/btc-dominance', cost: '10 crédits', ttl: 600_000, required: ['type'] },
+  'rainbow-chart': { path: p => '/insights/rainbow-chart/' + encodeURIComponent(String(p.coinId || '')), cost: '10 crédits', ttl: 3_600_000, required: ['coinId'] },
+  status: { path: () => '/status', cost: '0 crédit', ttl: 30_000 },
+  'wallet-balance-historical': { path: () => '/wallet/balance/historical', cost: 'Variable selon réseaux', ttl: 60_000, required: ['address','timestamp'] },
+  'wallet-chart': { path: () => '/wallet/chart', cost: '4 crédits', ttl: 60_000, required: ['address','type'] },
+  'wallet-transactions-types': { path: () => '/wallet/transactions/types', cost: '1 crédit', ttl: 3_600_000, required: ['address'] },
+  'wallet-nft-summary': { path: () => '/wallet/nft/summary', cost: '60 crédits', ttl: 300_000, required: ['address'] },
+  'wallet-nft-collections': { path: () => '/wallet/nft/collections', cost: '40 crédits', ttl: 300_000, required: ['address'] },
+  'wallet-nfts': { path: () => '/wallet/nft', cost: '40 crédits', ttl: 300_000, required: ['address'] },
+  'token-risk': { path: () => '/token-risks', cost: '5 000 crédits', ttl: 3_600_000, required: ['contractAddress','chain'] },
+  'portfolio-list': { path: () => '/portfolio/list', cost: '5 crédits', ttl: 60_000 },
+  'portfolio-value': { path: () => '/portfolio/value', cost: '8 crédits', ttl: 30_000 },
+  'portfolio-coins': { path: () => '/portfolio/coins', cost: '8 crédits', ttl: 30_000 },
+  'portfolio-chart': { path: () => '/portfolio/chart', cost: '8 crédits', ttl: 60_000, required: ['type'] },
+  'portfolio-transactions': { path: () => '/portfolio/transactions', cost: 'Selon endpoint', ttl: 30_000 },
+  'portfolio-transaction-types': { path: () => '/portfolio/transactions/types', cost: '1 crédit', ttl: 3_600_000 },
+  'portfolio-defi': { path: () => '/portfolio/defi', cost: '400 crédits', ttl: 3_600_000 },
+  'portfolio-snapshot': { path: () => '/portfolio/snapshot/items', cost: '50 crédits', ttl: 600_000 },
+  'perpetual-positions': { path: () => '/portfolio/perpetual/positions', cost: '10 crédits', ttl: 30_000 },
+  'perpetual-trades': { path: () => '/portfolio/perpetual/trades', cost: '10 crédits', ttl: 30_000 },
+  'prediction-markets': { path: () => '/prediction/markets', cost: '2 crédits', ttl: 30_000 },
+  'prediction-events': { path: () => '/prediction/events', cost: '2 crédits', ttl: 30_000 },
+  'prediction-analytics': { path: () => '/prediction/analytics/overview', cost: 'Selon endpoint', ttl: 60_000 },
+  'prediction-market-signals': { path: () => '/prediction/analytics/market-signals', cost: 'Selon endpoint', ttl: 60_000 },
+  'prediction-volume': { path: () => '/prediction/volume', cost: 'Selon endpoint', ttl: 60_000 },
+  'nft-trending': { path: () => '/nft/trending', cost: '2 crédits', ttl: 300_000 },
+};
+
+const ALLOWED_PARAMS = new Set([
+  'coinId','period','timestamp','exchange','from','to','coinIds','currency','name','symbol','contractAddresses','blockchains',
+  'includeRiskScore','categories','page','limit','sortBy','sortDir','onlyVerified','connectionId','blockchain','address',
+  'type','range','interval','portfolioId','types','hideUnidentifiedCoins','excludeDetectedSpam','txId','fromDate','toDate',
+  'spam','sort','contracts','contractAddress','chain','slug','view','active','category','q','offset','order','source',
+  'include','pairs','skip','wallets','start','end',
+]);
+
+function cleanParams(input: unknown): Record<string, string> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (!ALLOWED_PARAMS.has(key) || value === undefined || value === null || typeof value === 'object') continue;
+    const text = String(value).trim();
+    if (!text || text.length > 500) continue;
+    out[key] = text;
+  }
+  return out;
+}
+
+export function createCoinStatsLabRouter() {
+  const router = express.Router();
+  const cache = new Map<string, { expiresAt: number; payload: unknown }>();
+
+  router.post('/query', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const apiKey = getDecryptedProviderKey(req, 'coinstats');
+    if (!apiKey) {
+      res.status(400).json({ error: 'Ajoutez votre clé CoinStats dans le gestionnaire de clés Meridian.' });
+      return;
+    }
+    const action = req.body?.action as Action;
+    const config = ACTIONS[action];
+    if (!config) {
+      res.status(400).json({ error: 'Fonction CoinStats inconnue ou non autorisée.' });
+      return;
+    }
+    const params = cleanParams(req.body?.params);
+    const missing = (config.required || []).filter(key => !params[key]);
+    if (missing.length) {
+      res.status(400).json({ error: 'Paramètre(s) requis : ' + missing.join(', ') });
+      return;
+    }
+    if (params.limit) params.limit = String(Math.max(1, Math.min(100, Number(params.limit) || 20)));
+    if (params.page) params.page = String(Math.max(1, Math.min(10_000, Number(params.page) || 1)));
+    if (params.timestamp && !/^\d{10,13}$/.test(params.timestamp)) {
+      res.status(400).json({ error: 'timestamp doit être un Unix timestamp en secondes ou millisecondes.' });
+      return;
+    }
+    if (params.includeRiskScore && !['true','false'].includes(params.includeRiskScore)) {
+      res.status(400).json({ error: 'includeRiskScore doit être true ou false.' });
+      return;
+    }
+    const path = config.path(params);
+    if ((action === 'coin' || action === 'coin-chart' || action === 'rainbow-chart') && !/^[a-z0-9-]{1,100}$/i.test(params.coinId || '')) {
+      res.status(400).json({ error: 'Identifiant CoinStats invalide.' });
+      return;
+    }
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (['coinId','slug','contractAddress','chain'].includes(key) && ['coin','coin-chart','rainbow-chart'].includes(action)) continue;
+      query.set(key, value);
+    }
+    const url = new URL('https://api.coinstats.app/v1' + path);
+    query.forEach((value, key) => url.searchParams.set(key, value));
+    const cacheKey = action + ':' + url.toString();
+    const cached = cache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.json({ source: 'coinstats', action, cached: true, fetchedAt: Date.now(), data: cached.payload });
+      return;
+    }
+    try {
+      const response = await fetch(url, {
+        headers: { Accept: 'application/json', 'X-API-KEY': apiKey },
+        signal: AbortSignal.timeout(25_000),
+      });
+      const body = await response.text();
+      let payload: unknown;
+      try { payload = body ? JSON.parse(body) : null; } catch { payload = { raw: body.slice(0, 1000) }; }
+      if (!response.ok) {
+        const status = response.status === 429 ? 429 : response.status === 401 || response.status === 403 ? response.status : 502;
+        const message = (payload as any)?.message || (payload as any)?.error || `CoinStats HTTP ${response.status}`;
+        res.status(status).json({ error: String(message).slice(0, 400), providerStatus: response.status, action });
+        return;
+      }
+      cache.set(cacheKey, { expiresAt: Date.now() + config.ttl, payload });
+      res.json({ source: 'coinstats', action, cached: false, fetchedAt: Date.now(), estimatedCost: config.cost, data: payload });
+    } catch (error: any) {
+      res.status(502).json({ error: error?.name === 'TimeoutError' ? 'Délai dépassé côté CoinStats.' : 'CoinStats est temporairement inaccessible.', action });
+    }
+  });
+
+  return router;
+}
