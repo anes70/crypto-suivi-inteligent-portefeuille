@@ -10,6 +10,7 @@ export function CoinStatsHistoryPanel({ wallets }: { wallets: TrackedWallet[] })
   const [included, setIncluded] = useState(0);
   const [loading, setLoading] = useState(false);
   const active = wallets.filter((wallet) => wallet.enabled);
+  const activeSignature = active.map((wallet) => wallet.id + ':' + wallet.address).join('|');
 
   const load = useCallback(async (nextRange: HistoryRange) => {
     setRange(nextRange);
@@ -26,7 +27,7 @@ export function CoinStatsHistoryPanel({ wallets }: { wallets: TrackedWallet[] })
     setIncluded(ok.length);
     setDays(combineDailyPnl(ok));
     setLoading(false);
-  }, [active.map((wallet) => wallet.id + ':' + wallet.address).join('|')]);
+  }, [activeSignature]);
 
   useEffect(() => {
     if (active.length > 0) void load('1w');
