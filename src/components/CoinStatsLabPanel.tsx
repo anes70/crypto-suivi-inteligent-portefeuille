@@ -170,7 +170,7 @@ export function CoinStatsLabPanel() {
           <textarea value={paramsText} onChange={event => setParamsText(event.target.value)} rows={4} spellCheck={false} className="mt-1 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 font-mono text-xs text-slate-900 dark:text-slate-100" />
         </label>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[10px] text-slate-500 dark:text-slate-400">Les paramètres doivent suivre la documentation CoinStats. Les fonctions coûteuses ne partent que lorsque tu cliques.</p>
+          <p className="text-[10px] text-slate-500 dark:text-slate-400">Les paramètres suivent la documentation CoinStats. Les appels coûteux (Hexens 5 000 crédits, DeFi 400, NFT / Ordinals 40–200) ne partent que lorsque tu cliques. <a href="https://coinstats.app/api-docs/api-docs" target="_blank" rel="noreferrer" className="underline">Documentation officielle</a>.</p>
           <button type="button" onClick={() => void run()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg bg-orange-600 hover:bg-orange-500 disabled:opacity-50 px-3 py-2 text-xs font-medium text-white">
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> {loading ? 'Requête en cours…' : 'Exécuter'}
           </button>
