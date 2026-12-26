@@ -13,7 +13,7 @@ import { isExternalInboundTransfer } from './src/services/pnl/transferClassifica
 import { getUsableDexPairPrice, selectBestDexPairs } from './src/services/portfolio/dexscreenerPairSelection';
 import { mergeCoinStatsWalletBalances } from './src/services/portfolio/coinstatsMerge';
 import type { ChainFetchResult } from './src/types/chain';
-import { getDecryptedProviderKey } from './api/keys';
+import { getDecryptedProviderKey, serverKeysAllowed } from './api/keys';
 import authHandler from './api/auth';
 import keysHandler from './api/keys';
 import {
@@ -85,7 +85,7 @@ type RequestHeaders = Pick<Request, 'headers'>;
 function getAlchemyKey(req?: RequestHeaders): string {
   return (
     (req ? getDecryptedProviderKey(req, 'alchemy') : null) ||
-    process.env.ALCHEMY_API_KEY ||
+    (serverKeysAllowed(req) ? process.env.ALCHEMY_API_KEY : '') ||
     ''
   ).trim();
 }
@@ -93,7 +93,7 @@ function getAlchemyKey(req?: RequestHeaders): string {
 function getRobinhoodAlchemyKey(req?: RequestHeaders): string {
   return (
     (req ? getDecryptedProviderKey(req, 'robinhood_alchemy') : null) ||
-    process.env.ROBINHOOD_ALCHEMY_API_KEY ||
+    (serverKeysAllowed(req) ? process.env.ROBINHOOD_ALCHEMY_API_KEY : '') ||
     ''
   ).trim();
 }
@@ -101,7 +101,7 @@ function getRobinhoodAlchemyKey(req?: RequestHeaders): string {
 function getHeliusKey(req?: RequestHeaders): string {
   return (
     (req ? getDecryptedProviderKey(req, 'helius') : null) ||
-    process.env.HELIUS_API_KEY ||
+    (serverKeysAllowed(req) ? process.env.HELIUS_API_KEY : '') ||
     ''
   ).trim();
 }
@@ -265,7 +265,7 @@ async function fetchCoinStatsWalletBalances(
 function getBasescanKey(req?: RequestHeaders): string {
   return (
     (req ? getDecryptedProviderKey(req, 'basescan') : null) ||
-    process.env.BASESCAN_API_KEY ||
+    (serverKeysAllowed(req) ? process.env.BASESCAN_API_KEY : '') ||
     ''
   ).trim();
 }
@@ -829,7 +829,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
     const alchemyKey = getAlchemyKey(req);
     const robinhoodAlchemyKey = getRobinhoodAlchemyKey(req);
     const heliusKey = getHeliusKey(req);
-    const groqKey = getDecryptedProviderKey(req, 'groq') || getGroqApiKey();
+    const groqKey = getDecryptedProviderKey(req, 'groq') || (serverKeysAllowed(req) ? getGroqApiKey() : '');
     const coingeckoKey = getDecryptedProviderKey(req, 'coingecko');
     const coinstatsKey = getDecryptedProviderKey(req, 'coinstats');
     const coinmarketcapKey = getDecryptedProviderKey(req, 'coinmarketcap');

@@ -62,6 +62,14 @@ function decrypt(value: string, key: Buffer): string | null {
   } catch { return null; }
 }
 
+/**
+ * Provider keys stored in the server environment are paid by the owner: once an
+ * access password is configured, only a signed-in session may spend them.
+ */
+export function serverKeysAllowed(req?: Pick<ApiRequest, 'headers'>): boolean {
+  return !process.env.MERIDIAN_ACCESS_PASSWORD || Boolean(req && hasAccessSession(req));
+}
+
 export function getDecryptedProviderKey(req: Pick<ApiRequest, 'headers'>, provider: ApiKeyProvider): string | null {
   if (!hasAccessSession(req)) return null;
   const key = getEncryptionKey();

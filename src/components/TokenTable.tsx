@@ -330,7 +330,7 @@ export function TokenTable({
                     onClick={() => handleSort('priceUsd')}
                     className="inline-flex items-center justify-end gap-1 hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer"
                   >
-                    <span>Prix (DexScreener)</span>
+                    <span>Prix</span>
                     {renderSortIcon('priceUsd')}
                   </button>
                 </th>
@@ -477,6 +477,11 @@ export function TokenTable({
 
                     <td className="py-3 px-3 text-right font-mono text-xs sm:text-sm text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
                       {formatTokenPrice(token.priceUsd)}
+                      {token.priceUsd !== null && token.priceSource && token.priceSource !== 'unknown' && (
+                        <span className="block text-[10px] font-sans text-slate-400 dark:text-slate-500">
+                          {token.priceSource === 'coinstats' ? 'CoinStats' : token.priceSource === 'dexscreener' ? 'DexScreener' : 'Secours'}
+                        </span>
+                      )}
                     </td>
 
                     <td className="py-3 px-3 text-right hidden sm:table-cell whitespace-nowrap">

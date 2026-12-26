@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { Request, Response as ExpressResponse } from 'express';
-import { getDecryptedProviderKey } from '../api/keys';
+import { getDecryptedProviderKey, serverKeysAllowed } from '../api/keys';
 import type {
   AiDecision,
   AiHorizon,
@@ -658,7 +658,7 @@ export async function handleAnalyzeRequest(req: Request, res: ExpressResponse) {
     if (!rawPayload?.token || typeof rawPayload.token.symbol !== 'string' || !rawPayload.token.symbol.trim() || typeof rawPayload.token.name !== 'string' || !rawPayload.token.name.trim() || !Number.isFinite(rawPayload.token.currentPriceUsd) || rawPayload.token.currentPriceUsd <= 0) {
       res.status(400).json({ apiKeyMissing: false, error: 'Données token incomplètes pour lancer l’analyse quantitative.' }); return;
     }
-    const groqKey = getDecryptedProviderKey(req, 'groq') || getGroqApiKey();
+    const groqKey = getDecryptedProviderKey(req, 'groq') || (serverKeysAllowed(req) ? getGroqApiKey() : '');
     if (!groqKey) { res.status(503).json({ apiKeyMissing: true, error: 'Clé Groq manquante. Configurez GROQ_API_KEY pour le moteur de rédaction IA.' }); return; }
     const payload = await enrichWithCoinStatsFirst(req, rawPayload);
     const analysis = await callGroqAnalyze(groqKey, payload);
