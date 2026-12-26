@@ -7,7 +7,7 @@ export type CoinStatsLabAction =
   | 'token-risk' | 'exchange-support' | 'portfolio-list' | 'portfolio-value' | 'portfolio-coins' | 'portfolio-chart'
   | 'portfolio-transactions' | 'portfolio-transaction-types' | 'portfolio-defi' | 'portfolio-snapshot'
   | 'perpetual-positions' | 'perpetual-trades' | 'prediction-markets' | 'prediction-events'
-  | 'prediction-analytics' | 'prediction-market-signals' | 'prediction-volume' | 'nft-trending' | 'nft-collection' | 'nft-collection-owners' | 'ohlcv-candles' | 'news' | 'usage';
+  | 'prediction-analytics' | 'prediction-market-signals' | 'prediction-volume' | 'prediction-search' | 'prediction-market' | 'prediction-market-prices' | 'prediction-market-orderbook' | 'prediction-market-bars' | 'prediction-market-price-at' | 'prediction-market-history' | 'prediction-market-cross-venue' | 'prediction-event' | 'prediction-event-cross-venue' | 'prediction-traders' | 'prediction-traders-top' | 'prediction-trader' | 'prediction-trader-positions' | 'prediction-trader-trades' | 'prediction-trader-activity' | 'prediction-trader-pnl' | 'prediction-trader-category-stats' | 'prediction-trader-trade-stats' | 'prediction-trader-score' | 'prediction-volume-venue' | 'nft-trending' | 'nft-collection' | 'nft-collection-owners' | 'ohlcv-candles' | 'news' | 'news-type' | 'news-item' | 'news-sources' | 'usage';
 
 export interface CoinStatsLabResponse {
   source: 'coinstats';
