@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import type { AnalyzeTokenPayload } from '../src/types/ai';
-import { assessAnalysisDataQuality, assessAnalysisSourceFreshness, calibrateSpotPriceLevels, validateSpotPriceLevels } from './analyzeRoute';
+import { assessAnalysisDataQuality, assessAnalysisSourceFreshness, calibrateSpotPriceLevels, coherentZones, validateSpotPriceLevels } from './analyzeRoute';
 
 function payload(): AnalyzeTokenPayload {
   return {
@@ -298,4 +298,15 @@ test('caps confidence when source timestamps are missing or invalid', () => {
   assert.equal(quality.confidenceCeiling, 45);
   assert.ok(quality.warnings.some((warning) => warning.includes('Fraîcheur inconnue')));
   assert.ok(quality.warnings.some((warning) => warning.includes('Horodatage invalide')));
+});
+
+test('keeps a mid-cap daily stop proportionate and places the zones around it', () => {
+  const { levels } = calibrateSpotPriceLevels(100, { targetPriceUsd: 103, takeProfitUsd: 105, stopLossUsd: 97 }, {
+    atrPercent: 11.57, timeframe: '1D', sector: 'Écosystème / Mid-Cap', riskLevel: 'Faible', horizon: 'Moyen terme',
+  });
+  assert.ok(levels.stopLossUsd > 80 && levels.stopLossUsd < 85);
+  assert.ok((levels.targetPriceUsd - 100) >= 1.49 * (100 - levels.stopLossUsd));
+  const zones = coherentZones(levels.stopLossUsd, { minUsd: 98, maxUsd: 100 });
+  assert.equal(zones.dangerZone.minUsd, levels.stopLossUsd);
+  assert.ok(zones.dangerZone.maxUsd < zones.idealBuyZone.minUsd);
 });

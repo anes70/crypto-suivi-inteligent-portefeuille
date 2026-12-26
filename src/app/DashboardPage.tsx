@@ -168,7 +168,7 @@ export function DashboardPage({
               )}
               {portfolio.unpricedTokenCount > 0 && (
                 <p className="mt-2 text-xs leading-relaxed text-amber-600 dark:text-amber-400">
-                  {portfolio.unpricedTokenCount} actif(s) sans cours fiable : leur valeur est exclue du total. La valeur affichée peut donc être sous-estimée.
+                  {portfolio.unpricedTokenCount} actif(s) sans prix ({portfolio.holdings.filter((h) => h.priceUsd === null).map((h) => h.symbol.slice(0, 12)).join(', ')}) : non comptés. Le total et l’historique peuvent être sous-estimés, et le PnL sur la période est suspendu.
                 </p>
               )}
 
@@ -182,11 +182,6 @@ export function DashboardPage({
                   CoinStats : {warning}
                 </p>
               ))}
-              {portfolio.walletDataComplete && portfolio.unpricedTokenCount > 0 && (
-                <p className="mt-2 text-xs leading-relaxed text-amber-600 dark:text-amber-400">
-                  Historique partiel : les actifs sans cours fiable sont exclus de la valeur enregistrée. Les points sont conservés, mais le total peut être sous-estimé ; le PnL périodique reste suspendu.
-                </p>
-              )}
 
               {portfolio.totalValueUsd > 0 && (
                 <div
@@ -227,7 +222,7 @@ export function DashboardPage({
             <Suspense fallback={<div className="h-[170px] rounded-lg border border-dashed border-slate-200 dark:border-slate-800" aria-label="Chargement du graphique historique" />}>
               <PortfolioHistoryChart snapshots={snapshots} theme={theme} />
             </Suspense>
-            {snapshots.some((snapshot) => snapshot.isPartial) && (
+            {portfolio.unpricedTokenCount === 0 && snapshots.some((snapshot) => snapshot.isPartial) && (
               <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-400">
                 Certains points de la courbe sont partiels : ils représentent uniquement les actifs dont le cours était vérifiable.
               </p>

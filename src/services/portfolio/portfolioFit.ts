@@ -194,6 +194,9 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     if (input.decision === 'VENDRE') {
       return blocked('Le signal de vente est corroboré par au moins un indicateur quantitatif faible. Une sortie totale exige deux catégories faibles et une confiance élevée.');
     }
+    if (input.decision === 'CONSERVER' || input.decision === 'ATTENDRE') {
+      return blocked('À faire maintenant : ni achat ni vente. Une vente ne serait chiffrée que si une nouvelle analyse conclut à « prendre profits » (avec un gain d’au moins 20 %, ou un RSI ≥ 70 en gain) ou à « vendre » avec des indicateurs faibles.');
+    }
     return blocked('Le signal sur cet actif ne justifie pas un renforcement.');
   }
   if (input.potentialScore < 65 || input.confidenceScore < 60) {

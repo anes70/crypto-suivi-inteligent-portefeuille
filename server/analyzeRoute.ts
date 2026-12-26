@@ -327,24 +327,24 @@ export function calibrateSpotPriceLevels(
       : sectorKey.includes('defi') ? 3.5
         : sectorKey.includes('mid') ? 4.5 : 6;
 
-  const timeframeKey = context.timeframe.toLowerCase();
-  const timeframeFactor = timeframeKey === '15m' ? 1
-    : timeframeKey === '1h' ? 1.25
-      : timeframeKey === '4h' ? 1.5
-        : timeframeKey === '1d' ? 1.75 : 1.25;
+  // Express the ATR on a daily scale (square-root-of-time) before applying the horizon,
+  // so an already daily ATR is not inflated a second time.
+  const match = /^(\d+)(m|h|d)$/i.exec(context.timeframe.trim());
+  const minutes = match ? Number(match[1]) * ({ m: 1, h: 60, d: 1440 } as const)[match[2].toLowerCase() as 'm' | 'h' | 'd'] : 1440;
+  const dailyAtr = minutes > 0 ? atr * Math.sqrt(1440 / minutes) : atr;
   const horizonFactor = context.horizon === 'Court terme' ? 1
-    : context.horizon === 'Moyen terme' ? 1.4 : 1.8;
+    : context.horizon === 'Moyen terme' ? 1.5 : 2;
   const riskKey = context.riskLevel.toLocaleLowerCase('fr-FR');
-  const riskFactor = riskKey.includes('élev') || riskKey.includes('high') ? 1.5
-    : riskKey.includes('modér') || riskKey.includes('moderate') ? 1.2 : 1;
-  const volatilityUnitPct = atr * timeframeFactor * horizonFactor * riskFactor;
+  const riskFactor = riskKey.includes('élev') || riskKey.includes('high') ? 1.2
+    : riskKey.includes('modér') || riskKey.includes('moderate') ? 1.1 : 1;
+  // Ceiling on the imposed stop: a wider one stops protecting anything.
+  const stopCeilingPct = context.horizon === 'Court terme' ? 12
+    : context.horizon === 'Moyen terme' ? 20 : 30;
+  const volatilityStopPct = dailyAtr * horizonFactor * riskFactor;
 
-  const minimumStopPct = Math.max(sectorFloor, volatilityUnitPct * 1.5);
-  const minimumTargetPct = Math.max(sectorFloor * 1.35, volatilityUnitPct * 2);
-  const minimumTakeProfitPct = Math.max(
-    sectorFloor * 2,
-    volatilityUnitPct * 2.8,
-  );
+  const minimumStopPct = Math.min(stopCeilingPct, Math.max(sectorFloor, volatilityStopPct));
+  const minimumTargetPct = minimumStopPct * 1.5;
+  const minimumTakeProfitPct = minimumStopPct * 2.2;
 
   const originalStopPct = ((currentPriceUsd - levels.stopLossUsd) / currentPriceUsd) * 100;
   const originalTargetPct = ((levels.targetPriceUsd - currentPriceUsd) / currentPriceUsd) * 100;
@@ -355,7 +355,7 @@ export function calibrateSpotPriceLevels(
   const rawTakeProfitPct = Math.max(
     originalTakeProfitPct,
     minimumTakeProfitPct,
-    rawTargetPct + Math.max(volatilityUnitPct * 0.75, sectorFloor * 0.5),
+    rawTargetPct + minimumStopPct * 0.5,
   );
 
   const stopLossDistancePct = Math.min(60, rawStopPct);
@@ -382,7 +382,7 @@ export function calibrateSpotPriceLevels(
       adjusted: stopLossDistancePct > originalStopPct + 0.001 ||
         targetDistancePct > originalTargetPct + 0.001 ||
         takeProfitDistancePct > originalTakeProfitPct + 0.001,
-      capped: rawStopPct > 60 || rawTargetPct > 150 || rawTakeProfitPct > 200,
+      capped: volatilityStopPct > stopCeilingPct || rawStopPct > 60 || rawTargetPct > 150 || rawTakeProfitPct > 200,
     },
   };
 }
@@ -391,12 +391,11 @@ export function calibrateSpotPriceLevels(
 export function coherentZones(
   stopLossUsd: number,
   buy: { minUsd: number; maxUsd: number },
-  danger: { minUsd: number; maxUsd: number },
 ) {
-  const minUsd = Math.max(buy.minUsd, stopLossUsd * 1.005);
+  const minUsd = Math.max(buy.minUsd, stopLossUsd * 1.03);
   const idealBuyZone = { minUsd, maxUsd: Math.max(buy.maxUsd, minUsd) };
-  const dangerMax = Math.min(danger.maxUsd, idealBuyZone.minUsd);
-  const dangerZone = { minUsd: Math.min(danger.minUsd, dangerMax), maxUsd: dangerMax };
+  // The danger zone is the approach to the stop-loss, not a band just under the current price.
+  const dangerZone = { minUsd: stopLossUsd, maxUsd: Math.max(stopLossUsd, Math.min(stopLossUsd * 1.06, minUsd * 0.995)) };
   return { idealBuyZone, dangerZone };
 }
 
@@ -429,8 +428,6 @@ function normalizeAiOutput(
   validateSpotPriceLevels(currentPriceUsd, calibrated.levels);
   const rawBuyMin = requirePositivePrice(parsed?.priceLevels?.idealBuyZone?.minUsd, 'zone d’achat minimale');
   const rawBuyMax = requirePositivePrice(parsed?.priceLevels?.idealBuyZone?.maxUsd, 'zone d’achat maximale');
-  const rawDangerMin = requirePositivePrice(parsed?.priceLevels?.dangerZone?.minUsd, 'zone de danger minimale');
-  const rawDangerMax = requirePositivePrice(parsed?.priceLevels?.dangerZone?.maxUsd, 'zone de danger maximale');
 
   const reasoningRaw: unknown[] = Array.isArray(parsed?.reasoning) ? parsed.reasoning : [];
   const reasoning = reasoningRaw
@@ -468,7 +465,6 @@ function normalizeAiOutput(
       ...coherentZones(
         stopLossUsd,
         { minUsd: Math.min(rawBuyMin, rawBuyMax), maxUsd: Math.max(rawBuyMin, rawBuyMax) },
-        { minUsd: Math.min(rawDangerMin, rawDangerMax), maxUsd: Math.max(rawDangerMin, rawDangerMax) },
       ),
     },
     levelCalibration: calibrated.calibration,
