@@ -23,6 +23,8 @@ test('CoinStats remains primary and fallback adds only missing EVM tokens', () =
   assert.equal(merged.tokens[1].symbol, 'AERO');
   assert.equal(merged.tokens[1].priceSource, 'fallback');
   assert.equal(merged.fallbackUsed, true);
+  assert.equal(merged.apiKeyMissing, false);
+  assert.equal(merged.apiKeyName, null);
 });
 
 
@@ -63,13 +65,33 @@ test('Solana token identities remain case-sensitive', () => {
   assert.equal(mergeCoinStatsWalletBalances(primary, fallback).tokens.length, 2);
 });
 
-test('fallback errors do not discard valid CoinStats tokens', () => {
+test('fallback errors and missing API keys do not invalidate a populated CoinStats wallet', () => {
   const primary = result('base', 'coinstats', [token(evmAddress('b'), 2)]);
-  const fallback = result('base', 'unavailable', [], 'RPC timeout');
+  const fallback = {
+    ...result('base', 'unavailable', [], 'Clé API Alchemy requise.'),
+    apiKeyMissing: true,
+    apiKeyName: 'ALCHEMY_API_KEY',
+  };
   const merged = mergeCoinStatsWalletBalances(primary, fallback);
   assert.equal(merged.tokens.length, 1);
   assert.equal(merged.source, 'coinstats');
-  assert.match(String(merged.error), /RPC timeout/);
+  assert.equal(merged.apiKeyMissing, false);
+  assert.equal(merged.apiKeyName, null);
+  assert.equal(merged.error, undefined);
+  assert.equal(merged.fallbackUnavailable, true);
+});
+
+test('missing fallback API key remains visible when CoinStats has no holdings', () => {
+  const primary = result('base', 'coinstats', []);
+  const fallback = {
+    ...result('base', 'unavailable', [], 'Clé API Alchemy requise.'),
+    apiKeyMissing: true,
+    apiKeyName: 'ALCHEMY_API_KEY',
+  };
+  const merged = mergeCoinStatsWalletBalances(primary, fallback);
+  assert.equal(merged.apiKeyMissing, true);
+  assert.equal(merged.apiKeyName, 'ALCHEMY_API_KEY');
+  assert.match(String(merged.error), /Clé API Alchemy requise/);
 });
 test('keeps fallback holdings and exposes CoinStats rate-limit status', () => {
   const primary = {
