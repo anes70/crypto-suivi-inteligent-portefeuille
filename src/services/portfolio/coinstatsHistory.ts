@@ -1,6 +1,6 @@
 import type { TrackedWallet } from '../../types/wallet';
 
-export type HistoryRange = '1w' | '1m';
+export type HistoryRange = '1w' | '1m' | '3m';
 
 export interface DailyPnl {
   date: string;

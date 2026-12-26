@@ -38,7 +38,7 @@ export function CoinStatsHistoryPanel({ wallets }: { wallets: TrackedWallet[] })
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Gains et pertes par jour · CoinStats</h2>
         <div className="flex gap-2">
-          {(['1w', '1m'] as HistoryRange[]).map((value) => (
+          {(['1w', '1m', '3m'] as HistoryRange[]).map((value) => (
             <button
               key={value}
               type="button"
@@ -46,7 +46,7 @@ export function CoinStatsHistoryPanel({ wallets }: { wallets: TrackedWallet[] })
               onClick={() => void load(value)}
               className={`rounded-lg border px-3 py-1.5 text-xs cursor-pointer disabled:opacity-50 ${days && range === value ? 'border-blue-500 text-blue-500' : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}`}
             >
-              {value === '1w' ? '7 jours' : '30 jours'}
+              {value === '1w' ? '7 jours' : value === '1m' ? '30 jours' : '90 jours'}
             </button>
           ))}
         </div>
