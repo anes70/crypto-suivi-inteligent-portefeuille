@@ -11,7 +11,9 @@ type Action =
   | 'portfolio-transactions' | 'portfolio-transaction-types' | 'portfolio-defi'
   | 'portfolio-snapshot' | 'perpetual-positions' | 'perpetual-trades'
   | 'prediction-markets' | 'prediction-events' | 'prediction-analytics'
-  | 'prediction-market-signals' | 'prediction-volume' | 'nft-trending' | 'nft-collection' | 'nft-collection-owners' | 'ohlcv-candles' | 'news' | 'usage';
+  | 'prediction-market-signals' | 'prediction-volume' | 'prediction-search' | 'prediction-market' | 'prediction-market-prices' | 'prediction-market-orderbook' | 'prediction-market-bars' | 'prediction-market-price-at' | 'prediction-market-history' | 'prediction-market-cross-venue'
+  | 'prediction-event' | 'prediction-event-cross-venue' | 'prediction-traders' | 'prediction-traders-top' | 'prediction-trader' | 'prediction-trader-positions' | 'prediction-trader-trades' | 'prediction-trader-activity' | 'prediction-trader-pnl' | 'prediction-trader-category-stats' | 'prediction-trader-trade-stats' | 'prediction-trader-score' | 'prediction-volume-venue'
+  | 'nft-trending' | 'nft-collection' | 'nft-collection-owners' | 'ohlcv-candles' | 'news' | 'news-type' | 'news-item' | 'news-sources' | 'usage';
 
 const ACTIONS: Record<Action, { path: (p: Record<string, unknown>) => string; cost: string; ttl: number; required?: string[] }> = {
   coins: { path: () => '/coins', cost: 'Variable selon la réponse', ttl: 30_000 },
@@ -58,16 +60,40 @@ const ACTIONS: Record<Action, { path: (p: Record<string, unknown>) => string; co
   'prediction-analytics': { path: () => '/prediction/analytics/overview', cost: 'Selon endpoint', ttl: 60_000 },
   'prediction-market-signals': { path: () => '/prediction/analytics/market-signals', cost: 'Selon endpoint', ttl: 60_000 },
   'prediction-volume': { path: () => '/prediction/volume', cost: 'Selon endpoint', ttl: 60_000 },
+  'prediction-volume-venue': { path: p => '/prediction/volume/' + encodeURIComponent(String(p.venue || '')), cost: 'Selon endpoint', ttl: 60_000, required: ['venue'] },
+  'prediction-search': { path: () => '/prediction/search', cost: 'Selon endpoint', ttl: 30_000, required: ['q'] },
+  'prediction-market': { path: p => '/prediction/markets/' + encodeURIComponent(String(p.slug || '')), cost: '1 crédit', ttl: 30_000, required: ['slug'] },
+  'prediction-market-prices': { path: p => '/prediction/markets/' + encodeURIComponent(String(p.slug || '')) + '/prices', cost: 'Selon endpoint', ttl: 10_000, required: ['slug'] },
+  'prediction-market-orderbook': { path: p => '/prediction/markets/' + encodeURIComponent(String(p.slug || '')) + '/orderbook', cost: 'Selon endpoint', ttl: 10_000, required: ['slug'] },
+  'prediction-market-bars': { path: p => '/prediction/markets/' + encodeURIComponent(String(p.slug || '')) + '/bars', cost: 'Selon endpoint', ttl: 30_000, required: ['slug'] },
+  'prediction-market-price-at': { path: p => '/prediction/markets/' + encodeURIComponent(String(p.slug || '')) + '/price-at', cost: 'Selon endpoint', ttl: 30_000, required: ['slug','timestamp'] },
+  'prediction-market-history': { path: p => '/prediction/markets/' + encodeURIComponent(String(p.slug || '')) + '/price-history', cost: 'Selon endpoint', ttl: 60_000, required: ['slug'] },
+  'prediction-market-cross-venue': { path: p => '/prediction/markets/' + encodeURIComponent(String(p.slug || '')) + '/cross-venue', cost: 'Selon endpoint', ttl: 60_000, required: ['slug'] },
+  'prediction-event': { path: p => '/prediction/events/' + encodeURIComponent(String(p.slug || '')), cost: 'Selon endpoint', ttl: 30_000, required: ['slug'] },
+  'prediction-event-cross-venue': { path: p => '/prediction/events/' + encodeURIComponent(String(p.slug || '')) + '/cross-venue', cost: 'Selon endpoint', ttl: 60_000, required: ['slug'] },
+  'prediction-traders': { path: () => '/prediction/traders', cost: 'Selon endpoint', ttl: 60_000 },
+  'prediction-traders-top': { path: () => '/prediction/traders/top', cost: 'Selon endpoint', ttl: 60_000 },
+  'prediction-trader': { path: p => '/prediction/traders/' + encodeURIComponent(String(p.address || '')), cost: 'Selon endpoint', ttl: 30_000, required: ['address'] },
+  'prediction-trader-positions': { path: p => '/prediction/traders/' + encodeURIComponent(String(p.address || '')) + '/positions', cost: 'Selon endpoint', ttl: 30_000, required: ['address'] },
+  'prediction-trader-trades': { path: p => '/prediction/traders/' + encodeURIComponent(String(p.address || '')) + '/trades', cost: 'Selon endpoint', ttl: 30_000, required: ['address'] },
+  'prediction-trader-activity': { path: p => '/prediction/traders/' + encodeURIComponent(String(p.address || '')) + '/activity', cost: 'Selon endpoint', ttl: 30_000, required: ['address'] },
+  'prediction-trader-pnl': { path: p => '/prediction/traders/' + encodeURIComponent(String(p.address || '')) + '/pnl-history', cost: 'Selon endpoint', ttl: 60_000, required: ['address'] },
+  'prediction-trader-category-stats': { path: p => '/prediction/traders/' + encodeURIComponent(String(p.address || '')) + '/category-stats', cost: 'Selon endpoint', ttl: 60_000, required: ['address'] },
+  'prediction-trader-trade-stats': { path: p => '/prediction/traders/' + encodeURIComponent(String(p.address || '')) + '/trade-stats', cost: 'Selon endpoint', ttl: 60_000, required: ['address'] },
+  'prediction-trader-score': { path: p => '/prediction/traders/' + encodeURIComponent(String(p.address || '')) + '/score', cost: 'Selon endpoint', ttl: 60_000, required: ['address'] },
   'nft-trending': { path: () => '/nft/trending', cost: '2 crédits', ttl: 300_000 },
   'nft-collection': { path: p => '/nft/collection/' + encodeURIComponent(String(p.contractAddress || '')), cost: 'Variable', ttl: 300_000, required: ['contractAddress'] },
   'nft-collection-owners': { path: p => '/nft/collection/' + encodeURIComponent(String(p.contractAddress || '')) + '/owners', cost: '20 crédits', ttl: 300_000, required: ['contractAddress'] },
   'ohlcv-candles': { path: () => '/ohlcv/candles', cost: '1 crédit / 1 000 bougies', ttl: 60_000 },
   news: { path: () => '/news', cost: '5 crédits', ttl: 600_000 },
+  'news-type': { path: p => '/news/type/' + encodeURIComponent(String(p.type || '')), cost: '1 crédit', ttl: 600_000, required: ['type'] },
+  'news-item': { path: p => '/news/' + encodeURIComponent(String(p.id || '')), cost: '1 crédit', ttl: 600_000, required: ['id'] },
+  'news-sources': { path: () => '/news/sources', cost: '1 crédit', ttl: 3_600_000 },
   usage: { path: () => '/usage/credits', cost: '0 crédit', ttl: 15_000 },
 };
 
 const ALLOWED_PARAMS = new Set([
-  'coinId','period','timestamp','exchange','from','to','coinIds','currency','name','symbol','contractAddresses','blockchains',
+  'coinId','period','timestamp','exchange','from','to','pair','id','venue','coinIds','currency','name','symbol','contractAddresses','blockchains',
   'includeRiskScore','categories','page','limit','sortBy','sortDir','onlyVerified','connectionId','blockchain','address','wallets',
   'type','range','interval','portfolioId','types','hideUnidentifiedCoins','excludeDetectedSpam','txId','fromDate','toDate',
   'spam','sort','contracts','contractAddress','chain','slug','view','active','category','q','offset','order','source',
@@ -120,6 +146,14 @@ export function createCoinStatsLabRouter() {
       res.status(400).json({ error: 'includeRiskScore doit être true ou false.' });
       return;
     }
+    if (action === 'token-risk' && !(params.coinId || (params.contractAddress && params.chain))) {
+      res.status(400).json({ error: 'Fournissez coinId ou contractAddress avec chain.' });
+      return;
+    }
+    if (action === 'ohlcv-candles' && !(params.range || (params.start && params.end))) {
+      res.status(400).json({ error: 'Fournissez range ou les deux paramètres start et end.' });
+      return;
+    }
     const path = config.path(params);
     if ((action === 'coin' || action === 'coin-chart' || action === 'rainbow-chart') && !/^[a-z0-9-]{1,100}$/i.test(params.coinId || '')) {
       res.status(400).json({ error: 'Identifiant CoinStats invalide.' });
@@ -127,7 +161,7 @@ export function createCoinStatsLabRouter() {
     }
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
-      if ((key === 'coinId' && ['coin','coin-chart','rainbow-chart'].includes(action)) || (key === 'contractAddress' && ['nft-collection','nft-collection-owners'].includes(action))) continue;
+      if ((key === 'coinId' && ['coin','coin-chart','rainbow-chart'].includes(action)) || (key === 'contractAddress' && ['nft-collection','nft-collection-owners'].includes(action)) || (key === 'slug' && ['prediction-market','prediction-market-prices','prediction-market-orderbook','prediction-market-bars','prediction-market-price-at','prediction-market-history','prediction-market-cross-venue','prediction-event','prediction-event-cross-venue'].includes(action)) || (key === 'address' && ['prediction-trader','prediction-trader-positions','prediction-trader-trades','prediction-trader-activity','prediction-trader-pnl','prediction-trader-category-stats','prediction-trader-trade-stats','prediction-trader-score'].includes(action)) || (key === 'venue' && action === 'prediction-volume-venue') || (key === 'type' && action === 'news-type') || (key === 'id' && action === 'news-item')) continue;
       query.set(key, value);
     }
     const url = new URL('https://api.coinstats.app/v1' + path);
