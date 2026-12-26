@@ -19,6 +19,8 @@ const ACTIONS: Array<{ value: CoinStatsLabAction; label: string; group: string; 
   { value: 'blockchains', label: 'Toutes les blockchains supportées', group: 'Référentiels', cost: '1', example: '{}' },
   { value: 'status', label: 'État du service CoinStats', group: 'Référentiels', cost: '0', example: '{}' },
   { value: 'usage', label: 'Crédits API restants et consommation', group: 'Référentiels', cost: '0', example: '{}' },
+  { value: 'nft-collection-assets', label: 'Tous les NFT d’une collection', group: 'NFT', cost: 'Variable', example: '{"contractAddress":"0x...","blockchain":"ethereum","limit":50}' },
+  { value: 'nft-asset', label: 'Fiche détaillée d’un NFT précis', group: 'NFT', cost: 'Variable', example: '{"contractAddress":"0x...","tokenId":"1","blockchain":"ethereum"}' },
   { value: 'coins-charts', label: 'Graphiques de plusieurs actifs en une requête', group: 'Marché', cost: 'Variable', example: '{"coinIds":"bitcoin,ethereum,solana","period":"1w"}' },
   { value: 'currencies', label: 'Taux de change fiat', group: 'Référentiels', cost: 'Variable', example: '{}' },
   { value: 'wallet-chart-many', label: 'Graphiques de plusieurs wallets / réseaux', group: 'Wallet', cost: 'Variable', example: '{"wallets":"base-wallet:0x...,solana:...","type":"1m","currency":"USD"}' },
