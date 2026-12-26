@@ -89,6 +89,7 @@ export function CoinStatsLabPanel() {
   const [action, setAction] = useState<CoinStatsLabAction>('coins');
   const [paramsText, setParamsText] = useState(ACTIONS[0].example);
   const [result, setResult] = useState<CoinStatsLabResponse | null>(null);
+  const [usageData, setUsageData] = useState<CoinStatsLabResponse | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -117,7 +118,7 @@ export function CoinStatsLabPanel() {
 
   return (
     <section className="glass-panel rounded-xl p-4 sm:p-5 space-y-4">
-      <button type="button" onClick={() => setExpanded(value => !value)} className="w-full flex items-center justify-between gap-3 text-left">
+      <button type="button" onClick={() => setExpanded(value => { const next = !value; if (next) void queryCoinStatsLab('usage').then(setUsageData).catch(() => setUsageData(null)); return next; })} className="w-full flex items-center justify-between gap-3 text-left">
         <span className="flex items-center gap-2 min-w-0">
           <span className="w-8 h-8 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0"><Database className="w-4 h-4 text-orange-500" /></span>
           <span className="min-w-0">
