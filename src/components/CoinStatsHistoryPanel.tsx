@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { combineDailyPnl, fetchWalletDailyPnl, type DailyPnl, type HistoryRange } from '../services/portfolio/coinstatsHistory';
 import type { TrackedWallet } from '../types/wallet';
 import { formatUsd } from '../utils/format';
@@ -11,7 +11,7 @@ export function CoinStatsHistoryPanel({ wallets }: { wallets: TrackedWallet[] })
   const [loading, setLoading] = useState(false);
   const active = wallets.filter((wallet) => wallet.enabled);
 
-  const load = async (nextRange: HistoryRange) => {
+  const load = useCallback(async (nextRange: HistoryRange) => {
     setRange(nextRange);
     setLoading(true);
     setDays(null);
@@ -26,7 +26,11 @@ export function CoinStatsHistoryPanel({ wallets }: { wallets: TrackedWallet[] })
     setIncluded(ok.length);
     setDays(combineDailyPnl(ok));
     setLoading(false);
-  };
+  }, [active.map((wallet) => wallet.id + ':' + wallet.address).join('|')]);
+
+  useEffect(() => {
+    if (active.length > 0) void load('1w');
+  }, [load, active.length]);
 
   if (active.length === 0) return null;
 
