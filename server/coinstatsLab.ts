@@ -16,6 +16,8 @@ type Action =
   | 'prediction-event' | 'prediction-event-cross-venue' | 'prediction-traders' | 'prediction-traders-top' | 'prediction-trader' | 'prediction-trader-positions' | 'prediction-trader-trades' | 'prediction-trader-activity' | 'prediction-trader-pnl' | 'prediction-trader-category-stats' | 'prediction-trader-trade-stats' | 'prediction-trader-score' | 'prediction-volume-venue'
   | 'rwa-overview' | 'rwa-assets' | 'rwa-history' | 'rwa-asset' | 'rwa-asset-tokens' | 'rwa-asset-markets' | 'rwa-asset-history' | 'nft-trending' | 'nft-collection' | 'nft-collection-owners' | 'ohlcv-candles' | 'news' | 'news-type' | 'news-item' | 'news-sources' | 'usage';
 
+type ActionConfig = { path: (params: Record<string, string>) => string; cost: string; ttl: number; required?: string[] };
+
 const ACTIONS: Record<Action, ActionConfig> = {
   coins: { path: () => '/coins', cost: 'Variable', ttl: 30_000 },
   coin: { path: p => '/coins/' + encodeURIComponent(p.coinId), cost: 'Selon endpoint', ttl: 60_000, required: ['coinId'] },
