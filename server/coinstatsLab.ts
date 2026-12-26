@@ -7,7 +7,7 @@ type Action =
   | 'ticker-exchanges' | 'ticker-markets' | 'fiats' | 'blockchains' | 'market-cap'
   | 'fear-greed' | 'fear-greed-chart' | 'btc-dominance' | 'rainbow-chart' | 'status'
   | 'wallet-balance' | 'wallet-balances-many' | 'wallet-balance-historical' | 'wallet-chart' | 'wallet-transactions' | 'wallet-transactions-types' | 'wallet-pl-history' | 'wallet-defi' | 'wallet-sync-status' | 'wallet-nft-summary' | 'wallet-nft-collections' | 'wallet-nfts'
-  | 'wallet-nft-summary' | 'wallet-nft-collections' | 'wallet-nfts' | 'wallet-chart-many' | 'wallet-pl' | 'wallet-ordinals' | 'wallet-runes' | 'token-risk'
+  | 'wallet-nft-summary' | 'wallet-nft-collections' | 'wallet-nfts' | 'wallet-nft-activity' | 'wallet-nft-holds' | 'wallet-chart-many' | 'wallet-pl' | 'wallet-ordinals' | 'wallet-runes' | 'token-risk'
   | 'exchange-support' | 'exchange-status' | 'exchange-transactions' | 'exchange-transaction-types' | 'exchange-pl' | 'exchange-pl-history' | 'exchange-chart' | 'portfolio-list' | 'portfolio-value' | 'portfolio-coins' | 'portfolio-chart'
   | 'portfolio-transactions' | 'portfolio-transaction-types' | 'portfolio-defi' | 'portfolio-status'
   | 'portfolio-snapshot' | 'perpetual-positions' | 'perpetual-trades'
