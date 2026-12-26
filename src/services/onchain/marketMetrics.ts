@@ -1,3 +1,4 @@
+import { getAssetFamily } from '../portfolio/assetFamily';
 import type { ActiveChainId } from '../../types/chain';
 import type {
   OhlcvCandle,
@@ -63,7 +64,7 @@ const BLUECHIP_SYMBOLS = new Set(['ETH', 'WETH', 'SOL', 'WSOL', 'CBBTC', 'CBETH'
 const DEFI_SYMBOLS = new Set(['AERO', 'WELL', 'JUP', 'RAY', 'ORCA', 'DRIFT', 'KMNO', 'UNI', 'AAVE']);
 
 export function classifyTokenMetrics(
-  holding: Pick<TokenHolding, 'symbol' | 'isNative' | 'liquidityUsd' | 'fdv'>,
+  holding: Pick<TokenHolding, 'symbol' | 'isNative' | 'liquidityUsd' | 'fdv'> & Partial<Pick<TokenHolding, 'chain' | 'address'>>,
   metrics?: OnChainTokenMetrics | null
 ): TokenClassification {
   const sym = holding.symbol.toUpperCase();
@@ -85,7 +86,7 @@ export function classifyTokenMetrics(
   let sector: TokenSector = 'Écosystème / Mid-Cap';
   if (STABLE_SYMBOLS.has(sym)) {
     sector = 'Stablecoin';
-  } else if (holding.isNative || BLUECHIP_SYMBOLS.has(sym)) {
+  } else if (holding.isNative || getAssetFamily(holding) !== null || BLUECHIP_SYMBOLS.has(sym)) {
     sector = 'Actif Majeur / L1-L2';
   } else if (DEFI_SYMBOLS.has(sym)) {
     sector = 'DeFi / DEX';

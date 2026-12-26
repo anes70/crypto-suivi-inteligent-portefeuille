@@ -7,6 +7,7 @@ import { CoinStatsDeFiPanel } from '../components/CoinStatsDeFiPanel';
 const PortfolioHistoryChart = lazy(() => import('../components/PortfolioHistoryChart').then((module) => ({ default: module.PortfolioHistoryChart })));
 import { TokenTable } from '../components/TokenTable';
 import { classifyTokenMetrics } from '../services/onchain/marketMetrics';
+import { ASSET_FAMILIES, sumFamilyValueUsd } from '../services/portfolio/assetFamily';
 import { computePortfolioPnlSummary } from '../services/pnl/pnlEngine';
 import { ignoreToken, restoreIgnoredTokens } from '../services/portfolio/ignoredTokens';
 import type { TokenAlert } from '../types/alerts';
@@ -169,6 +170,16 @@ export function DashboardPage({
                   {formatUsd(portfolio.totalValueUsd)}
                 </h1>
               )}
+              {portfolio.totalValueUsd > 0 && (
+                <p className="w-full text-xs font-mono text-slate-500 dark:text-slate-400">
+                  Exposition (actifs liés inclus) :{' '}
+                  {ASSET_FAMILIES.map((family) => ({ family, value: sumFamilyValueUsd(portfolio.holdings, family) }))
+                    .filter(({ value }) => value > 0)
+                    .map(({ family, value }) => `${family} ${((value / portfolio.totalValueUsd) * 100).toFixed(1)} %`)
+                    .join(' · ') || 'aucun BTC, ETH ou SOL'}
+                </p>
+              )}
+
               {portfolio.unpricedTokenCount > 0 && (
                 <div className="mt-2 w-full text-xs leading-relaxed text-amber-600 dark:text-amber-400">
                   <p>

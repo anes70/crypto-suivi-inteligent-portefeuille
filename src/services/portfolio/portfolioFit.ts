@@ -1,4 +1,5 @@
 import type { TokenHolding } from '../../types/portfolio';
+import { getAssetFamily, sumFamilyValueUsd } from './assetFamily';
 
 export interface PortfolioFitInput {
   holding: Pick<TokenHolding, 'chain' | 'address' | 'priceUsd' | 'valueUsd'>;
@@ -168,6 +169,18 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   }
   const suggestedSellAmountUsd = assetValueUsd * (suggestedSellPct / 100);
 
+  // La concentration se juge sur l'exposition totale : SOL + JupSOL = même risque.
+  const family = getAssetFamily(
+    assetHoldings[0] ?? { chain: input.holding.chain, address: input.holding.address }
+  );
+  const familyWeightPct = family
+    ? (sumFamilyValueUsd(input.allHoldings, family) / input.totalPortfolioUsd) * 100
+    : 0;
+  const concentrationPct = Math.max(currentWeightPct, familyWeightPct);
+  const familyNote = family && familyWeightPct > currentWeightPct + 0.05
+    ? ` Exposition totale au ${family} (actifs liés inclus) : ${familyWeightPct.toFixed(1)} %.`
+    : '';
+
   const blocked = (reason: string): PortfolioFitResult => ({
     status: 'blocked',
     currentWeightPct,
@@ -178,7 +191,7 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     suggestedSellPct,
     suggestedSellAmountUsd,
     maxAssetWeightPct: MAX_ASSET_WEIGHT_PCT,
-    reason: reason + partialNote,
+    reason: reason + familyNote + partialNote,
   });
 
   if (input.decision !== 'RENFORCER') {
@@ -232,14 +245,14 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   if (input.rewardRiskRatio !== undefined && input.rewardRiskRatio !== null && input.rewardRiskRatio < 1) {
     return blocked('La cible est plus proche que le stop-loss : le risque dépasse le gain visé. Aucun achat n’est proposé.');
   }
-  if (currentWeightPct >= MAX_ASSET_WEIGHT_PCT) {
-    return blocked('Cet actif représente déjà au moins 50 % du portefeuille : renforcer augmenterait trop sa concentration.');
+  if (concentrationPct >= MAX_ASSET_WEIGHT_PCT) {
+    return blocked('Cet actif (actifs liés inclus) représente déjà au moins 50 % du portefeuille : renforcer augmenterait trop sa concentration.');
   }
 
   // Risk between 45 and 65 progressively reduces the default 1% portfolio allocation.
   const riskFactor =
     input.riskScore <= 45 ? 1 : Math.max(0, (65 - input.riskScore) / 20);
-  const remainingCapacityPct = MAX_ASSET_WEIGHT_PCT - currentWeightPct;
+  const remainingCapacityPct = MAX_ASSET_WEIGHT_PCT - concentrationPct;
   const compositeFactor = input.compositeScore < 70 ? 0.5 : 1;
   const suggestedBuyPct = Math.max(
     0,
@@ -262,10 +275,10 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     suggestedSellAmountUsd,
     maxAssetWeightPct: MAX_ASSET_WEIGHT_PCT,
     reason:
-      (currentWeightPct >= 40
+      (concentrationPct >= 40
         ? 'Les signaux sont favorables, mais la position approche déjà la limite de concentration.'
         : input.compositeScore < 70
           ? 'Les signaux sont suffisamment favorables, mais le score composite modéré réduit la taille indicative du renforcement.'
-          : 'Les signaux IA et le score quantitatif multi-facteurs sont favorables ; le poids actuel laisse une marge de renforcement.') + partialNote,
+          : 'Les signaux IA et le score quantitatif multi-facteurs sont favorables ; le poids actuel laisse une marge de renforcement.') + familyNote + partialNote,
   };
 }
