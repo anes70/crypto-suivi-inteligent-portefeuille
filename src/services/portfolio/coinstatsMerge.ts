@@ -89,7 +89,7 @@ export function mergeCoinStatsWalletBalances(
     tokens: Array.from(merged.values()),
     apiKeyMissing: primaryHasTokens ? false : fallback.apiKeyMissing,
     apiKeyName: primaryHasTokens ? null : fallback.apiKeyName,
-    ...(errors.length ? { error: [...new Set(errors)].join(' | ') } : {}),
+    error: errors.length ? [...new Set(errors)].join(' | ') : undefined,
     fallbackSource: fallback.source,
     fallbackUsed: addedFromFallback > 0,
     fallbackTokenCount: addedFromFallback,
