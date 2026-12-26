@@ -507,6 +507,7 @@ export default function App() {
 
           {activeSection === 'dashboard' && !selectedHolding && (
             <DashboardPage
+              onIgnoredTokensChange={() => refreshPortfolio(false)}
               portfolio={portfolio}
               snapshots={snapshots}
               wallets={wallets}

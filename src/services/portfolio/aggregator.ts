@@ -13,6 +13,7 @@ import { fetchDexScreenerPrices } from './dexscreener';
 import { fetchCoinStatsPrices } from './coinstatsPrices';
 import { sanitizeChainFetchResult } from './chainDataValidation';
 import { filterZeroAndDustTokens } from './dustFilter';
+import { loadIgnoredTokens, removeIgnoredTokens } from './ignoredTokens';
 
 const ACTIVE_CHAIN_ORDER: ActiveChainId[] = ['base', 'solana', 'robinhood'];
 
@@ -324,8 +325,11 @@ export async function aggregatePortfolio(
     }
   }
 
+  const ignored = loadIgnoredTokens();
+  const keptHoldings = removeIgnoredTokens(rawHoldings, ignored);
+  const ignoredTokenCount = rawHoldings.length - keptHoldings.length;
   const { visible: holdings, stats: dustStats } = filterZeroAndDustTokens(
-    rawHoldings,
+    keptHoldings,
     options?.dustThresholdUsd
   );
   let unpricedTokenCount = holdings.filter((holding) => holding.priceUsd === null).length;
@@ -408,6 +412,7 @@ export async function aggregatePortfolio(
     change24hCoveragePercent,
     holdings,
     unpricedTokenCount,
+    ignoredTokenCount,
     portfolioDataComplete,
     walletDataComplete,
     warnings: [...new Set(chainResults.map(({ result }) => result.coinstatsWarning).filter((warning): warning is string => Boolean(warning)))],

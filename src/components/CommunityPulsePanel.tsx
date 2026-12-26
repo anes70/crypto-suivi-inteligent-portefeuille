@@ -89,6 +89,15 @@ export function CommunityPulsePanel({
   const hasSentimentData = analysis.positivePct !== null && analysis.neutralPct !== null && analysis.negativePct !== null;
   const redditNeedsNotice = ['rate-limited', 'blocked', 'unavailable', 'cached-fallback'].includes(payload.redditStatus || '');
 
+  const hasFeed = analysis.feed.length > 0;
+  const hasNarratives = analysis.narratives.some((item) => item.score > 0);
+  const stats = [
+    { label: 'Watchlists CoinGecko', Icon: Users, value: payload.coingeckoSentiment.watchlistUsers },
+    { label: 'Abonnés Reddit / TG', Icon: MessageSquare, value: payload.communityMetrics.redditSubscribers ?? payload.communityMetrics.telegramUsers },
+    { label: 'Commits GitHub (4 sem.)', Icon: GitBranch, value: payload.developerActivity.commits4Weeks },
+    { label: 'Étoiles GitHub', Icon: Star, value: payload.developerActivity.githubStars },
+  ].filter((stat) => stat.value !== null && stat.value !== undefined);
+
   const visibleFeed = analysis.feed.filter((item) => {
     if (feedFilter === 'news') return item.source === 'CryptoCompare';
     if (feedFilter === 'reddit') return item.source === 'Reddit';
@@ -118,7 +127,13 @@ export function CommunityPulsePanel({
               </button>
             </div>
 
-            {/* Discussions & News Sentiment Bar */}
+            {!hasSentimentData && !hasFeed && (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Pas assez de données publiques pour mesurer le sentiment et le buzz de ce token.
+              </p>
+            )}
+
+            {hasSentimentData && (
             <div>
               <div className="flex items-center justify-between text-xs mb-2">
                 <span className="text-slate-600 dark:text-slate-300 font-medium">
@@ -169,6 +184,7 @@ export function CommunityPulsePanel({
                 </span>
               </div>
             </div>
+            )}
 
             {/* CoinGecko Community Votes (Bullish vs Bearish) */}
             {cgVotesUp !== null && cgVotesDown !== null && (
@@ -195,6 +211,7 @@ export function CommunityPulsePanel({
             )}
 
             {/* Buzz Index */}
+            {hasFeed && (
             <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800/80">
               <div className="flex items-center justify-between text-xs mb-2">
                 <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-medium">
@@ -212,9 +229,11 @@ export function CommunityPulsePanel({
                 />
               </div>
             </div>
+            )}
           </section>
 
           {/* Indice de Narration (AI, DeFi, Memecoin, Gaming) */}
+          {hasNarratives && (
           <section className="glass-panel rounded-xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -247,6 +266,7 @@ export function CommunityPulsePanel({
               ))}
             </div>
           </section>
+          )}
 
           {/* Official Links & Community / GitHub Stats */}
           <section className="glass-panel rounded-xl p-5 space-y-4">
@@ -276,50 +296,21 @@ export function CommunityPulsePanel({
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
-              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80">
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  <Users className="w-3 h-3" />
-                  <span>Watchlists CoinGecko</span>
-                </div>
-                <div className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                  {formatCompactCount(payload.coingeckoSentiment.watchlistUsers)}
-                </div>
+            {stats.length > 0 && (
+              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
+                {stats.map(({ label, Icon, value }) => (
+                  <div key={label} className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80">
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      <Icon className="w-3 h-3" />
+                      <span>{label}</span>
+                    </div>
+                    <div className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                      {formatCompactCount(value ?? null)}
+                    </div>
+                  </div>
+                ))}
               </div>
-
-              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80">
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  <MessageSquare className="w-3 h-3" />
-                  <span>Abonnés Reddit / TG</span>
-                </div>
-                <div className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                  {formatCompactCount(
-                    payload.communityMetrics.redditSubscribers ??
-                      payload.communityMetrics.telegramUsers
-                  )}
-                </div>
-              </div>
-
-              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80">
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  <GitBranch className="w-3 h-3" />
-                  <span>Commits GitHub (4 sem.)</span>
-                </div>
-                <div className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                  {formatCompactCount(payload.developerActivity.commits4Weeks)}
-                </div>
-              </div>
-
-              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80">
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  <Star className="w-3 h-3" />
-                  <span>Étoiles GitHub</span>
-                </div>
-                <div className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-                  {formatCompactCount(payload.developerActivity.githubStars)}
-                </div>
-              </div>
-            </div>
+            )}
           </section>
         </div>
 
@@ -335,6 +326,7 @@ export function CommunityPulsePanel({
               </p>
             </div>
 
+            {hasFeed && (
             <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60">
               <button
                 type="button"
@@ -370,25 +362,22 @@ export function CommunityPulsePanel({
                 Reddit ({redditCount})
               </button>
             </div>
+            )}
           </div>
 
-          {redditNeedsNotice && (
-            <div role="status" className="mx-5 mt-3 rounded-lg border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-              {payload.redditStatusMessage || 'Le flux Reddit est temporairement indisponible.'}
-            </div>
-          )}
-          {payload.redditStatus === 'no-results' && redditCount === 0 && (
-            <div role="status" className="mx-5 mt-3 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 text-xs text-slate-600 dark:text-slate-300">Aucune publication Reddit récente trouvée pour cet actif. Cela ne signifie pas que son sentiment est négatif ou nul.</div>
+          {hasFeed && redditNeedsNotice && (
+            <p role="status" className="mx-5 mt-3 text-xs text-slate-500 dark:text-slate-400">
+              {payload.redditStatus === 'cached-fallback' && payload.redditStatusMessage
+                ? payload.redditStatusMessage
+                : 'Reddit est indisponible pour le moment.'}
+            </p>
           )}
           {visibleFeed.length === 0 ? (
-            <div className="p-10 text-center flex-1 flex flex-col items-center justify-center">
-              <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                Aucun élément récent trouvé pour {payload.symbol}
-              </p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-md">
-                Les actualités CryptoCompare ou discussions Reddit publiques mentionnant cet actif apparaîtront ici dès qu&apos;elles seront publiées.
-              </p>
-            </div>
+            <p className="p-5 text-xs text-slate-500 dark:text-slate-400">
+              {hasFeed
+                ? 'Aucun élément dans ce filtre.'
+                : `Aucune actualité ni discussion récente trouvée pour ${payload.symbol}.${redditNeedsNotice ? ' Reddit est indisponible pour le moment.' : ''}`}
+            </p>
           ) : (
             <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70 max-h-[680px] overflow-y-auto">
               {visibleFeed.map((item) => (

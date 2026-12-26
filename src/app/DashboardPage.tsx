@@ -8,6 +8,7 @@ const PortfolioHistoryChart = lazy(() => import('../components/PortfolioHistoryC
 import { TokenTable } from '../components/TokenTable';
 import { classifyTokenMetrics } from '../services/onchain/marketMetrics';
 import { computePortfolioPnlSummary } from '../services/pnl/pnlEngine';
+import { ignoreToken, restoreIgnoredTokens } from '../services/portfolio/ignoredTokens';
 import type { TokenAlert } from '../types/alerts';
 import type { ActiveChainId } from '../types/chain';
 import type { ApiConfigStatus, ThemeMode } from '../types/config';
@@ -40,6 +41,7 @@ interface DashboardPageProps {
   onGoToConfig: () => void;
   onSelectToken: (token: TokenHolding) => void;
   onToggleFavorite: (chain: ActiveChainId, tokenAddress: string) => void;
+  onIgnoredTokensChange: () => void;
 }
 
 export function DashboardPage({
@@ -60,6 +62,7 @@ export function DashboardPage({
   onGoToConfig,
   onSelectToken,
   onToggleFavorite,
+  onIgnoredTokensChange,
 }: DashboardPageProps) {
   const activeWalletCount = wallets.filter((w) => w.enabled).length;
   const isUp = portfolio.change24hUsd >= 0;
@@ -167,8 +170,46 @@ export function DashboardPage({
                 </h1>
               )}
               {portfolio.unpricedTokenCount > 0 && (
-                <p className="mt-2 text-xs leading-relaxed text-amber-600 dark:text-amber-400">
-                  {portfolio.unpricedTokenCount} actif(s) sans prix ({portfolio.holdings.filter((h) => h.priceUsd === null).map((h) => h.symbol.slice(0, 12)).join(', ')}) : non comptés. Le total et l’historique peuvent être sous-estimés, et le PnL sur la période est suspendu.
+                <div className="mt-2 w-full text-xs leading-relaxed text-amber-600 dark:text-amber-400">
+                  <p>
+                    {portfolio.unpricedTokenCount} actif(s) sans prix : non comptés, et le PnL sur la période est suspendu. Si c’est une arnaque ou un airdrop inconnu, masque-le.
+                  </p>
+                  <ul className="mt-1 space-y-1">
+                    {portfolio.holdings.filter((h) => h.priceUsd === null && !h.isNative).map((h) => (
+                      <li key={h.id} className="flex items-center justify-between gap-3">
+                        <span className="min-w-0 truncate">
+                          {h.symbol.slice(0, 12)} · {h.chain} · {h.address.slice(0, 6)}…{h.address.slice(-4)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            ignoreToken(h.chain, h.address);
+                            onIgnoredTokensChange();
+                          }}
+                          disabled={isLoading}
+                          className="shrink-0 rounded-md border border-amber-500/40 px-2.5 py-1 font-medium cursor-pointer disabled:opacity-50"
+                        >
+                          Masquer
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {(portfolio.ignoredTokenCount ?? 0) > 0 && (
+                <p className="mt-2 w-full text-xs text-slate-500 dark:text-slate-400">
+                  {portfolio.ignoredTokenCount} token(s) masqué(s) par toi ·{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      restoreIgnoredTokens();
+                      onIgnoredTokensChange();
+                    }}
+                    className="underline cursor-pointer"
+                  >
+                    Tout réafficher
+                  </button>
                 </p>
               )}
 

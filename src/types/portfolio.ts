@@ -61,6 +61,7 @@ export interface PortfolioSummary {
   change24hCoveragePercent: number;
   holdings: TokenHolding[];
   unpricedTokenCount: number;
+  ignoredTokenCount?: number;
   portfolioDataComplete: boolean;
   walletDataComplete: boolean;
   warnings?: string[];
