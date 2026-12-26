@@ -19,6 +19,8 @@ export interface PortfolioFitInput {
   rsi14: number | null;
   roiPercent: number | null;
   analysisIsFresh: boolean;
+  /** Distance to target divided by distance to stop-loss. */
+  rewardRiskRatio?: number | null;
 }
 
 export interface PortfolioFitResult {
@@ -127,17 +129,14 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     return unavailable('Impossible de calculer le poids actuel de cet actif.');
   }
 
-  // When unrelated holdings are unpriced, the denominator is only a priced subtotal.
-  // The resulting percentage is therefore an upper bound, never an exact portfolio weight.
-  if (!input.portfolioDataComplete || input.unpricedTokenCount > 0) {
-    const count = Math.max(0, Math.floor(input.unpricedTokenCount || 0));
-    return unavailable(
-      `Portefeuille partiellement valorisé : ${count || 'Au moins un'} actif(s) sans cours fiable. Le poids affiché est une borne haute (≤), pas un poids exact. L’achat suggéré reste suspendu jusqu’à la fiabilisation des cours.`,
-      currentWeightPct,
-      assetValueUsd,
-      true,
-    );
-  }
+  // When unrelated holdings are unpriced (spam, airdrops...), the denominator is a priced
+  // subtotal: the weight is an upper bound and 1 % of that subtotal is never more than 1 %
+  // of the real total. Both errors are on the cautious side, so sizing stays available.
+  const isPartial = !input.portfolioDataComplete || input.unpricedTokenCount > 0;
+  const unpricedCount = Math.max(0, Math.floor(input.unpricedTokenCount || 0));
+  const partialNote = isPartial
+    ? ` Estimation partielle : ${unpricedCount || 'au moins un'} actif(s) sans cours fiable sont exclus du total ; le poids est une borne haute (≤) et le montant d’achat est prudent.`
+    : '';
 
   // Sell sizing is expressed as a percentage of the current position, not of the portfolio.
   // The model's label alone is insufficient: require an independent measurable exit trigger.
@@ -172,14 +171,14 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   const blocked = (reason: string): PortfolioFitResult => ({
     status: 'blocked',
     currentWeightPct,
-    currentWeightIsUpperBound: false,
+    currentWeightIsUpperBound: isPartial,
     suggestedBuyPct: 0,
     suggestedAmountUsd: 0,
     currentPositionUsd: assetValueUsd,
     suggestedSellPct,
     suggestedSellAmountUsd,
     maxAssetWeightPct: MAX_ASSET_WEIGHT_PCT,
-    reason,
+    reason: reason + partialNote,
   });
 
   if (input.decision !== 'RENFORCER') {
@@ -227,6 +226,9 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   if (input.riskScore > 65) {
     return blocked('Le risque estimé est trop élevé pour proposer un renforcement.');
   }
+  if (input.rewardRiskRatio !== undefined && input.rewardRiskRatio !== null && input.rewardRiskRatio < 1) {
+    return blocked('La cible est plus proche que le stop-loss : le risque dépasse le gain visé. Aucun achat n’est proposé.');
+  }
   if (currentWeightPct >= MAX_ASSET_WEIGHT_PCT) {
     return blocked('Cet actif représente déjà au moins 50 % du portefeuille : renforcer augmenterait trop sa concentration.');
   }
@@ -249,7 +251,7 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
   return {
     status: 'eligible',
     currentWeightPct,
-    currentWeightIsUpperBound: false,
+    currentWeightIsUpperBound: isPartial,
     suggestedBuyPct,
     suggestedAmountUsd,
     currentPositionUsd: assetValueUsd,
@@ -257,10 +259,10 @@ export function calculatePortfolioFit(input: PortfolioFitInput): PortfolioFitRes
     suggestedSellAmountUsd,
     maxAssetWeightPct: MAX_ASSET_WEIGHT_PCT,
     reason:
-      currentWeightPct >= 40
+      (currentWeightPct >= 40
         ? 'Les signaux sont favorables, mais la position approche déjà la limite de concentration.'
         : input.compositeScore < 70
           ? 'Les signaux sont suffisamment favorables, mais le score composite modéré réduit la taille indicative du renforcement.'
-          : 'Les signaux IA et le score quantitatif multi-facteurs sont favorables ; le poids actuel laisse une marge de renforcement.',
+          : 'Les signaux IA et le score quantitatif multi-facteurs sont favorables ; le poids actuel laisse une marge de renforcement.') + partialNote,
   };
 }

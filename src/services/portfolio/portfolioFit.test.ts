@@ -73,14 +73,18 @@ test('does not suggest a purchase when the asset decision is not RENFORCER', () 
   assert.equal(result.suggestedBuyPct, 0);
 });
 
-test('shows a maximum known weight but does not size a buy when unrelated assets are unpriced', () => {
+test('sizes a cautious buy when unrelated assets are unpriced', () => {
   const result = calculatePortfolioFit(input(300, { portfolioDataComplete: false, unpricedTokenCount: 2 }));
-  assert.equal(result.status, 'unavailable');
-  assert.equal(result.currentWeightPct, 30);
+  assert.equal(result.status, 'eligible');
   assert.equal(result.currentWeightIsUpperBound, true);
-  assert.equal(result.suggestedBuyPct, null);
-  assert.equal(result.suggestedAmountUsd, null);
+  assert.equal(result.suggestedAmountUsd, 10);
   assert.match(result.reason, /borne haute/);
+});
+
+test('refuses to size a buy when the target is closer than the stop-loss', () => {
+  const result = calculatePortfolioFit(input(300, { rewardRiskRatio: 0.55 }));
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.suggestedAmountUsd, 0);
 });
 
 test('hides the portfolio weight when a wallet read is incomplete', () => {

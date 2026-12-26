@@ -528,6 +528,9 @@ export function AiQuantPanel({
         rsi14: technicalAnalysis?.latestRsi14 ?? null,
         roiPercent: pnl.roiPercent,
         analysisIsFresh: analysisFreshness?.fresh ?? false,
+        rewardRiskRatio:
+          (activeAnalysis.priceLevels.targetPriceUsd - activeAnalysis.priceAtAnalysisUsd) /
+          (activeAnalysis.priceAtAnalysisUsd - activeAnalysis.priceLevels.stopLossUsd),
       })
     : null;
 
@@ -968,7 +971,7 @@ export function AiQuantPanel({
                 </div>
                 <span className={`text-xs font-semibold ${portfolioFit.status === 'eligible' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
                   {portfolioFit.status === 'eligible'
-                    ? 'RENFORCEMENT POSSIBLE'
+                    ? portfolioFit.currentWeightIsUpperBound ? 'RENFORCEMENT POSSIBLE (ESTIMATION PARTIELLE)' : 'RENFORCEMENT POSSIBLE'
                     : portfolioFit.status === 'blocked'
                       ? 'PAS DE RENFORCEMENT'
                       : 'DONNÉES INSUFFISANTES'}

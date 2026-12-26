@@ -387,6 +387,19 @@ export function calibrateSpotPriceLevels(
   };
 }
 
+/** Keeps the buy zone above the stop-loss and the danger zone below the buy zone. */
+export function coherentZones(
+  stopLossUsd: number,
+  buy: { minUsd: number; maxUsd: number },
+  danger: { minUsd: number; maxUsd: number },
+) {
+  const minUsd = Math.max(buy.minUsd, stopLossUsd * 1.005);
+  const idealBuyZone = { minUsd, maxUsd: Math.max(buy.maxUsd, minUsd) };
+  const dangerMax = Math.min(danger.maxUsd, idealBuyZone.minUsd);
+  const dangerZone = { minUsd: Math.min(danger.minUsd, dangerMax), maxUsd: dangerMax };
+  return { idealBuyZone, dangerZone };
+}
+
 function normalizeAiOutput(
   parsed: any,
   currentPriceUsd: number,
@@ -452,14 +465,11 @@ function normalizeAiOutput(
       targetPriceUsd,
       takeProfitUsd,
       stopLossUsd,
-      idealBuyZone: {
-        minUsd: Math.min(rawBuyMin, rawBuyMax),
-        maxUsd: Math.max(rawBuyMin, rawBuyMax),
-      },
-      dangerZone: {
-        minUsd: Math.min(rawDangerMin, rawDangerMax),
-        maxUsd: Math.max(rawDangerMin, rawDangerMax),
-      },
+      ...coherentZones(
+        stopLossUsd,
+        { minUsd: Math.min(rawBuyMin, rawBuyMax), maxUsd: Math.max(rawBuyMin, rawBuyMax) },
+        { minUsd: Math.min(rawDangerMin, rawDangerMax), maxUsd: Math.max(rawDangerMin, rawDangerMax) },
+      ),
     },
     levelCalibration: calibrated.calibration,
     reasoning,
