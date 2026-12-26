@@ -1,131 +1,94 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowUpRight, BarChart3, Clock3, Newspaper, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
+import { Activity, ExternalLink, Loader2, RefreshCw, Search, Wallet } from 'lucide-react';
 import { queryCoinStatsLab, type CoinStatsLabAction, type CoinStatsLabResponse } from '../services/market/coinstatsLab';
+import type { TrackedWallet } from '../types/wallet';
 
-type FeedKey = 'coins' | 'news' | 'rwa' | 'nft' | 'prediction' | 'exchanges' | 'usage';
-type FeedState = { data: unknown; fetchedAt: number; cached: boolean; error?: string };
-type FeedConfig = { key: FeedKey; title: string; subtitle: string; action: CoinStatsLabAction; params?: Record<string, string | number | boolean>; icon: typeof Activity; cost: string };
+type Params = Record<string, string | number | boolean>;
+type State = { response?: CoinStatsLabResponse; error?: string; loading?: boolean };
+type Tool = { label: string; action: CoinStatsLabAction; params?: Params; cost?: string };
 
-const FEEDS: FeedConfig[] = [
-  { key: 'coins', title: 'Marché crypto', subtitle: 'Actifs classés par capitalisation', action: 'coins', params: { limit: 12, sortBy: 'marketCap', sortDir: 'desc', currency: 'USD' }, icon: BarChart3, cost: 'Variable' },
-  { key: 'news', title: 'Actualités crypto', subtitle: 'Flux d’actualité CoinStats', action: 'news', params: { limit: 8 }, icon: Newspaper, cost: '5 crédits' },
-  { key: 'rwa', title: 'Actifs tokenisés · RWA', subtitle: 'Actions, matières premières et actifs réels', action: 'rwa-assets', params: { limit: 8, sortBy: 'tokenizedMarketCap' }, icon: ShieldCheck, cost: '2 crédits' },
-  { key: 'nft', title: 'Collections NFT tendance', subtitle: 'Collections suivies par CoinStats', action: 'nft-trending', params: { page: 1, limit: 6 }, icon: Sparkles, cost: '2 crédits' },
-  { key: 'prediction', title: 'Prediction markets', subtitle: 'Marchés et événements suivis', action: 'prediction-markets', params: { limit: 8 }, icon: Activity, cost: '2 crédits' },
-  { key: 'exchanges', title: 'Exchanges', subtitle: 'Plateformes prises en charge', action: 'exchange-support', icon: BarChart3, cost: '1 crédit' },
-  { key: 'usage', title: 'Consommation API', subtitle: 'Crédits CoinStats du compte', action: 'usage', icon: Clock3, cost: '0 crédit' },
-];
-
-function asRecord(value: unknown): Record<string, unknown> | null {
+function object(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
-function findArray(value: unknown, keys: string[], depth = 0): unknown[] {
+function list(value: unknown, depth = 0): unknown[] {
   if (Array.isArray(value)) return value;
-  if (depth > 2) return [];
-  const record = asRecord(value);
-  if (!record) return [];
-  for (const key of keys) if (Array.isArray(record[key])) return record[key] as unknown[];
-  for (const key of ['data', 'result', 'results', 'payload']) {
-    const found = findArray(record[key], keys, depth + 1);
-    if (found.length) return found;
-  }
+  if (depth > 3) return [];
+  const obj = object(value);
+  if (!obj) return [];
+  for (const key of ['data','result','results','items','coins','assets','markets','events','collections','transactions','positions','nfts','owners','history']) if (Array.isArray(obj[key])) return obj[key] as unknown[];
+  for (const key of ['data','result','results','payload']) { const nested = list(obj[key], depth + 1); if (nested.length) return nested; }
   return [];
 }
-function firstText(record: Record<string, unknown>, keys: string[]): string {
-  for (const key of keys) {
-    const value = record[key];
-    if (typeof value === 'string' && value.trim()) return value.trim();
-    if (typeof value === 'number' && Number.isFinite(value)) return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(value);
-  }
+function scalar(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'number') return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 }).format(value);
+  if (typeof value === 'string' || typeof value === 'boolean') return String(value);
   return '';
 }
-function safeDate(value: unknown): string {
-  if (typeof value !== 'string' && typeof value !== 'number') return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('fr-FR');
+function Result({ state }: { state?: State }) {
+  const [raw, setRaw] = useState(false);
+  if (!state) return <p className="text-[11px] text-slate-400">Lance une requête pour afficher les données.</p>;
+  if (state.loading) return <p className="flex items-center gap-2 text-xs text-slate-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Chargement CoinStats…</p>;
+  if (state.error) return <p role="alert" className="text-xs text-rose-500">{state.error}</p>;
+  if (!state.response) return null;
+  const rows = list(state.response.data);
+  const metrics = Object.entries(object(state.response.data) || {}).filter(([,v]) => ['string','number','boolean'].includes(typeof v)).slice(0, 10);
+  return <div className="space-y-2 min-w-0">
+    <div className="flex justify-between gap-2 text-[10px] text-slate-400"><span>{state.response.action} · {state.response.cached ? 'cache' : 'live'} · {new Date(state.response.fetchedAt).toLocaleTimeString('fr-FR')}</span><button type="button" className="underline" onClick={() => setRaw(v => !v)}>{raw ? 'Vue synthétique' : 'Réponse complète'}</button></div>
+    {!raw && metrics.length > 0 && <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{metrics.map(([k,v]) => <div key={k} className="rounded-lg bg-slate-50 dark:bg-slate-900 p-2"><p className="text-[9px] uppercase text-slate-400">{k}</p><p className="break-words text-xs font-medium text-slate-800 dark:text-slate-100">{scalar(v)}</p></div>)}</div>}
+    {!raw && rows.length > 0 && <div className="max-h-80 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">{rows.slice(0,50).map((item,i) => { const obj=object(item)||{}; const fields=Object.entries(obj).filter(([,v])=>['string','number','boolean'].includes(typeof v)).slice(0,8); const name=String(obj.name||obj.title||obj.symbol||obj.question||obj.collectionName||obj.eventTitle||obj.id||'Résultat '+(i+1)); const href=fields.find(([k,v])=>/url|link/i.test(k)&&typeof v==='string'&&v.startsWith('http'))?.[1] as string|undefined; return <div key={String(obj.id||obj.slug||obj.address||i)} className="px-3 py-2"><div className="flex items-start gap-2"><p className="flex-1 text-xs font-semibold text-slate-800 dark:text-slate-100">{name}</p>{href&&<a href={href} target="_blank" rel="noreferrer" aria-label="Ouvrir" className="text-slate-400"><ExternalLink className="h-3.5 w-3.5"/></a>}</div><div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">{fields.filter(([k])=>!['name','title','url','link'].includes(k)).map(([k,v])=><span key={k} className="text-[10px] text-slate-500">{k}: <b className="text-slate-700 dark:text-slate-300">{scalar(v)}</b></span>)}</div></div>;})}</div>}
+    {!raw && !rows.length && !metrics.length && <p className="text-xs text-slate-500">Réponse reçue ; ouvre la réponse complète pour voir les champs.</p>}
+    {raw && <pre className="max-h-96 overflow-auto rounded-lg bg-slate-950 p-3 text-[10px] text-slate-100 whitespace-pre-wrap break-all">{JSON.stringify(state.response.data,null,2)}</pre>}
+  </div>;
 }
-function compactData(value: unknown): string {
-  const record = asRecord(value);
-  if (!record) return Array.isArray(value) ? value.length + ' éléments reçus' : String(value ?? 'Donnée reçue');
-  const keys = Object.keys(record).filter(key => !['data', 'result', 'results'].includes(key));
-  return keys.slice(0, 4).map(key => {
-    const item = record[key];
-    if (typeof item === 'number' || typeof item === 'string' || typeof item === 'boolean') return key + ' : ' + item;
-    if (Array.isArray(item)) return key + ' : ' + item.length;
-    return '';
-  }).filter(Boolean).join(' · ') || 'Réponse CoinStats reçue';
-}
-
-function FeedCard({ config, state }: { config: FeedConfig; state?: FeedState }) {
-  const Icon = config.icon;
-  const rows = useMemo(() => {
-    if (!state?.data) return [];
-    const candidates: Record<FeedKey, string[]> = {
-      coins: ['coins', 'items', 'assets'], news: ['news', 'articles', 'items'],
-      rwa: ['assets', 'items', 'rwaAssets'], nft: ['collections', 'items', 'nfts'],
-      prediction: ['markets', 'items', 'events'], exchanges: ['exchanges', 'items', 'data'], usage: [],
-    };
-    return findArray(state.data, candidates[config.key]).slice(0, config.key === 'coins' ? 8 : 6);
-  }, [state?.data, config.key]);
-  return (
-    <section className="glass-panel rounded-xl p-4 sm:p-5 min-w-0 space-y-3">
-      <div className="flex items-start gap-2.5">
-        <span className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0"><Icon className="w-4 h-4 text-blue-500" /></span>
-        <div className="min-w-0 flex-1"><h3 className="text-sm font-semibold text-slate-900 dark:text-white">{config.title}</h3><p className="text-[11px] text-slate-500 dark:text-slate-400">{config.subtitle}</p></div>
-        {state?.cached && <span className="text-[9px] text-slate-400">Cache</span>}
-      </div>
-      {state?.error ? <p className="text-xs text-amber-600 dark:text-amber-400">{state.error}</p> : !state ? (
-        <div className="space-y-2"><div className="h-8 rounded bg-slate-100 dark:bg-slate-800 animate-pulse" /><div className="h-8 rounded bg-slate-100 dark:bg-slate-800 animate-pulse" /></div>
-      ) : config.key === 'usage' ? (
-        <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 p-3"><p className="text-xs text-slate-700 dark:text-slate-200">{compactData(state.data)}</p><pre className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-all text-[10px] text-slate-500">{JSON.stringify(state.data, null, 2)}</pre></div>
-      ) : rows.length ? (
-        <div className="space-y-1.5">
-          {rows.map((item, index) => {
-            const record = asRecord(item) || {};
-            const name = firstText(record, ['name', 'title', 'symbol', 'coinName', 'collectionName', 'question', 'eventTitle']) || 'Élément ' + (index + 1);
-            const detail = firstText(record, ['symbol', 'description', 'category', 'venue', 'chain', 'source']);
-            const value = firstText(record, ['price', 'priceUsd', 'marketCap', 'volume', 'floorPrice', 'tokenizedMarketCap', 'volume24h']);
-            const date = safeDate(record.publishedAt ?? record.createdAt ?? record.date);
-            const url = firstText(record, ['url', 'link', 'articleUrl']);
-            return <div key={String(record.id ?? record.slug ?? record.address ?? index)} className="flex items-start gap-2 rounded-lg border border-slate-200/70 dark:border-slate-800 px-2.5 py-2">
-              <div className="min-w-0 flex-1"><p className="text-xs font-medium text-slate-800 dark:text-slate-100 line-clamp-2">{name}</p>{(detail || date) && <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">{[detail, date].filter(Boolean).join(' · ')}</p>}</div>
-              {value && <span className="shrink-0 text-[10px] font-mono text-slate-600 dark:text-slate-300">{value}</span>}
-              {url.startsWith('http') && <a href={url} target="_blank" rel="noreferrer" aria-label="Ouvrir la source" className="shrink-0 text-slate-400 hover:text-blue-500"><ArrowUpRight className="w-3.5 h-3.5" /></a>}
-            </div>;
-          })}
-        </div>
-      ) : <div className="rounded-lg bg-slate-50 dark:bg-slate-900/70 p-3"><p className="text-xs text-slate-600 dark:text-slate-300">{compactData(state.data)}</p><p className="mt-1 text-[10px] text-slate-400">Réponse disponible ; format détaillé conservé par CoinStats.</p></div>}
-      <p className="text-[10px] text-slate-400">Coût annoncé : {config.cost}{state?.fetchedAt ? ' · ' + new Date(state.fetchedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}</p>
-    </section>
-  );
+function RunButton({ tool, run, state }: { tool: Tool; run: (a: CoinStatsLabAction,p?:Params,k?:string)=>void; state?: State }) {
+  const key=tool.action+':'+JSON.stringify(tool.params||{});
+  return <button type="button" disabled={state?.loading} onClick={()=>run(tool.action,tool.params,key)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-2 text-[11px] text-slate-700 dark:text-slate-200 hover:border-blue-400 disabled:opacity-50"><RefreshCw className={'h-3 w-3 '+(state?.loading?'animate-spin':'')}/>{tool.label}{tool.cost&&<span className="text-slate-400">· {tool.cost}</span>}</button>;
 }
 
-export function CoinStatsIntelligencePanel() {
-  const [feeds, setFeeds] = useState<Partial<Record<FeedKey, FeedState>>>({});
-  const [loading, setLoading] = useState(false);
-  const [lastRefresh, setLastRefresh] = useState<number | null>(null);
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    const results = await Promise.all(FEEDS.map(async config => {
-      try {
-        const response: CoinStatsLabResponse = await queryCoinStatsLab(config.action, config.params || {});
-        return [config.key, { data: response.data, fetchedAt: response.fetchedAt, cached: response.cached }] as const;
-      } catch (error: unknown) {
-        return [config.key, { data: null, fetchedAt: Date.now(), cached: false, error: error instanceof Error ? error.message : 'Données CoinStats indisponibles.' }] as const;
-      }
-    }));
-    setFeeds(Object.fromEntries(results) as Record<FeedKey, FeedState>);
-    setLastRefresh(Date.now());
-    setLoading(false);
-  }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
-  return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-base font-semibold text-slate-900 dark:text-white">CoinStats Intelligence</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Données de marché, actualités et marchés spécialisés intégrés automatiquement.</p></div>
-        <button type="button" onClick={() => void refresh()} disabled={loading} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300 disabled:opacity-50"><RefreshCw className={'w-3.5 h-3.5 ' + (loading ? 'animate-spin' : '')} /> {loading ? 'Actualisation…' : 'Actualiser les données'}</button>
-      </div>
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">{FEEDS.map(config => <FeedCard key={config.key} config={config} state={feeds[config.key]} />)}</div>
-      {lastRefresh && <p className="text-[10px] text-slate-400">Dernier passage : {new Date(lastRefresh).toLocaleString('fr-FR')} · les réponses publiques réutilisent le cache serveur CoinStats.</p>}
-    </section>
-  );
+export function CoinStatsIntelligencePanel({ wallets }: { wallets: TrackedWallet[] }) {
+  const [results,setResults]=useState<Record<string,State>>({});
+  const [tab,setTab]=useState('Marché');
+  const [coinSearch,setCoinSearch]=useState('bitcoin');
+  const [coinId,setCoinId]=useState('bitcoin');
+  const [contract,setContract]=useState('');
+  const [nftChain,setNftChain]=useState('ethereum');
+  const [rwaId,setRwaId]=useState('gold');
+  const [predictionSearch,setPredictionSearch]=useState('bitcoin');
+  const [slug,setSlug]=useState('');
+  const [newsType,setNewsType]=useState('trending');
+  const run=useCallback(async(action:CoinStatsLabAction,params:Params={},key?:string)=>{
+    const id=key||action+':'+JSON.stringify(params);
+    setResults(old=>({...old,[id]:{loading:true}}));
+    try { const response=await queryCoinStatsLab(action,params); setResults(old=>({...old,[id]:{response}})); }
+    catch(error) { setResults(old=>({...old,[id]:{error:error instanceof Error?error.message:'Erreur CoinStats.'}})); }
+  },[]);
+  const batch=useCallback((tools:Tool[])=>Promise.all(tools.map(t=>run(t.action,t.params,t.action+':'+JSON.stringify(t.params||{})))),[run]);
+  useEffect(()=>{ void batch([{action:'market-cap'},{action:'fear-greed'},{action:'rwa-overview'},{action:'nft-trending',params:{page:1,limit:10}},{action:'prediction-analytics'},{action:'exchange-support'}]); },[batch]);
+  const active=useMemo(()=>wallets.filter(w=>w.enabled),[wallets]);
+  const key=(a:CoinStatsLabAction,p:Params={})=>a+':'+JSON.stringify(p);
+  const tabs=['Marché','Wallets','NFT','RWA','Prediction','Actualités','Indicateurs'];
+  const globals:Tool[]=[{label:'Capitalisation globale',action:'market-cap',cost:'1 crédit'},{label:'Fear & Greed',action:'fear-greed',cost:'10 crédits'},{label:'Historique Fear & Greed',action:'fear-greed-chart',cost:'10 crédits'},{label:'Dominance BTC',action:'btc-dominance',params:{type:'1m'},cost:'10 crédits'},{label:'Rainbow Chart BTC',action:'rainbow-chart',params:{coinId:'bitcoin'},cost:'10 crédits'},{label:'État API',action:'status',cost:'gratuit'},{label:'Crédits utilisés',action:'usage',cost:'gratuit'}];
+  return <section className="glass-panel rounded-xl p-4 sm:p-5 space-y-4">
+    <div className="flex flex-wrap justify-between gap-3"><div><div className="flex items-center gap-2"><Activity className="h-4 w-4 text-blue-500"/><h2 className="text-base font-semibold text-slate-900 dark:text-white">CoinStats Research Center</h2></div><p className="mt-1 text-[11px] text-slate-500">Recherche et analyse interactive · appels détaillés · données brutes consultables.</p></div><span className="rounded-full bg-blue-500/10 px-2.5 py-1 text-[10px] text-blue-600">Expérimental</span></div>
+    <div className="flex gap-1 overflow-x-auto pb-1">{tabs.map(t=><button key={t} type="button" onClick={()=>setTab(t)} className={'shrink-0 rounded-lg px-3 py-2 text-xs '+(tab===t?'bg-blue-600 text-white':'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300')}>{t}</button>)}</div>
+
+    {tab==='Marché'&&<div className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{[{a:'market-cap',n:'Marché global'},{a:'fear-greed',n:'Fear & Greed'},{a:'rwa-overview',n:'Marché RWA'},{a:'nft-trending',n:'NFT tendance'},{a:'prediction-analytics',n:'Prediction markets'},{a:'exchange-support',n:'Exchanges'}].map(x=><div key={x.a} className="rounded-lg border border-slate-200 dark:border-slate-800 p-3"><p className="mb-1 text-xs font-semibold">{x.n}</p><Result state={results[x.a+':'+(x.a==='nft-trending'?'{"page":1,"limit":10}':'{}')]}/></div>)}</div>
+      <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-3"><h3 className="text-sm font-semibold">Recherche d’actifs</h3><div className="flex gap-2"><input value={coinSearch} onChange={e=>setCoinSearch(e.target.value)} placeholder="Nom, ticker, identifiant" className="min-w-0 flex-1 rounded-lg border bg-transparent px-3 py-2 text-xs"/><button type="button" onClick={()=>void run('coins',{search:coinSearch,limit:40,sortBy:'marketCap',sortDir:'desc',currency:'USD'})} className="rounded-lg bg-blue-600 px-3 py-2 text-xs text-white"><Search className="inline h-3 w-3"/> Rechercher</button></div><Result state={results[key('coins',{search:coinSearch,limit:40,sortBy:'marketCap',sortDir:'desc',currency:'USD'})]}/><div className="flex flex-wrap gap-2"><input value={coinId} onChange={e=>setCoinId(e.target.value)} placeholder="CoinStats ID (bitcoin, solana…)" className="min-w-0 flex-1 rounded-lg border bg-transparent px-3 py-2 text-xs"/><RunButton tool={{label:'Fiche détaillée',action:'coin',params:{coinId,currency:'USD'}}} run={run}/><RunButton tool={{label:'Historique 1 an',action:'coin-chart',params:{coinId,period:'1y'}}} run={run}/><RunButton tool={{label:'Marchés et paires',action:'ticker-markets',params:{coinId,limit:50,onlyVerified:true}}} run={run}/><RunButton tool={{label:'Audit sécurité',action:'token-risk',params:{coinId},cost:'5 000 crédits'} } run={run}/></div><Result state={results[key('coin',{coinId,currency:'USD'})]}/><Result state={results[key('coin-chart',{coinId,period:'1y'})]}/><Result state={results[key('ticker-markets',{coinId,limit:50,onlyVerified:true})]}/><Result state={results[key('token-risk',{coinId})]}/><p className="text-[10px] text-amber-600">L’audit sécurité consomme 5 000 crédits et ne part que si tu cliques dessus.</p></div>
+    </div>}
+
+    {tab==='Wallets'&&<div className="space-y-3"><p className="text-xs text-slate-500">Les wallets activés sont chargés depuis Meridian. Les appels coûteux ne partent qu’à la demande.</p>{active.length===0?<p className="text-xs text-slate-500">Aucun wallet actif.</p>:active.map(w=>{const base={address:w.address,blockchain:w.chain,currency:'USD'};const tools:Tool[]=[{label:'Synchronisation',action:'wallet-sync-status',params:base,cost:'1'},{label:'Transactions',action:'wallet-transactions',params:{...base,limit:50,excludeDetectedSpam:true},cost:'30 / réseau'},{label:'PnL',action:'wallet-pl',params:base,cost:'40 / réseau'},{label:'Positions DeFi',action:'wallet-defi',params:base,cost:'400 / réseau'},{label:'Résumé NFT',action:'wallet-nft-summary',params:base,cost:'60'},{label:'NFT détenus',action:'wallet-nfts',params:{...base,limit:50,spam:'exclude'},cost:'40'},{label:'Activité NFT',action:'wallet-nft-activity',params:{...base,limit:50},cost:'20'}];return <div key={w.id} className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2"><div className="flex gap-2"><Wallet className="h-4 w-4 text-blue-500"/><div className="min-w-0"><p className="text-xs font-semibold">{w.label||w.chain}</p><p className="truncate font-mono text-[10px] text-slate-500">{w.address} · {w.chain}</p></div></div><div className="flex flex-wrap gap-2">{tools.map(t=><RunButton key={t.action} tool={t} run={run} state={results[key(t.action,t.params) ]}/>)}</div>{tools.map(t=><div key={t.action} className="rounded-lg bg-slate-50 dark:bg-slate-900 p-2"><p className="mb-1 text-[10px] text-slate-500">{t.label}</p><Result state={results[key(t.action,t.params)]}/></div>)}</div>})}</div>}
+
+    {tab==='NFT'&&<div className="space-y-3"><div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2"><h3 className="text-sm font-semibold">Collections tendance</h3><RunButton tool={{label:'Actualiser · 30 collections',action:'nft-trending',params:{page:1,limit:30},cost:'2 crédits'}} run={run}/><Result state={results[key('nft-trending',{page:1,limit:30})]}/></div><div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2"><h3 className="text-sm font-semibold">Explorer une collection</h3><input value={contract} onChange={e=>setContract(e.target.value)} placeholder="Adresse du contrat NFT" className="w-full rounded-lg border bg-transparent px-3 py-2 text-xs"/><select value={nftChain} onChange={e=>setNftChain(e.target.value)} className="rounded-lg border bg-transparent px-3 py-2 text-xs"><option value="ethereum">Ethereum</option><option value="base">Base</option><option value="solana">Solana</option><option value="polygon">Polygon</option></select><div className="flex flex-wrap gap-2"><RunButton tool={{label:'Fiche collection',action:'nft-collection',params:{contractAddress:contract,blockchain:nftChain}}} run={run}/><RunButton tool={{label:'NFT individuels',action:'nft-collection-assets',params:{contractAddress:contract,blockchain:nftChain,limit:50}}} run={run}/><RunButton tool={{label:'Top détenteurs',action:'nft-collection-owners',params:{contractAddress:contract,blockchain:nftChain,limit:50},cost:'20 crédits'}} run={run}/></div>{(['nft-collection','nft-collection-assets','nft-collection-owners'] as CoinStatsLabAction[]).map(a=><Result key={a} state={results[key(a,a==='nft-collection'?{contractAddress:contract,blockchain:nftChain}:a==='nft-collection-assets'?{contractAddress:contract,blockchain:nftChain,limit:50}:{contractAddress:contract,blockchain:nftChain,limit:50})]}/>)}</div></div>}
+
+    {tab==='RWA'&&<div className="space-y-3"><div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2"><div className="flex flex-wrap gap-2"><RunButton tool={{label:'Vue globale',action:'rwa-overview'}} run={run}/><RunButton tool={{label:'Catalogue des actifs',action:'rwa-assets',params:{limit:50,sortBy:'tokenizedMarketCap'}}} run={run}/><RunButton tool={{label:'Historique global',action:'rwa-history',params:{range:'1y',metric:'marketCap',currency:'USD'}}} run={run}/></div><Result state={results[key('rwa-assets',{limit:50,sortBy:'tokenizedMarketCap'})]}/><Result state={results[key('rwa-history',{range:'1y',metric:'marketCap',currency:'USD'})]}/></div><div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2"><h3 className="text-sm font-semibold">Analyse d’un actif tokenisé</h3><input value={rwaId} onChange={e=>setRwaId(e.target.value)} placeholder="Identifiant RWA (ex. gold)" className="w-full rounded-lg border bg-transparent px-3 py-2 text-xs"/><div className="flex flex-wrap gap-2"><RunButton tool={{label:'Fiche',action:'rwa-asset',params:{rwaId,currency:'USD'}}} run={run}/><RunButton tool={{label:'Tokens associés',action:'rwa-asset-tokens',params:{rwaId,limit:50}}} run={run}/><RunButton tool={{label:'Marchés',action:'rwa-asset-markets',params:{rwaId,limit:50}}} run={run}/><RunButton tool={{label:'Historique prix',action:'rwa-asset-history',params:{rwaId,range:'1y',metric:'price'}}} run={run}/></div>{(['rwa-asset','rwa-asset-tokens','rwa-asset-markets','rwa-asset-history'] as CoinStatsLabAction[]).map(a=><Result key={a} state={results[key(a,a==='rwa-asset'?{rwaId,currency:'USD'}:a==='rwa-asset-tokens'?{rwaId,limit:50}:a==='rwa-asset-markets'?{rwaId,limit:50}:{rwaId,range:'1y',metric:'price'})]}/>)}</div></div>}
+
+    {tab==='Prediction'&&<div className="space-y-3"><div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2"><div className="flex flex-wrap gap-2"><RunButton tool={{label:'Marchés actifs',action:'prediction-markets',params:{limit:30,view:'all',sort:'volume24hr'}}} run={run}/><RunButton tool={{label:'Événements crypto',action:'prediction-events',params:{limit:30,view:'all',category:'crypto'}}} run={run}/><RunButton tool={{label:'Signaux smart money',action:'prediction-market-signals'}} run={run}/><RunButton tool={{label:'Top traders',action:'prediction-traders-top',params:{limit:30}}} run={run}/></div><div className="flex gap-2"><input value={predictionSearch} onChange={e=>setPredictionSearch(e.target.value)} placeholder="Recherche d’événement" className="min-w-0 flex-1 rounded-lg border bg-transparent px-3 py-2 text-xs"/><button type="button" onClick={()=>void run('prediction-search',{q:predictionSearch,limit:30,view:'all'})} className="rounded-lg bg-blue-600 px-3 py-2 text-xs text-white">Rechercher</button></div><Result state={results[key('prediction-search',{q:predictionSearch,limit:30,view:'all'})]}/>{(['prediction-markets','prediction-events','prediction-market-signals','prediction-traders-top'] as CoinStatsLabAction[]).map(a=><Result key={a} state={results[key(a,a==='prediction-markets'?{limit:30,view:'all',sort:'volume24hr'}:a==='prediction-events'?{limit:30,view:'all',category:'crypto'}:a==='prediction-traders-top'?{limit:30}:{})]}/>)}</div><div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2"><h3 className="text-sm font-semibold">Analyse approfondie d’un marché</h3><input value={slug} onChange={e=>setSlug(e.target.value)} placeholder="Slug du marché" className="w-full rounded-lg border bg-transparent px-3 py-2 text-xs"/><div className="flex flex-wrap gap-2">{(['prediction-market','prediction-market-prices','prediction-market-orderbook','prediction-market-history','prediction-market-cross-venue'] as CoinStatsLabAction[]).map((a,i)=><RunButton key={a} tool={{label:['Fiche','Probabilités live','Carnet d’ordres','Historique','Comparaison plateformes'][i],action:a,params:{slug,range:'1m'}}} run={run}/>)}</div>{(['prediction-market','prediction-market-prices','prediction-market-orderbook','prediction-market-history','prediction-market-cross-venue'] as CoinStatsLabAction[]).map(a=><Result key={a} state={results[key(a,{slug,range:'1m'})]}/>)}</div></div>}
+
+    {tab==='Actualités'&&<div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 space-y-2"><select value={newsType} onChange={e=>setNewsType(e.target.value)} className="rounded-lg border bg-transparent px-3 py-2 text-xs"><option value="trending">Tendances</option><option value="general">Général</option><option value="bitcoin">Bitcoin</option><option value="altcoin">Altcoins</option><option value="defi">DeFi</option><option value="nft">NFT</option></select><div className="flex flex-wrap gap-2"><RunButton tool={{label:'Flux complet',action:'news',params:{limit:50}}} run={run}/><RunButton tool={{label:'Filtrer par type',action:'news-type',params:{type:newsType,limit:30}}} run={run}/><RunButton tool={{label:'Sources',action:'news-sources'}} run={run}/></div><Result state={results[key('news',{limit:50})]}/><Result state={results[key('news-type',{type:newsType,limit:30})]}/><Result state={results[key('news-sources')]}/></div>}
+
+    {tab==='Indicateurs'&&<div className="space-y-3"><div className="flex flex-wrap gap-2">{globals.map(t=><RunButton key={t.action} tool={t} run={run} state={results[key(t.action,t.params)]}/>)}</div>{globals.map(t=><div key={t.action} className="rounded-lg border border-slate-200 dark:border-slate-800 p-3"><p className="mb-1 text-xs font-semibold">{t.label}</p><Result state={results[key(t.action,t.params)]}/></div>)}</div>}
+    <p className="text-[10px] text-slate-400">Coûts indicatifs du catalogue intégré. Les opérations à coût élevé ne sont pas automatiques. Les réponses CoinStats complètes restent consultables.</p>
+  </section>;
 }
