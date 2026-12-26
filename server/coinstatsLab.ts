@@ -26,25 +26,25 @@ const ACTIONS: Record<Action, { path: (p: Record<string, unknown>) => string; co
   'ticker-markets': { path: () => '/tickers/markets', cost: 'Selon endpoint', ttl: 60_000, required: ['coinId'] },
   fiats: { path: () => '/fiats', cost: '1 crédit', ttl: 3_600_000 },
   blockchains: { path: () => '/wallet/blockchains', cost: '1 crédit', ttl: 3_600_000 },
-  'market-cap': { path: () => '/markets', cost: 'Selon endpoint', ttl: 30_000 },
+  'market-cap': { path: () => '/markets', cost: '1 crédit', ttl: 30_000 },
   'fear-greed': { path: () => '/insights/fear-and-greed', cost: '10 crédits', ttl: 600_000 },
   'fear-greed-chart': { path: () => '/insights/fear-and-greed/chart', cost: '10 crédits', ttl: 3_600_000 },
   'btc-dominance': { path: () => '/insights/btc-dominance', cost: '10 crédits', ttl: 600_000, required: ['type'] },
   'rainbow-chart': { path: p => '/insights/rainbow-chart/' + encodeURIComponent(String(p.coinId || '')), cost: '10 crédits', ttl: 3_600_000, required: ['coinId'] },
   status: { path: () => '/status', cost: '0 crédit', ttl: 30_000 },
-  'wallet-balance': { path: () => '/wallet/balance', cost: '40 crédits / réseau', ttl: 30_000, required: ['address','connectionId'] },
+  'wallet-balance': { path: () => '/wallet/balance', cost: '40 crédits / réseau', ttl: 30_000, required: ['address'] },
   'wallet-balances-many': { path: () => '/wallet/balance/many', cost: '40 crédits / réseau', ttl: 30_000, required: ['wallets'] },
-  'wallet-balance-historical': { path: () => '/wallet/balance/historical', cost: 'Variable selon réseaux', ttl: 60_000, required: ['address','timestamp','blockchain'] },
-  'wallet-chart': { path: () => '/wallet/chart', cost: '40 crédits / réseau', ttl: 60_000, required: ['address','type','connectionId'] },
-  'wallet-transactions': { path: () => '/wallet/transactions', cost: '30 crédits / réseau', ttl: 30_000, required: ['address','connectionId'] },
+  'wallet-balance-historical': { path: () => '/wallet/balance/historical', cost: '20 crédits / réseau', ttl: 60_000, required: ['address','timestamp'] },
+  'wallet-chart': { path: () => '/wallet/chart', cost: '40 crédits / réseau', ttl: 60_000, required: ['address','type'] },
+  'wallet-transactions': { path: () => '/wallet/transactions', cost: '30 crédits / réseau', ttl: 30_000, required: ['address'] },
   'wallet-transactions-types': { path: () => '/wallet/transactions/types', cost: '1 crédit', ttl: 3_600_000 },
-  'wallet-sync-status': { path: () => '/wallet/status', cost: '1 crédit', ttl: 15_000, required: ['address','connectionId'] },
-  'wallet-pl-history': { path: () => '/wallet/pl/history', cost: '25 crédits / réseau', ttl: 300_000, required: ['address','connectionId','range','interval'] },
-  'wallet-defi': { path: () => '/wallet/defi', cost: '400 crédits / réseau', ttl: 3_600_000, required: ['address','connectionId'] },
+  'wallet-sync-status': { path: () => '/wallet/status', cost: '1 crédit', ttl: 15_000, required: ['address'] },
+  'wallet-pl-history': { path: () => '/wallet/pl/history', cost: '25 crédits / réseau', ttl: 300_000, required: ['address','interval'] },
+  'wallet-defi': { path: () => '/wallet/defi', cost: '400 crédits / réseau', ttl: 3_600_000, required: ['address'] },
   'wallet-nft-summary': { path: () => '/wallet/nft/summary', cost: '60 crédits', ttl: 300_000, required: ['address'] },
   'wallet-nft-collections': { path: () => '/wallet/nft/collections', cost: '40 crédits', ttl: 300_000, required: ['address'] },
   'wallet-nfts': { path: () => '/wallet/nft', cost: '40 crédits', ttl: 300_000, required: ['address'] },
-  'token-risk': { path: () => '/token-risks', cost: '5 000 crédits', ttl: 3_600_000, required: ['contractAddress','chain'] },
+  'token-risk': { path: () => '/token-risks', cost: '5 000 crédits', ttl: 3_600_000 },
   'exchange-support': { path: () => '/exchange/support', cost: '1 crédit', ttl: 3_600_000 },
   'portfolio-list': { path: () => '/portfolio/list', cost: '5 crédits', ttl: 60_000 },
   'portfolio-value': { path: () => '/portfolio/value', cost: '8 crédits', ttl: 30_000 },
@@ -85,7 +85,7 @@ const ACTIONS: Record<Action, { path: (p: Record<string, unknown>) => string; co
   'nft-trending': { path: () => '/nft/trending', cost: '2 crédits', ttl: 300_000 },
   'nft-collection': { path: p => '/nft/collection/' + encodeURIComponent(String(p.contractAddress || '')), cost: 'Variable', ttl: 300_000, required: ['contractAddress'] },
   'nft-collection-owners': { path: p => '/nft/collection/' + encodeURIComponent(String(p.contractAddress || '')) + '/owners', cost: '20 crédits', ttl: 300_000, required: ['contractAddress'] },
-  'ohlcv-candles': { path: () => '/ohlcv/candles', cost: '1 crédit / 1 000 bougies', ttl: 60_000 },
+  'ohlcv-candles': { path: () => '/ohlcv/candles', cost: '1 crédit / 1 000 bougies', ttl: 60_000, required: ['exchange','pair','interval'] },
   news: { path: () => '/news', cost: '5 crédits', ttl: 600_000 },
   'news-type': { path: p => '/news/type/' + encodeURIComponent(String(p.type || '')), cost: '1 crédit', ttl: 600_000, required: ['type'] },
   'news-item': { path: p => '/news/' + encodeURIComponent(String(p.id || '')), cost: '1 crédit', ttl: 600_000, required: ['id'] },
@@ -145,6 +145,15 @@ export function createCoinStatsLabRouter() {
     }
     if (params.includeRiskScore && !['true','false'].includes(params.includeRiskScore)) {
       res.status(400).json({ error: 'includeRiskScore doit être true ou false.' });
+      return;
+    }
+    const networkActions: Action[] = ['wallet-balance','wallet-balance-historical','wallet-chart','wallet-transactions','wallet-sync-status','wallet-pl-history','wallet-defi'];
+    if (networkActions.includes(action) && !params.connectionId && !params.blockchain) {
+      res.status(400).json({ error: 'Fournissez connectionId ou blockchain (voir la liste des réseaux supportés).' });
+      return;
+    }
+    if (action === 'wallet-pl-history' && !(params.range || (params.from && params.to))) {
+      res.status(400).json({ error: 'Fournissez range ou les deux paramètres from et to.' });
       return;
     }
     if (action === 'token-risk' && !(params.coinId || (params.contractAddress && params.chain))) {
