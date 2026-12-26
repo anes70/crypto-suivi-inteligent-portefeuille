@@ -119,6 +119,16 @@ const ACTIONS: Record<Action, ActionConfig> = {
   usage: { path: () => '/usage/credits', cost: '0 crédit', ttl: 15_000 },
 };
 
+const PRIVATE_ACTIONS = new Set<Action>([
+  'wallet-balance','wallet-balances-many','wallet-balance-historical','wallet-chart','wallet-chart-many',
+  'wallet-transactions','wallet-sync-status','wallet-pl','wallet-pl-history','wallet-defi',
+  'wallet-nft-summary','wallet-nft-collections','wallet-nfts','wallet-nft-activity','wallet-nft-holds',
+  'wallet-ordinals','wallet-runes','exchange-status','exchange-transactions','exchange-pl',
+  'exchange-pl-history','exchange-chart','portfolio-list','portfolio-value','portfolio-coins',
+  'portfolio-chart','portfolio-transactions','portfolio-transaction-types','portfolio-defi',
+  'portfolio-snapshot','portfolio-status','perpetual-positions','perpetual-trades','usage',
+]);
+
 const ALLOWED_PARAMS = new Set([
   'coinId','coinIds','period','timestamp','exchange','from','to','pair','id','venue','rwaId','tokenId','currency','assetType','search','sortDirection','metric','issuer','network','token','name','symbol','contractAddresses','blockchains',
   'includeRiskScore','categories','page','limit','sortBy','sortDir','onlyVerified','connectionId','blockchain','address','wallets',
@@ -205,7 +215,7 @@ export function createCoinStatsLabRouter() {
     // Wallet and portfolio responses can be private. Partition the cache by a one-way API-key fingerprint.
     const keyFingerprint = createHash('sha256').update(apiKey).digest('hex').slice(0, 20);
     const cacheKey = keyFingerprint + ':' + action + ':' + url.toString();
-    const cached = cache.get(cacheKey);
+    const cached = PRIVATE_ACTIONS.has(action) ? undefined : cache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       res.json({ source: 'coinstats', action, cached: true, fetchedAt: Date.now(), data: cached.payload });
       return;
@@ -229,7 +239,7 @@ export function createCoinStatsLabRouter() {
         for (const [key, value] of cache) if (value.expiresAt <= now) cache.delete(key);
         while (cache.size > 500) cache.delete(cache.keys().next().value as string);
       }
-      cache.set(cacheKey, { expiresAt: Date.now() + config.ttl, payload });
+      if (!PRIVATE_ACTIONS.has(action)) cache.set(cacheKey, { expiresAt: Date.now() + config.ttl, payload });
       res.json({ source: 'coinstats', action, cached: false, fetchedAt: Date.now(), estimatedCost: config.cost, data: payload });
     } catch (error: any) {
       res.status(502).json({ error: error?.name === 'TimeoutError' ? 'Délai dépassé côté CoinStats.' : 'CoinStats est temporairement inaccessible.', action });
