@@ -28,6 +28,8 @@ export type CoinStatsLabAction =
   | 'wallet-nft-summary'
   | 'wallet-nft-collections'
   | 'wallet-nfts'
+  | 'wallet-nft-activity'
+  | 'wallet-nft-holds'
   | 'wallet-chart-many'
   | 'wallet-pl'
   | 'wallet-ordinals'
