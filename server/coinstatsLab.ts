@@ -1,4 +1,5 @@
 import express, { type Request, type Response } from 'express';
+import { createHash } from 'node:crypto';
 import { getDecryptedProviderKey } from '../api/keys';
 
 type Action = 
@@ -166,7 +167,9 @@ export function createCoinStatsLabRouter() {
     }
     const url = new URL('https://api.coinstats.app/v1' + path);
     query.forEach((value, key) => url.searchParams.set(key, value));
-    const cacheKey = action + ':' + url.toString();
+    // Wallet and portfolio responses can be private. Partition the cache by a one-way API-key fingerprint.
+    const keyFingerprint = createHash('sha256').update(apiKey).digest('hex').slice(0, 20);
+    const cacheKey = keyFingerprint + ':' + action + ':' + url.toString();
     const cached = cache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       res.json({ source: 'coinstats', action, cached: true, fetchedAt: Date.now(), data: cached.payload });
@@ -185,6 +188,11 @@ export function createCoinStatsLabRouter() {
         const message = (payload as any)?.message || (payload as any)?.error || `CoinStats HTTP ${response.status}`;
         res.status(status).json({ error: String(message).slice(0, 400), providerStatus: response.status, action });
         return;
+      }
+      if (cache.size > 500) {
+        const now = Date.now();
+        for (const [key, value] of cache) if (value.expiresAt <= now) cache.delete(key);
+        while (cache.size > 500) cache.delete(cache.keys().next().value as string);
       }
       cache.set(cacheKey, { expiresAt: Date.now() + config.ttl, payload });
       res.json({ source: 'coinstats', action, cached: false, fetchedAt: Date.now(), estimatedCost: config.cost, data: payload });
