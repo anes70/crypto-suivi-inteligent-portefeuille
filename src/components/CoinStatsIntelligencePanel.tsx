@@ -64,7 +64,7 @@ export function CoinStatsIntelligencePanel({ wallets }: { wallets: TrackedWallet
     catch(error) { setResults(old=>({...old,[id]:{error:error instanceof Error?error.message:'Erreur CoinStats.'}})); }
   },[]);
   const batch=useCallback((tools:Tool[])=>Promise.all(tools.map(t=>run(t.action,t.params,t.action+':'+JSON.stringify(t.params||{})))),[run]);
-  useEffect(()=>{ void batch([{action:'market-cap'},{action:'fear-greed'},{action:'rwa-overview'},{action:'nft-trending',params:{page:1,limit:10}},{action:'prediction-analytics'},{action:'exchange-support'}]); },[batch]);
+  useEffect(()=>{ void batch([{label:'Marché global',action:'market-cap'},{label:'Fear & Greed',action:'fear-greed'},{label:'Vue RWA',action:'rwa-overview'},{label:'NFT tendance',action:'nft-trending',params:{page:1,limit:10}},{label:'Prediction analytics',action:'prediction-analytics'},{label:'Exchanges',action:'exchange-support'}]); },[batch]);
   const active=useMemo(()=>wallets.filter(w=>w.enabled),[wallets]);
   const key=(a:CoinStatsLabAction,p:Params={})=>a+':'+JSON.stringify(p);
   const tabs=['Marché','Wallets','NFT','RWA','Prediction','Actualités','Indicateurs'];
