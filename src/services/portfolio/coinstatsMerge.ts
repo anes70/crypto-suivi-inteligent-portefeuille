@@ -78,15 +78,17 @@ export function mergeCoinStatsWalletBalances(
   }
 
   const primaryHasTokens = primaryTokens.length > 0;
-  const errors = [coinStats.error, fallback.error]
+  // A populated CoinStats result is sufficient for a successful wallet read.
+  // Missing optional RPC credentials or a failed fallback must not invalidate it.
+  const errors = [coinStats.error, ...(primaryHasTokens ? [] : [fallback.error])]
     .filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
   return {
     ...fallback,
     ...coinStats,
     source: primaryHasTokens ? 'coinstats' : fallback.source,
     tokens: Array.from(merged.values()),
-    apiKeyMissing: fallback.apiKeyMissing,
-    apiKeyName: fallback.apiKeyName,
+    apiKeyMissing: primaryHasTokens ? false : fallback.apiKeyMissing,
+    apiKeyName: primaryHasTokens ? null : fallback.apiKeyName,
     ...(errors.length ? { error: [...new Set(errors)].join(' | ') } : {}),
     fallbackSource: fallback.source,
     fallbackUsed: addedFromFallback > 0,
