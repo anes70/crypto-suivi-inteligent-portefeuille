@@ -35,8 +35,15 @@ async function post(path: string, body: Record<string, unknown>) {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Lit l'historique ; s'il n'est pas encore synchronisé (409), lance la synchronisation puis réessaie. */
-export async function fetchWalletDailyPnl(wallet: TrackedWallet, range: HistoryRange): Promise<DailyPnl[]> {
+/**
+ * Lit l'historique. CoinStats répond 409 ou une liste vide tant que le wallet n'a jamais été
+ * synchronisé : dans les deux cas, on lance la synchronisation puis on relit.
+ */
+export async function fetchWalletDailyPnl(
+  wallet: TrackedWallet,
+  range: HistoryRange,
+  pollMs = 4_000
+): Promise<DailyPnl[]> {
   const context = { chain: wallet.chain, address: wallet.address };
   const read = async () => {
     const payload = await post('/api/coinstats/wallet/pnl-history', { ...context, range, interval: 'daily' });
@@ -44,13 +51,14 @@ export async function fetchWalletDailyPnl(wallet: TrackedWallet, range: HistoryR
     return payload.result as DailyPnl[];
   };
   try {
-    return await read();
+    const points = await read();
+    if (points.length > 0) return points;
   } catch (error: any) {
     if (error?.status !== 409) throw error;
   }
   await post('/api/coinstats/wallet/transactions/sync', context);
   for (let attempt = 0; attempt < 12; attempt += 1) {
-    await wait(4_000);
+    await wait(pollMs);
     const status = await post('/api/coinstats/wallet/sync-status', context);
     if (status?.status === 'error') throw new Error('La synchronisation CoinStats a échoué.');
     if (status?.status === 'synced') return read();

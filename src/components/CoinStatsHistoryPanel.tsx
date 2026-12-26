@@ -19,9 +19,9 @@ export function CoinStatsHistoryPanel({ wallets }: { wallets: TrackedWallet[] })
     const results = await Promise.allSettled(active.map((wallet) => fetchWalletDailyPnl(wallet, nextRange)));
     const ok = results.flatMap((r) => (r.status === 'fulfilled' && r.value.length > 0 ? [r.value] : []));
     setProblems(results.flatMap((r, i) => {
-      const label = active[i].label || `${active[i].address.slice(0, 6)}…`;
+      const label = `${active[i].label || `${active[i].address.slice(0, 6)}…`} (${active[i].chain})`;
       if (r.status === 'rejected') return [`${label} : ${r.reason?.message || 'indisponible'}`];
-      return r.value.length === 0 ? [`${label} : aucun historique renvoyé`] : [];
+      return r.value.length === 0 ? [`${label} : CoinStats n’a aucun historique, même après synchronisation. Ce wallet n’est pas compté dans le total`] : [];
     }));
     setIncluded(ok.length);
     setDays(combineDailyPnl(ok));
