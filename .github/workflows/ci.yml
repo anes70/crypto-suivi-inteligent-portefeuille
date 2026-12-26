@@ -7,6 +7,7 @@ on:
       - main
       - 'audit/**'
       - 'fix/**'
+      - 'preview/**'
 
 permissions:
   contents: read
