@@ -7,11 +7,11 @@ type Action =
   | 'fear-greed' | 'fear-greed-chart' | 'btc-dominance' | 'rainbow-chart' | 'status'
   | 'wallet-balance' | 'wallet-balances-many' | 'wallet-balance-historical' | 'wallet-chart' | 'wallet-transactions' | 'wallet-transactions-types' | 'wallet-pl-history' | 'wallet-defi' | 'wallet-sync-status' | 'wallet-nft-summary' | 'wallet-nft-collections' | 'wallet-nfts'
   | 'wallet-nft-summary' | 'wallet-nft-collections' | 'wallet-nfts' | 'token-risk'
-  | 'exchange-support' | 'exchange-balance' | 'portfolio-list' | 'portfolio-value' | 'portfolio-coins' | 'portfolio-chart'
+  | 'exchange-support' | 'portfolio-list' | 'portfolio-value' | 'portfolio-coins' | 'portfolio-chart'
   | 'portfolio-transactions' | 'portfolio-transaction-types' | 'portfolio-defi'
   | 'portfolio-snapshot' | 'perpetual-positions' | 'perpetual-trades'
   | 'prediction-markets' | 'prediction-events' | 'prediction-analytics'
-  | 'prediction-market-signals' | 'prediction-volume' | 'nft-trending' | 'nft-collection' | 'nft-collection-owners' | 'ohlcv-candles' | 'news';
+  | 'prediction-market-signals' | 'prediction-volume' | 'nft-trending' | 'nft-collection' | 'nft-collection-owners' | 'ohlcv-candles' | 'news' | 'usage';
 
 const ACTIONS: Record<Action, { path: (p: Record<string, unknown>) => string; cost: string; ttl: number; required?: string[] }> = {
   coins: { path: () => '/coins', cost: 'Variable selon la réponse', ttl: 30_000 },
@@ -29,21 +29,20 @@ const ACTIONS: Record<Action, { path: (p: Record<string, unknown>) => string; co
   'btc-dominance': { path: () => '/insights/btc-dominance', cost: '10 crédits', ttl: 600_000, required: ['type'] },
   'rainbow-chart': { path: p => '/insights/rainbow-chart/' + encodeURIComponent(String(p.coinId || '')), cost: '10 crédits', ttl: 3_600_000, required: ['coinId'] },
   status: { path: () => '/status', cost: '0 crédit', ttl: 30_000 },
-  'wallet-balance': { path: () => '/wallet/balance', cost: '40 crédits / réseau', ttl: 30_000, required: ['address'] },
+  'wallet-balance': { path: () => '/wallet/balance', cost: '40 crédits / réseau', ttl: 30_000, required: ['address','connectionId'] },
   'wallet-balances-many': { path: () => '/wallet/balance/many', cost: '40 crédits / réseau', ttl: 30_000, required: ['wallets'] },
-  'wallet-balance-historical': { path: () => '/wallet/balance/historical', cost: 'Variable selon réseaux', ttl: 60_000, required: ['address','timestamp'] },
-  'wallet-chart': { path: () => '/wallet/chart', cost: '4 crédits', ttl: 60_000, required: ['address','type'] },
-  'wallet-transactions': { path: () => '/wallet/transactions', cost: 'Variable', ttl: 30_000, required: ['address'] },
+  'wallet-balance-historical': { path: () => '/wallet/balance/historical', cost: 'Variable selon réseaux', ttl: 60_000, required: ['address','timestamp','blockchain'] },
+  'wallet-chart': { path: () => '/wallet/chart', cost: '40 crédits / réseau', ttl: 60_000, required: ['address','type','connectionId'] },
+  'wallet-transactions': { path: () => '/wallet/transactions', cost: '30 crédits / réseau', ttl: 30_000, required: ['address','connectionId'] },
   'wallet-transactions-types': { path: () => '/wallet/transactions/types', cost: '1 crédit', ttl: 3_600_000 },
-  'wallet-sync-status': { path: () => '/wallet/status', cost: '1 crédit', ttl: 15_000, required: ['address'] },
-  'wallet-pl-history': { path: () => '/wallet/pl/history', cost: '25 crédits', ttl: 300_000, required: ['address','range','interval'] },
-  'wallet-defi': { path: () => '/wallet/defi', cost: '400 crédits / réseau', ttl: 3_600_000, required: ['address'] },
+  'wallet-sync-status': { path: () => '/wallet/status', cost: '1 crédit', ttl: 15_000, required: ['address','connectionId'] },
+  'wallet-pl-history': { path: () => '/wallet/pl/history', cost: '25 crédits / réseau', ttl: 300_000, required: ['address','connectionId','range','interval'] },
+  'wallet-defi': { path: () => '/wallet/defi', cost: '400 crédits / réseau', ttl: 3_600_000, required: ['address','connectionId'] },
   'wallet-nft-summary': { path: () => '/wallet/nft/summary', cost: '60 crédits', ttl: 300_000, required: ['address'] },
   'wallet-nft-collections': { path: () => '/wallet/nft/collections', cost: '40 crédits', ttl: 300_000, required: ['address'] },
   'wallet-nfts': { path: () => '/wallet/nft', cost: '40 crédits', ttl: 300_000, required: ['address'] },
   'token-risk': { path: () => '/token-risks', cost: '5 000 crédits', ttl: 3_600_000, required: ['contractAddress','chain'] },
   'exchange-support': { path: () => '/exchange/support', cost: '1 crédit', ttl: 3_600_000 },
-  'exchange-balance': { path: () => '/exchange/balance', cost: 'Variable', ttl: 60_000 },
   'portfolio-list': { path: () => '/portfolio/list', cost: '5 crédits', ttl: 60_000 },
   'portfolio-value': { path: () => '/portfolio/value', cost: '8 crédits', ttl: 30_000 },
   'portfolio-coins': { path: () => '/portfolio/coins', cost: '8 crédits', ttl: 30_000 },
@@ -64,6 +63,7 @@ const ACTIONS: Record<Action, { path: (p: Record<string, unknown>) => string; co
   'nft-collection-owners': { path: p => '/nft/collection/' + encodeURIComponent(String(p.contractAddress || '')) + '/owners', cost: '20 crédits', ttl: 300_000, required: ['contractAddress'] },
   'ohlcv-candles': { path: () => '/ohlcv/candles', cost: '1 crédit / 1 000 bougies', ttl: 60_000 },
   news: { path: () => '/news', cost: '5 crédits', ttl: 600_000 },
+  usage: { path: () => '/usage/credits', cost: '0 crédit', ttl: 15_000 },
 };
 
 const ALLOWED_PARAMS = new Set([
@@ -127,7 +127,7 @@ export function createCoinStatsLabRouter() {
     }
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
-      if (['coinId','slug','contractAddress','chain'].includes(key) && ['coin','coin-chart','rainbow-chart'].includes(action)) continue;
+      if ((key === 'coinId' && ['coin','coin-chart','rainbow-chart'].includes(action)) || (key === 'contractAddress' && ['nft-collection','nft-collection-owners'].includes(action))) continue;
       query.set(key, value);
     }
     const url = new URL('https://api.coinstats.app/v1' + path);
