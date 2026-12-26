@@ -86,6 +86,8 @@ export type CoinStatsLabAction =
   | 'rwa-asset-history'
   | 'nft-trending'
   | 'nft-collection'
+  | 'nft-collection-assets'
+  | 'nft-asset'
   | 'nft-collection-owners'
   | 'ohlcv-candles'
   | 'news'
