@@ -322,7 +322,7 @@ export function CommunityPulsePanel({
                 Flux d&apos;actualités &amp; discussions en temps réel
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Sources publiques : CryptoCompare News &amp; Reddit JSON (sans clé API)
+                Sources : CoinStats (avec ta clé), actualités publiques et Reddit
               </p>
             </div>
 

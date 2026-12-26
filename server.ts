@@ -405,6 +405,25 @@ function normalizeCryptoCompareItem(item: any): CryptoCompareArticle | null {
   };
 }
 
+function normalizeCoinStatsNews(items: unknown): CryptoCompareArticle[] {
+  if (!Array.isArray(items)) return [];
+  return items.flatMap((item: any) => {
+    const url = typeof item?.link === 'string' ? item.link : '';
+    if (!item?.title || !url.startsWith('https://')) return [];
+    const image = typeof item.imgUrl === 'string' && item.imgUrl.startsWith('https://') ? item.imgUrl : null;
+    return [{
+      id: `coinstats-${item.id || url}`,
+      title: String(item.title).trim(),
+      body: summarizeBody(String(item.description || '')),
+      source: String(item.source || 'CoinStats').trim(),
+      url,
+      imageUrl: image,
+      publishedAt: Number(item.feedDate) || Date.now(),
+      categories: '',
+    }];
+  });
+}
+
 function matchesTokenKeyword(
   article: CryptoCompareArticle,
   symbol: string,
@@ -446,6 +465,22 @@ const PUBLIC_RSS_FEEDS: Array<{ source: string; url: string }> = [
   { source: 'CoinTelegraph', url: 'https://cointelegraph.com/rss' },
   { source: 'Decrypt', url: 'https://decrypt.co/feed' },
 ];
+
+let coinStatsNewsCache: { timestamp: number; data: CryptoCompareArticle[] } | null = null;
+
+/** Actualités CoinStats (5 crédits par appel, gardées 10 minutes), filtrées sur l'actif. */
+async function fetchCoinStatsNews(apiKey: string, symbol: string, name: string): Promise<CryptoCompareArticle[]> {
+  if (!coinStatsNewsCache || Date.now() - coinStatsNewsCache.timestamp >= 10 * 60_000) {
+    const response = await fetch('https://api.coinstats.app/v1/news?limit=100', {
+      headers: { Accept: 'application/json', 'X-API-KEY': apiKey },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) return [];
+    const payload: any = await response.json();
+    coinStatsNewsCache = { timestamp: Date.now(), data: normalizeCoinStatsNews(payload?.result) };
+  }
+  return coinStatsNewsCache.data.filter((article) => matchesTokenKeyword(article, symbol, name));
+}
 
 async function fetchCryptoCompareNews(params: {
   symbol?: string;
@@ -2334,6 +2369,32 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
     }
   });
 
+  let fearGreedCache: { timestamp: number; data: { value: number; yesterday: number | null; lastWeek: number | null; fetchedAt: number } } | null = null;
+  app.post('/api/market/coinstats/fear-greed', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const apiKey = getDecryptedProviderKey(req, 'coinstats');
+    if (!apiKey) {
+      res.status(400).json({ error: 'Ajoutez votre clé CoinStats dans les paramètres Meridian.' });
+      return;
+    }
+    if (fearGreedCache && Date.now() - fearGreedCache.timestamp < 10 * 60_000) {
+      res.json(fearGreedCache.data);
+      return;
+    }
+    try {
+      const payload = await readCoinStatsJson(new URL('https://api.coinstats.app/v1/insights/fear-and-greed'), apiKey);
+      const read = (v: unknown) => (typeof v === 'number' && v >= 0 && v <= 100 ? v : null);
+      const value = read(payload?.now?.value);
+      if (value === null) throw new Error('Indice Fear & Greed absent de la réponse CoinStats.');
+      const data = { value, yesterday: read(payload?.yesterday?.value), lastWeek: read(payload?.lastWeek?.value), fetchedAt: Date.now() };
+      fearGreedCache = { timestamp: Date.now(), data };
+      res.json(data);
+    } catch (error: any) {
+      res.status(error?.status || 502).json({ error: error?.message || 'Indice Fear & Greed indisponible.' });
+    }
+  });
+
   const coinStatsQuoteCache = new Map<string, { timestamp: number; data: any }>();
   app.post('/api/market/coinstats/quotes', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, private');
@@ -3361,9 +3422,11 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
         }
       };
 
-      const [redditRes, newsRes] = await Promise.allSettled([
+      const coinStatsKey = getDecryptedProviderKey(req, 'coinstats');
+      const [redditRes, newsRes, coinStatsNewsRes] = await Promise.allSettled([
         fetchRedditPosts(),
         fetchCryptoCompareNews({ symbol, name, limit: 15, force }),
+        coinStatsKey ? fetchCoinStatsNews(coinStatsKey, symbol, name) : Promise.resolve([]),
       ]);
 
       const redditResult = redditRes.status === 'fulfilled'
@@ -3382,7 +3445,19 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
           redditStatusMessage = 'Reddit est temporairement limité ou inaccessible. Dernier flux vérifié affiché depuis le cache.';
         }
       }
-      const news = newsRes.status === 'fulfilled' ? newsRes.value : [];
+      const seenTitles = new Set<string>();
+      const news = [
+        ...(coinStatsNewsRes.status === 'fulfilled' ? coinStatsNewsRes.value : []),
+        ...(newsRes.status === 'fulfilled' ? newsRes.value : []),
+      ]
+        .sort((a, b) => b.publishedAt - a.publishedAt)
+        .filter((article) => {
+          const key = article.title.toLowerCase();
+          if (seenTitles.has(key)) return false;
+          seenTitles.add(key);
+          return true;
+        })
+        .slice(0, 15);
 
       const numOrNull = (v: unknown): number | null => {
         if (v === null || v === undefined || v === '') return null;

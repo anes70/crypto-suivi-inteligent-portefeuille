@@ -32,3 +32,20 @@ export async function fetchCoinStatsMarketOverview(): Promise<CoinStatsMarketOve
   if (!payload?.market || !Array.isArray(payload.coins)) throw new Error('Réponse marché CoinStats incomplète.');
   return payload as CoinStatsMarketOverview;
 }
+
+export interface CoinStatsFearGreed {
+  value: number;
+  yesterday: number | null;
+  lastWeek: number | null;
+}
+
+export async function fetchCoinStatsFearGreed(): Promise<CoinStatsFearGreed> {
+  const response = await fetch('/api/market/coinstats/fear-greed', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || typeof payload?.value !== 'number') throw new Error(payload?.error || `CoinStats HTTP ${response.status}.`);
+  return payload as CoinStatsFearGreed;
+}

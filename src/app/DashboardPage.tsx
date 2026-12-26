@@ -4,6 +4,7 @@ import { ApiKeyRequiredCard } from '../components/ApiKeyRequiredCard';
 import { ChainAllocationCard } from '../components/ChainAllocationCard';
 import { CoinStatsMarketPanel } from '../components/CoinStatsMarketPanel';
 import { CoinStatsDeFiPanel } from '../components/CoinStatsDeFiPanel';
+import { CoinStatsHistoryPanel } from '../components/CoinStatsHistoryPanel';
 const PortfolioHistoryChart = lazy(() => import('../components/PortfolioHistoryChart').then((module) => ({ default: module.PortfolioHistoryChart })));
 import { TokenTable } from '../components/TokenTable';
 import { classifyTokenMetrics } from '../services/onchain/marketMetrics';
@@ -146,6 +147,7 @@ export function DashboardPage({
 
       {apiConfig?.coinstatsConfigured && <CoinStatsMarketPanel />}
       {apiConfig?.coinstatsConfigured && <CoinStatsDeFiPanel wallets={wallets} />}
+      {apiConfig?.coinstatsConfigured && <CoinStatsHistoryPanel wallets={wallets} />}
 
       {/* Top Row: Portfolio Value + History Chart (7 cols) & Chain Allocation (5 cols) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">

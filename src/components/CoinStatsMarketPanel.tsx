@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Activity, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react';
-import { fetchCoinStatsMarketOverview, type CoinStatsMarketOverview } from '../services/market/coinstatsOverview';
+import { fetchCoinStatsFearGreed, fetchCoinStatsMarketOverview, type CoinStatsFearGreed, type CoinStatsMarketOverview } from '../services/market/coinstatsOverview';
 
 function money(value: number | undefined): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
@@ -11,14 +11,25 @@ function pct(value: number | undefined): string {
   return `${value > 0 ? '+' : ''}${value.toFixed(2)}%`;
 }
 
+function fearGreedLabel(value: number): string {
+  if (value < 25) return 'Peur extrême';
+  if (value < 45) return 'Peur';
+  if (value <= 55) return 'Neutre';
+  if (value <= 75) return 'Avidité';
+  return 'Avidité extrême';
+}
+
 export function CoinStatsMarketPanel() {
   const [data, setData] = useState<CoinStatsMarketOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [mood, setMood] = useState<CoinStatsFearGreed | null>(null);
+
   const refresh = async () => {
     setLoading(true);
     setError(null);
+    void fetchCoinStatsFearGreed().then(setMood).catch(() => setMood(null));
     try {
       setData(await fetchCoinStatsMarketOverview());
     } catch (e: any) {
@@ -64,6 +75,20 @@ export function CoinStatsMarketPanel() {
               </div>
             ))}
           </div>
+          {mood && (
+            <div className="rounded-lg border border-slate-200/70 dark:border-slate-800 p-3">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-slate-500 dark:text-slate-400">Peur &amp; avidité du marché</span>
+                <span className="font-mono font-semibold text-slate-900 dark:text-white">{mood.value} / 100 · {fearGreedLabel(mood.value)}</span>
+              </div>
+              <div className="mt-2 h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div className="h-full bg-blue-500" style={{ width: `${mood.value}%` }} />
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                Hier {mood.yesterday ?? '—'} · il y a une semaine {mood.lastWeek ?? '—'}. Un repère sur l’humeur du marché, pas un signal de vente à lui seul.
+              </p>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
             {(data?.coins || []).map((coin) => (
               <div key={coin.id || coin.symbol} className="flex items-center gap-2 min-w-0 rounded-lg border border-slate-200/70 dark:border-slate-800 px-2.5 py-2">
