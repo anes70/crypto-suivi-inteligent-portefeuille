@@ -14,7 +14,7 @@ type Action =
   | 'prediction-markets' | 'prediction-events' | 'prediction-analytics'
   | 'prediction-market-signals' | 'prediction-volume' | 'prediction-search' | 'prediction-market' | 'prediction-market-prices' | 'prediction-market-orderbook' | 'prediction-market-bars' | 'prediction-market-price-at' | 'prediction-market-history' | 'prediction-market-cross-venue'
   | 'prediction-event' | 'prediction-event-cross-venue' | 'prediction-traders' | 'prediction-traders-top' | 'prediction-trader' | 'prediction-trader-positions' | 'prediction-trader-trades' | 'prediction-trader-activity' | 'prediction-trader-pnl' | 'prediction-trader-category-stats' | 'prediction-trader-trade-stats' | 'prediction-trader-score' | 'prediction-volume-venue'
-  | 'rwa-overview' | 'rwa-assets' | 'rwa-history' | 'rwa-asset' | 'rwa-asset-tokens' | 'rwa-asset-markets' | 'rwa-asset-history' | 'nft-trending' | 'nft-collection' | 'nft-collection-owners' | 'ohlcv-candles' | 'news' | 'news-type' | 'news-item' | 'news-sources' | 'usage';
+  | 'rwa-overview' | 'rwa-assets' | 'rwa-history' | 'rwa-asset' | 'rwa-asset-tokens' | 'rwa-asset-markets' | 'rwa-asset-history' | 'nft-trending' | 'nft-collection' | 'nft-collection-assets' | 'nft-asset' | 'nft-collection-owners' | 'ohlcv-candles' | 'news' | 'news-type' | 'news-item' | 'news-sources' | 'usage';
 
 type ActionConfig = { path: (params: Record<string, string>) => string; cost: string; ttl: number; required?: string[] };
 
@@ -50,6 +50,8 @@ const ACTIONS: Record<Action, ActionConfig> = {
   'wallet-nft-summary': { path: () => '/wallet/nft/summary', cost: '60 crédits', ttl: 300_000, required: ['address'] },
   'wallet-nft-collections': { path: () => '/wallet/nft/collections', cost: '40 crédits', ttl: 300_000, required: ['address'] },
   'wallet-nfts': { path: () => '/wallet/nft', cost: '40 crédits', ttl: 300_000, required: ['address'] },
+  'wallet-nft-activity': { path: () => '/wallet/nft/activity', cost: '20 crédits', ttl: 300_000, required: ['address'] },
+  'wallet-nft-holds': { path: () => '/wallet/nft/holds', cost: '5 crédits', ttl: 300_000, required: ['address', 'contracts'] },
   'wallet-ordinals': { path: () => '/wallet/ordinals', cost: '200 crédits', ttl: 300_000, required: ['address'] },
   'wallet-runes': { path: () => '/wallet/runes', cost: '200 crédits', ttl: 300_000, required: ['address'] },
   'token-risk': { path: () => '/token-risks', cost: '5 000 crédits', ttl: 3_600_000 },
@@ -99,6 +101,8 @@ const ACTIONS: Record<Action, ActionConfig> = {
   'prediction-trader-score': { path: p => '/prediction/traders/' + encodeURIComponent(p.address) + '/score', cost: 'Variable', ttl: 60_000, required: ['address'] },
   'nft-trending': { path: () => '/nft/trending', cost: '2 crédits', ttl: 300_000 },
   'nft-collection': { path: p => '/nft/collection/' + encodeURIComponent(p.contractAddress), cost: 'Variable', ttl: 300_000, required: ['contractAddress'] },
+  'nft-collection-assets': { path: p => '/nft/' + encodeURIComponent(p.contractAddress) + '/assets', cost: 'Variable', ttl: 300_000, required: ['contractAddress'] },
+  'nft-asset': { path: p => '/nft/' + encodeURIComponent(p.contractAddress) + '/asset/' + encodeURIComponent(p.tokenId), cost: 'Variable', ttl: 300_000, required: ['contractAddress', 'tokenId'] },
   'nft-collection-owners': { path: p => '/nft/collection/' + encodeURIComponent(p.contractAddress) + '/owners', cost: '20 crédits', ttl: 300_000, required: ['contractAddress'] },
   'ohlcv-candles': { path: () => '/ohlcv/candles', cost: '1 crédit / 1 000 bougies', ttl: 60_000, required: ['exchange', 'pair', 'interval'] },
   'rwa-overview': { path: () => '/rwa/overview', cost: '1 crédit', ttl: 300_000 },
@@ -116,7 +120,7 @@ const ACTIONS: Record<Action, ActionConfig> = {
 };
 
 const ALLOWED_PARAMS = new Set([
-  'coinId','coinIds','period','timestamp','exchange','from','to','pair','id','venue','rwaId','currency','assetType','search','sortDirection','metric','issuer','network','token','name','symbol','contractAddresses','blockchains',
+  'coinId','coinIds','period','timestamp','exchange','from','to','pair','id','venue','rwaId','tokenId','currency','assetType','search','sortDirection','metric','issuer','network','token','name','symbol','contractAddresses','blockchains',
   'includeRiskScore','categories','page','limit','sortBy','sortDir','onlyVerified','connectionId','blockchain','address','wallets',
   'type','range','interval','portfolioId','types','hideUnidentifiedCoins','excludeDetectedSpam','txId','fromDate','toDate',
   'spam','sort','contracts','contractAddress','chain','slug','view','rwaId','active','category','q','offset','order','source',
