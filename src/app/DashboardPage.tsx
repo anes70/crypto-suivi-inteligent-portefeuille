@@ -149,7 +149,7 @@ export function DashboardPage({
       {apiConfig?.coinstatsConfigured && <CoinStatsMarketPanel />}
       {apiConfig?.coinstatsConfigured && <CoinStatsDeFiPanel wallets={wallets} />}
       {apiConfig?.coinstatsConfigured && <CoinStatsHistoryPanel wallets={wallets} />}
-      {apiConfig?.coinstatsConfigured && <CoinStatsIntelligencePanel />}
+      {apiConfig?.coinstatsConfigured && <CoinStatsIntelligencePanel wallets={wallets} />}
 
       {/* Top Row: Portfolio Value + History Chart (7 cols) & Chain Allocation (5 cols) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
