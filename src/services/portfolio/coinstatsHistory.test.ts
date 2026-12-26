@@ -22,7 +22,7 @@ test('an empty history triggers one sync, then is read again', async () => {
     return new Response(JSON.stringify(body), { status: 200 });
   }) as typeof fetch;
   try {
-    const wallet = { id: 'w', chain: 'base' as const, address: '0x1', label: 'W', enabled: true, createdAt: 0 };
+    const wallet = { id: 'w', chain: 'base' as const, address: '0x1', label: 'W', enabled: true, mode: 'watch' as const, addedAt: 0 };
     const points = await fetchWalletDailyPnl(wallet, '1w', 0);
     assert.equal(points.length, 1);
     assert.equal(calls.filter((path) => path.endsWith('transactions/sync')).length, 1);
