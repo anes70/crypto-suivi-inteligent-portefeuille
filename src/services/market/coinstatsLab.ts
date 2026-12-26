@@ -4,10 +4,10 @@ export type CoinStatsLabAction =
   | 'fear-greed' | 'fear-greed-chart' | 'btc-dominance' | 'rainbow-chart' | 'status'
   | 'wallet-balance' | 'wallet-balances-many' | 'wallet-balance-historical' | 'wallet-chart' | 'wallet-transactions' | 'wallet-transactions-types'
   | 'wallet-pl-history' | 'wallet-defi' | 'wallet-sync-status' | 'wallet-nft-summary' | 'wallet-nft-collections' | 'wallet-nfts'
-  | 'token-risk' | 'exchange-support' | 'exchange-balance' | 'portfolio-list' | 'portfolio-value' | 'portfolio-coins' | 'portfolio-chart'
+  | 'token-risk' | 'exchange-support' | 'portfolio-list' | 'portfolio-value' | 'portfolio-coins' | 'portfolio-chart'
   | 'portfolio-transactions' | 'portfolio-transaction-types' | 'portfolio-defi' | 'portfolio-snapshot'
   | 'perpetual-positions' | 'perpetual-trades' | 'prediction-markets' | 'prediction-events'
-  | 'prediction-analytics' | 'prediction-market-signals' | 'prediction-volume' | 'nft-trending' | 'nft-collection' | 'nft-collection-owners' | 'ohlcv-candles' | 'news';
+  | 'prediction-analytics' | 'prediction-market-signals' | 'prediction-volume' | 'nft-trending' | 'nft-collection' | 'nft-collection-owners' | 'ohlcv-candles' | 'news' | 'usage';
 
 export interface CoinStatsLabResponse {
   source: 'coinstats';
