@@ -5,13 +5,13 @@ type Action =
   | 'coins' | 'coin' | 'coin-chart' | 'coin-average-price' | 'coin-exchange-price'
   | 'ticker-exchanges' | 'ticker-markets' | 'fiats' | 'blockchains' | 'market-cap'
   | 'fear-greed' | 'fear-greed-chart' | 'btc-dominance' | 'rainbow-chart' | 'status'
-  | 'wallet-balance-historical' | 'wallet-chart' | 'wallet-transactions' | 'wallet-transactions-types' | 'wallet-pl-history' | 'wallet-defi'
+  | 'wallet-balance' | 'wallet-balances-many' | 'wallet-balance-historical' | 'wallet-chart' | 'wallet-transactions' | 'wallet-transactions-types' | 'wallet-pl-history' | 'wallet-defi' | 'wallet-sync-status' | 'wallet-nft-summary' | 'wallet-nft-collections' | 'wallet-nfts'
   | 'wallet-nft-summary' | 'wallet-nft-collections' | 'wallet-nfts' | 'token-risk'
-  | 'portfolio-list' | 'portfolio-value' | 'portfolio-coins' | 'portfolio-chart'
+  | 'exchange-support' | 'exchange-balance' | 'portfolio-list' | 'portfolio-value' | 'portfolio-coins' | 'portfolio-chart'
   | 'portfolio-transactions' | 'portfolio-transaction-types' | 'portfolio-defi'
   | 'portfolio-snapshot' | 'perpetual-positions' | 'perpetual-trades'
   | 'prediction-markets' | 'prediction-events' | 'prediction-analytics'
-  | 'prediction-market-signals' | 'prediction-volume' | 'nft-trending' | 'news';
+  | 'prediction-market-signals' | 'prediction-volume' | 'nft-trending' | 'nft-collection' | 'nft-collection-owners' | 'ohlcv-candles' | 'news';
 
 const ACTIONS: Record<Action, { path: (p: Record<string, unknown>) => string; cost: string; ttl: number; required?: string[] }> = {
   coins: { path: () => '/coins', cost: 'Variable selon la réponse', ttl: 30_000 },
@@ -29,16 +29,21 @@ const ACTIONS: Record<Action, { path: (p: Record<string, unknown>) => string; co
   'btc-dominance': { path: () => '/insights/btc-dominance', cost: '10 crédits', ttl: 600_000, required: ['type'] },
   'rainbow-chart': { path: p => '/insights/rainbow-chart/' + encodeURIComponent(String(p.coinId || '')), cost: '10 crédits', ttl: 3_600_000, required: ['coinId'] },
   status: { path: () => '/status', cost: '0 crédit', ttl: 30_000 },
+  'wallet-balance': { path: () => '/wallet/balance', cost: '40 crédits / réseau', ttl: 30_000, required: ['address'] },
+  'wallet-balances-many': { path: () => '/wallet/balance/many', cost: '40 crédits / réseau', ttl: 30_000, required: ['wallets'] },
   'wallet-balance-historical': { path: () => '/wallet/balance/historical', cost: 'Variable selon réseaux', ttl: 60_000, required: ['address','timestamp'] },
   'wallet-chart': { path: () => '/wallet/chart', cost: '4 crédits', ttl: 60_000, required: ['address','type'] },
   'wallet-transactions': { path: () => '/wallet/transactions', cost: 'Variable', ttl: 30_000, required: ['address'] },
   'wallet-transactions-types': { path: () => '/wallet/transactions/types', cost: '1 crédit', ttl: 3_600_000 },
+  'wallet-sync-status': { path: () => '/wallet/status', cost: '1 crédit', ttl: 15_000, required: ['address'] },
   'wallet-pl-history': { path: () => '/wallet/pl/history', cost: '25 crédits', ttl: 300_000, required: ['address','range','interval'] },
   'wallet-defi': { path: () => '/wallet/defi', cost: '400 crédits / réseau', ttl: 3_600_000, required: ['address'] },
   'wallet-nft-summary': { path: () => '/wallet/nft/summary', cost: '60 crédits', ttl: 300_000, required: ['address'] },
   'wallet-nft-collections': { path: () => '/wallet/nft/collections', cost: '40 crédits', ttl: 300_000, required: ['address'] },
   'wallet-nfts': { path: () => '/wallet/nft', cost: '40 crédits', ttl: 300_000, required: ['address'] },
   'token-risk': { path: () => '/token-risks', cost: '5 000 crédits', ttl: 3_600_000, required: ['contractAddress','chain'] },
+  'exchange-support': { path: () => '/exchange/support', cost: '1 crédit', ttl: 3_600_000 },
+  'exchange-balance': { path: () => '/exchange/balance', cost: 'Variable', ttl: 60_000 },
   'portfolio-list': { path: () => '/portfolio/list', cost: '5 crédits', ttl: 60_000 },
   'portfolio-value': { path: () => '/portfolio/value', cost: '8 crédits', ttl: 30_000 },
   'portfolio-coins': { path: () => '/portfolio/coins', cost: '8 crédits', ttl: 30_000 },
@@ -55,15 +60,18 @@ const ACTIONS: Record<Action, { path: (p: Record<string, unknown>) => string; co
   'prediction-market-signals': { path: () => '/prediction/analytics/market-signals', cost: 'Selon endpoint', ttl: 60_000 },
   'prediction-volume': { path: () => '/prediction/volume', cost: 'Selon endpoint', ttl: 60_000 },
   'nft-trending': { path: () => '/nft/trending', cost: '2 crédits', ttl: 300_000 },
+  'nft-collection': { path: p => '/nft/collection/' + encodeURIComponent(String(p.contractAddress || '')), cost: 'Variable', ttl: 300_000, required: ['contractAddress'] },
+  'nft-collection-owners': { path: p => '/nft/collection/' + encodeURIComponent(String(p.contractAddress || '')) + '/owners', cost: '20 crédits', ttl: 300_000, required: ['contractAddress'] },
+  'ohlcv-candles': { path: () => '/ohlcv/candles', cost: '1 crédit / 1 000 bougies', ttl: 60_000 },
   news: { path: () => '/news', cost: '5 crédits', ttl: 600_000 },
 };
 
 const ALLOWED_PARAMS = new Set([
   'coinId','period','timestamp','exchange','from','to','coinIds','currency','name','symbol','contractAddresses','blockchains',
-  'includeRiskScore','categories','page','limit','sortBy','sortDir','onlyVerified','connectionId','blockchain','address',
+  'includeRiskScore','categories','page','limit','sortBy','sortDir','onlyVerified','connectionId','blockchain','address','wallets',
   'type','range','interval','portfolioId','types','hideUnidentifiedCoins','excludeDetectedSpam','txId','fromDate','toDate',
   'spam','sort','contracts','contractAddress','chain','slug','view','active','category','q','offset','order','source',
-  'include','pairs','skip','wallets','start','end',
+  'include','pairs','skip','start','end','interval','resolution','protocol','exchangeId',
 ]);
 
 function cleanParams(input: unknown): Record<string, string> {
