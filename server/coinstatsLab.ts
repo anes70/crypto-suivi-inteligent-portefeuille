@@ -114,7 +114,7 @@ const ACTIONS: Record<Action, ActionConfig> = {
 };
 
 const ALLOWED_PARAMS = new Set([
-  'coinId','coinIds','period','timestamp','exchange','from','to','pair','id','venue','rwaId','currency','name','symbol','contractAddresses','blockchains',
+  'coinId','coinIds','period','timestamp','exchange','from','to','pair','id','venue','rwaId','currency','assetType','search','sortDirection','metric','issuer','network','token','name','symbol','contractAddresses','blockchains',
   'includeRiskScore','categories','page','limit','sortBy','sortDir','onlyVerified','connectionId','blockchain','address','wallets',
   'type','range','interval','portfolioId','types','hideUnidentifiedCoins','excludeDetectedSpam','txId','fromDate','toDate',
   'spam','sort','contracts','contractAddress','chain','slug','view','rwaId','active','category','q','offset','order','source',
@@ -167,12 +167,12 @@ export function createCoinStatsLabRouter() {
       res.status(400).json({ error: 'includeRiskScore doit être true ou false.' });
       return;
     }
-    const networkActions: Action[] = ['wallet-balance','wallet-balance-historical','wallet-chart','wallet-transactions','wallet-sync-status','wallet-pl-history','wallet-defi'];
+    const networkActions: Action[] = ['wallet-balance','wallet-balance-historical','wallet-chart','wallet-transactions','wallet-sync-status','wallet-pl','wallet-pl-history','wallet-defi'];
     if (networkActions.includes(action) && !params.connectionId && !params.blockchain) {
       res.status(400).json({ error: 'Fournissez connectionId ou blockchain (voir la liste des réseaux supportés).' });
       return;
     }
-    if (action === 'wallet-pl-history' && !(params.range || (params.from && params.to))) {
+    if ((action === 'wallet-pl-history' || action === 'exchange-pl-history') && !(params.range || (params.from && params.to))) {
       res.status(400).json({ error: 'Fournissez range ou les deux paramètres from et to.' });
       return;
     }
