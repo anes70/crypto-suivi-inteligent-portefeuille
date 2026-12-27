@@ -1,4 +1,4 @@
-import { LongTermPlanCard } from './LongTermPlanCard';
+import { LongTermPlanCard, useLongTermPlan } from './LongTermPlanCard';
 import { computeStructureLevels } from '../services/analysis/structureLevels';
 import { fetchGeckoTerminalOhlcv } from '../services/onchain/marketMetrics';
 import { useEffect, useRef, useState } from 'react';
@@ -516,17 +516,47 @@ export function AiQuantPanel({
     : null;
 
 
+  const planState = useLongTermPlan({
+    holding,
+    allHoldings,
+    poolAddress: metrics?.poolAddress ?? null,
+    priceUsd: livePriceUsd,
+    walletDataComplete,
+  });
+  const plan = planState.plan;
+  const planCard = (
+    <LongTermPlanCard
+      state={planState}
+      priceUsd={livePriceUsd}
+      walletDataComplete={walletDataComplete}
+      unpricedTokenCount={unpricedTokenCount}
+      missingAvgPrice={pnl.avgBuyPriceUsd === null}
+      onGoToPnl={onGoToPnl}
+    />
+  );
+  const shownDecision: AiDecision | null = !activeAnalysis
+    ? null
+    : !plan ? activeAnalysis.decision : plan.action === 'ALLÉGER' ? 'PRENDRE PROFITS' : plan.action;
+  const decisionStyle = shownDecision ? getDecisionStyle(shownDecision) : null;
+
+  // Stored with the analysis at generation time; never recompute from live data.
+  const decisionAudit = activeAnalysis?.decisionAudit ?? null;
+
+  // Les cases de niveaux suivent le même plan que le verdict.
+  const levelRows = activeAnalysis && plan ? {
+    target: planState.resistances[0] ?? null,
+    takeProfit: plan.action === 'ALLÉGER' ? livePriceUsd : planState.sellPrice,
+    stop: plan.bucket === 'OTHER' ? planState.exitLevel ?? null : null,
+    stopLabel: plan.bucket === 'OTHER' ? '—' : 'Aucun sur ce plan',
+    buyZone: planState.supports.length
+      ? [planState.supports[1] ?? planState.supports[0], planState.supports[0]] : null,
+    danger: planState.supports.length ? planState.supports[planState.supports.length - 1] : null,
+  } : null;
+
   return (
     <div className="space-y-5">
       <CoinStatsChatKeyPrompt />
-      <LongTermPlanCard
-        holding={holding}
-        allHoldings={allHoldings}
-        poolAddress={metrics?.poolAddress ?? null}
-        priceUsd={livePriceUsd}
-        walletDataComplete={walletDataComplete}
-        unpricedTokenCount={unpricedTokenCount}
-      />
+      {!activeAnalysis && planCard}
       {/* Header & Action Bar */}
       <section className="glass-panel rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
@@ -668,6 +698,57 @@ export function AiQuantPanel({
       )}
 
 
+      {activeAnalysis && !decisionAudit && (
+        <section className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-1">
+          <h3 className="text-xs font-semibold text-slate-900 dark:text-white">Audit historique indisponible</h3>
+          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            Cette ancienne analyse ne contient pas de copie des indicateurs utilisés pour vérifier son verdict.
+            Meridian ne la recalcule pas avec les données actuelles afin de ne pas réécrire son historique.
+          </p>
+        </section>
+      )}
+
+      {/* Independent consistency audit of the model's label */}
+      {activeAnalysis && decisionAudit && (
+        <section className={`rounded-xl border p-4 space-y-3 ${
+          decisionAudit.status === 'corroborated'
+            ? 'border-emerald-500/30 bg-emerald-500/5'
+            : decisionAudit.status === 'contradicted'
+              ? 'border-rose-500/30 bg-rose-500/5'
+              : 'border-amber-500/30 bg-amber-500/5'
+        }`}>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
+              Vérification indépendante du verdict IA
+            </h3>
+            <span className={`text-[10px] font-semibold uppercase tracking-wide ${
+              decisionAudit.status === 'corroborated'
+                ? 'text-emerald-700 dark:text-emerald-300'
+                : decisionAudit.status === 'contradicted'
+                  ? 'text-rose-700 dark:text-rose-300'
+                  : 'text-amber-700 dark:text-amber-300'
+            }`}>
+              {decisionAudit.title}
+            </span>
+          </div>
+          <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+            {decisionAudit.explanation}
+          </p>
+          {decisionAudit.evidence.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {decisionAudit.evidence.map((item) => (
+                <span key={item} className="rounded-md bg-white/70 dark:bg-slate-950/40 border border-slate-200/70 dark:border-slate-700/70 px-2 py-1 text-[10px] text-slate-600 dark:text-slate-300">
+                  {item}
+                </span>
+              ))}
+            </div>
+          )}
+          <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Ce contrôle compare le verdict du modèle à des métriques calculées séparément. Une concordance n’est pas une preuve de performance prédictive ; un désaccord doit inciter à vérifier les données et le contexte.
+          </p>
+        </section>
+      )}
+
       {/* Point-in-time outcome tracking: manual observations, no synthetic backfill */}
       {activeAnalysis && (
         <section className="glass-panel rounded-xl p-4 sm:p-5 space-y-3">
@@ -779,7 +860,7 @@ export function AiQuantPanel({
           </div>
         </div>
       )}
-      {activeAnalysis && (
+      {activeAnalysis && decisionStyle && (
         <div className="space-y-5">
           {/* Verdict + 4 Quantitative Scores */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
@@ -788,7 +869,7 @@ export function AiQuantPanel({
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Avis court terme de l’IA
+                    Décision principale
                   </span>
                   <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
                     <Clock className="w-3.5 h-3.5 text-slate-400" />
@@ -796,13 +877,15 @@ export function AiQuantPanel({
                   </span>
                 </div>
 
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  « {activeAnalysis.decision} » : un commentaire sur le moment, qui ne change pas ton plan long terme ci-dessus.
-                </p>
-                {pnl.avgBuyPriceUsd === null && (
-                  <button type="button" onClick={onGoToPnl} className="text-xs font-semibold text-amber-700 dark:text-amber-300 underline underline-offset-2 text-left cursor-pointer">
-                    Prix d’achat moyen manquant : l’ajouter pour voir les niveaux par rapport à ton achat
-                  </button>
+                <div className={`rounded-lg border px-4 py-3 ${decisionStyle.bgClass} ${decisionStyle.borderClass}`}>
+                  <div className={`font-mono text-2xl font-bold tracking-tight ${decisionStyle.accentClass}`}>
+                    {plan ? plan.action : activeAnalysis.decision}
+                  </div>
+                </div>
+                {plan && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Selon ton plan long terme. Avis court terme de l’IA : « {activeAnalysis.decision} ».
+                  </p>
                 )}
 
                 {activeAnalysis.summary && (
@@ -881,15 +964,20 @@ export function AiQuantPanel({
                   label="Potentiel de Hausse"
                   value={activeAnalysis.scores.potential}
                 />
+                <ScoreGauge
+                  label="Force de Renforcement"
+                  value={activeAnalysis.scores.reinforcementStrength}
+                />
               </div>
             </section>
           </div>
 
+          {planCard}
+
           {/* Strategic Price Levels + Factual Reasoning */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
             {/* Strategic Price Levels */}
-            <details className="xl:col-span-5 glass-panel rounded-xl p-5 space-y-3.5">
-              <summary className="cursor-pointer text-xs text-slate-500 dark:text-slate-400">Niveaux de trading court terme (ne font pas partie de ton plan long terme)</summary>
+            <section className="xl:col-span-5 glass-panel rounded-xl p-5 space-y-3.5">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                   Niveaux de prix stratégiques
@@ -899,12 +987,17 @@ export function AiQuantPanel({
                     Actuel : {formatTokenPrice(livePriceUsd)}
                   </span>
                   <span className="block text-[10px] text-slate-400 dark:text-slate-500">
-                    Variations calculées depuis le prix de référence de l’analyse
+                    {levelRows ? 'Variations depuis le prix actuel' : 'Variations calculées depuis le prix de référence de l’analyse'}
                   </span>
                 </div>
               </div>
 
-              {activeAnalysis.levelBasis ? (
+              {levelRows ? (
+                <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
+                  <p className="font-semibold text-blue-700 dark:text-blue-300">Niveaux de ton plan long terme</p>
+                  <p className="mt-1">Sommets et creux d’environ 6 mois. La cible est un repère, pas un ordre de vente : seul le take profit en est un.</p>
+                </div>
+              ) : activeAnalysis.levelBasis ? (
                 <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
                   <p className="font-semibold text-blue-700 dark:text-blue-300">Niveaux tirés de l’historique du token</p>
                   {activeAnalysis.levelBasis.map((line) => <p key={line}>{line}</p>)}
@@ -933,13 +1026,12 @@ export function AiQuantPanel({
                   </div>
                   <div className="text-right font-mono tabular-nums">
                     <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      {formatTokenPrice(activeAnalysis.priceLevels.targetPriceUsd)}
+                      {!levelRows ? formatTokenPrice(activeAnalysis.priceLevels.targetPriceUsd) : levelRows.target !== null ? formatTokenPrice(levelRows.target) : '—'}
                     </div>
                     <div className="text-[11px] text-blue-600 dark:text-blue-400">
-                      {formatDeltaPct(
-                        activeAnalysis.priceLevels.targetPriceUsd,
-                        activeAnalysis.priceAtAnalysisUsd
-                      )}
+                      {!levelRows
+                        ? formatDeltaPct(activeAnalysis.priceLevels.targetPriceUsd, activeAnalysis.priceAtAnalysisUsd)
+                        : levelRows.target !== null ? formatDeltaPct(levelRows.target, livePriceUsd) : ''}
                     </div>
                   </div>
                 </div>
@@ -951,13 +1043,12 @@ export function AiQuantPanel({
                   </div>
                   <div className="text-right font-mono tabular-nums">
                     <div className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                      {formatTokenPrice(activeAnalysis.priceLevels.takeProfitUsd)}
+                      {!levelRows ? formatTokenPrice(activeAnalysis.priceLevels.takeProfitUsd) : levelRows.takeProfit !== null ? formatTokenPrice(levelRows.takeProfit) : '—'}
                     </div>
                     <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                      {formatDeltaPct(
-                        activeAnalysis.priceLevels.takeProfitUsd,
-                        activeAnalysis.priceAtAnalysisUsd
-                      )}
+                      {!levelRows
+                        ? formatDeltaPct(activeAnalysis.priceLevels.takeProfitUsd, activeAnalysis.priceAtAnalysisUsd)
+                        : levelRows.takeProfit !== null ? formatDeltaPct(levelRows.takeProfit, livePriceUsd) : ''}
                     </div>
                   </div>
                 </div>
@@ -969,13 +1060,12 @@ export function AiQuantPanel({
                   </div>
                   <div className="text-right font-mono tabular-nums">
                     <div className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-                      {formatTokenPrice(activeAnalysis.priceLevels.stopLossUsd)}
+                      {!levelRows ? formatTokenPrice(activeAnalysis.priceLevels.stopLossUsd) : levelRows.stop !== null ? formatTokenPrice(levelRows.stop) : levelRows.stopLabel}
                     </div>
                     <div className="text-[11px] text-rose-600 dark:text-rose-400">
-                      {formatDeltaPct(
-                        activeAnalysis.priceLevels.stopLossUsd,
-                        activeAnalysis.priceAtAnalysisUsd
-                      )}
+                      {!levelRows
+                        ? formatDeltaPct(activeAnalysis.priceLevels.stopLossUsd, activeAnalysis.priceAtAnalysisUsd)
+                        : levelRows.stop !== null ? formatDeltaPct(levelRows.stop, livePriceUsd) : ''}
                     </div>
                   </div>
                 </div>
@@ -986,9 +1076,9 @@ export function AiQuantPanel({
                     <span>Zone idéale d&apos;achat</span>
                   </div>
                   <div className="text-right font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
-                    {formatTokenPrice(activeAnalysis.priceLevels.idealBuyZone.minUsd)}{' '}
-                    –{' '}
-                    {formatTokenPrice(activeAnalysis.priceLevels.idealBuyZone.maxUsd)}
+                    {!levelRows
+                      ? `${formatTokenPrice(activeAnalysis.priceLevels.idealBuyZone.minUsd)} – ${formatTokenPrice(activeAnalysis.priceLevels.idealBuyZone.maxUsd)}`
+                      : levelRows.buyZone ? `${formatTokenPrice(levelRows.buyZone[0])} – ${formatTokenPrice(levelRows.buyZone[1])}` : '—'}
                   </div>
                 </div>
 
@@ -998,13 +1088,13 @@ export function AiQuantPanel({
                     <span>Zone de danger</span>
                   </div>
                   <div className="text-right font-mono text-xs font-semibold text-rose-700 dark:text-rose-300 tabular-nums">
-                    {formatTokenPrice(activeAnalysis.priceLevels.dangerZone.minUsd)}{' '}
-                    –{' '}
-                    {formatTokenPrice(activeAnalysis.priceLevels.dangerZone.maxUsd)}
+                    {!levelRows
+                      ? `${formatTokenPrice(activeAnalysis.priceLevels.dangerZone.minUsd)} – ${formatTokenPrice(activeAnalysis.priceLevels.dangerZone.maxUsd)}`
+                      : levelRows.danger !== null ? `sous ${formatTokenPrice(levelRows.danger)}` : '—'}
                   </div>
                 </div>
               </div>
-            </details>
+            </section>
 
             {/* Structured Factual Reasoning */}
             <section className="xl:col-span-7 glass-panel rounded-xl p-5 space-y-4">

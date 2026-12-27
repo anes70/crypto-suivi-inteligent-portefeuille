@@ -8,7 +8,7 @@ import type { OhlcvCandle } from '../types/onchain';
 import type { TokenHolding } from '../types/portfolio';
 import { formatTokenPrice, formatUsd } from '../utils/format';
 
-interface Props {
+interface Input {
   holding: TokenHolding;
   allHoldings: TokenHolding[];
   poolAddress: string | null;
@@ -24,7 +24,7 @@ const COLORS = {
   ATTENDRE: 'border-amber-500/40 text-amber-600 dark:text-amber-400',
 };
 
-export function LongTermPlanCard({ holding, allHoldings, poolAddress, priceUsd, walletDataComplete, unpricedTokenCount }: Props) {
+export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, walletDataComplete }: Input) {
   const [targets, setTargets] = useState<Targets>(loadTargets);
   const [draft, setDraft] = useState<Targets>(targets);
   const [trend, setTrend] = useState<Trend | null>(null);
@@ -54,7 +54,11 @@ export function LongTermPlanCard({ holding, allHoldings, poolAddress, priceUsd, 
     : null;
   const steps = plan ? planSteps(plan, priceUsd, candles) : [];
   const sellPrice = plan && plan.action !== 'ALLÉGER' ? rebalanceSellPrice(allHoldings, plan.bucket, targets, priceUsd) : null;
-  const exitLevel = plan && plan.bucket === 'OTHER' ? longTermLevels(candles, priceUsd).supports[0] : undefined;
+  const { supports, resistances } = longTermLevels(candles, priceUsd);
+  const exitLevel = plan && plan.bucket === 'OTHER' ? supports[0] : undefined;
+  const positionUsd = allHoldings
+    .filter((h) => h.chain === holding.chain && h.address === holding.address)
+    .reduce((sum, h) => sum + (h.valueUsd || 0), 0);
   const draftTotal = BUCKETS.reduce((sum, b) => sum + (draft[b] || 0), 0);
 
   const apply = (next: Targets) => {
@@ -71,9 +75,40 @@ export function LongTermPlanCard({ holding, allHoldings, poolAddress, priceUsd, 
     apply({ BTC: btc, ETH: eth, SOL: sol, OTHER: Math.max(0, 100 - btc - eth - sol) });
   };
 
+  return {
+    targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, sellPrice,
+    exitLevel, supports, resistances, totalUsd, positionUsd,
+  };
+}
+
+interface Props {
+  state: ReturnType<typeof useLongTermPlan>;
+  priceUsd: number;
+  walletDataComplete: boolean;
+  unpricedTokenCount: number;
+  missingAvgPrice: boolean;
+  onGoToPnl: () => void;
+}
+
+export function LongTermPlanCard({ state, priceUsd, walletDataComplete, unpricedTokenCount, missingAvgPrice, onGoToPnl }: Props) {
+  const { targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, sellPrice, exitLevel, totalUsd, positionUsd } = state;
+  const selling = plan?.action === 'ALLÉGER';
+  const status = !plan
+    ? 'DONNÉES INSUFFISANTES'
+    : selling ? 'ALLÉGEMENT CONSEILLÉ' : plan.action === 'RENFORCER' ? 'RENFORCEMENT POSSIBLE' : 'PAS DE RENFORCEMENT';
+  const tiles = plan ? [
+    ['Poids actuel', `${plan.currentPct.toFixed(1)} %`, `visé : ${plan.targetPct} %`],
+    [selling ? 'Vente suggérée' : 'Achat suggéré', totalUsd > 0 ? `${((plan.trancheUsd / totalUsd) * 100).toFixed(2)} % du portefeuille` : '—', 'maintenant'],
+    ['Équivalent indicatif', formatUsd(plan.trancheUsd), 'maintenant'],
+    ['Total à terme', formatUsd(plan.gapUsd), plan.tranches ? `en ${steps.length} fois` : 'aucun ordre'],
+  ] : [];
+
   return (
     <section className="glass-panel rounded-xl p-5 space-y-3">
-      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Ton plan long terme</h3>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Compatibilité avec ton portefeuille · long terme</h3>
+        <span className={`text-xs font-semibold ${plan?.action === 'RENFORCER' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>{status}</span>
+      </div>
       {!walletDataComplete ? (
         <p className="text-xs text-amber-600 dark:text-amber-400">Un wallet n’a pas pu être lu : aucun montant n’est calculé. Actualise ton portefeuille.</p>
       ) : !trend ? (
@@ -85,19 +120,40 @@ export function LongTermPlanCard({ holding, allHoldings, poolAddress, priceUsd, 
           <div className={`rounded-lg border px-4 py-3 ${COLORS[plan.action]}`}>
             <p className="font-mono text-2xl font-bold">{plan.action}</p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {[
-              ['Part actuelle', `${plan.currentPct.toFixed(1)} %`, `visée : ${plan.targetPct} %`],
-              [plan.action === 'ALLÉGER' ? 'À vendre maintenant' : 'À acheter maintenant', formatUsd(plan.trancheUsd), totalUsd > 0 ? `${((plan.trancheUsd / totalUsd) * 100).toFixed(1)} % du portefeuille` : ''],
-              ['Total à terme', formatUsd(plan.gapUsd), plan.tranches ? `en ${steps.length} fois` : 'aucun ordre'],
-            ].map(([label, main, detail]) => (
-              <div key={label} className="rounded-lg border border-slate-200/80 dark:border-slate-800/80 p-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
+            {tiles.map(([label, main, detail]) => (
+              <div key={label} className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">{label}</p>
-                <p className="font-mono text-lg font-semibold text-slate-900 dark:text-white">{main}</p>
+                <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">{main}</p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">{detail}</p>
               </div>
             ))}
           </div>
+          {selling && (
+            <div className="rounded-lg border border-rose-500/25 bg-rose-500/5 p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">Sortie conseillée de la position</p>
+                  <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">Pourcentage de ta position actuelle à vendre maintenant, pas du portefeuille total.</p>
+                </div>
+                <p className="font-mono text-2xl font-bold text-rose-700 dark:text-rose-300 tabular-nums">
+                  {positionUsd > 0 ? `${Math.round((plan.trancheUsd / positionUsd) * 100)} %` : '—'}
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {[
+                  ['Valeur actuelle de la position', positionUsd],
+                  ['Montant indicatif à sortir', plan.trancheUsd],
+                  ['Position restante estimée', Math.max(0, positionUsd - plan.trancheUsd)],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-lg bg-white/70 dark:bg-slate-950/40 p-3">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{label}</p>
+                    <p className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums">{formatUsd(value as number)}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {steps.length > 0 && (
             <div className="space-y-1">
               <p className="text-xs font-semibold text-slate-900 dark:text-white">{plan.action === 'RENFORCER' ? 'Quand acheter' : 'Quand vendre'}</p>
@@ -134,6 +190,12 @@ export function LongTermPlanCard({ holding, allHoldings, poolAddress, priceUsd, 
             <p className="text-[11px] text-amber-600 dark:text-amber-400">{unpricedTokenCount} actif(s) sans prix ne sont pas comptés dans ce calcul.</p>
           )}
         </>
+      )}
+      {missingAvgPrice && (
+        <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <p className="text-xs text-slate-700 dark:text-slate-200">PMA manquant : le PnL et le ROI de ta position ne sont pas calculables.</p>
+          <button type="button" onClick={onGoToPnl} className="text-xs font-semibold text-amber-700 dark:text-amber-300 underline underline-offset-2 whitespace-nowrap cursor-pointer">Compléter le PMA</button>
+        </div>
       )}
       <details className="text-xs text-slate-600 dark:text-slate-300">
         <summary className="cursor-pointer font-medium">Ma répartition visée : {BUCKETS.map((b) => `${BUCKET_LABELS[b]} ${targets[b]} %`).join(' · ')}</summary>
