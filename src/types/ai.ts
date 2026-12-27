@@ -72,6 +72,15 @@ export interface AiLevelCalibration {
   capped: boolean;
 }
 
+export interface StructureLevels {
+  stopLossUsd: number;
+  targetPriceUsd: number;
+  takeProfitUsd: number;
+  idealBuyZone: { minUsd: number; maxUsd: number };
+  /** Explication de chaque niveau, en français. */
+  basis: string[];
+}
+
 export interface AiTokenAnalysis {
   id: string;
   decision: AiDecision;
@@ -79,6 +88,7 @@ export interface AiTokenAnalysis {
   scores: AiScores;
   priceLevels: AiStrategicLevels;
   levelCalibration?: AiLevelCalibration | null;
+  levelBasis?: string[];
   reasoning: string[];
   provider: AiProvider;
   model: string;
@@ -159,6 +169,7 @@ export interface AnalyzeTokenPayload {
     atrPercent: number | null;
     supportsUsd: number[];
     resistancesUsd: number[];
+    structureLevels?: StructureLevels | null;
   };
   social: {
     sentimentLabel: string | null;

@@ -8,6 +8,7 @@ import type {
   AiProvider,
   AiTokenAnalysis,
   AnalyzeTokenPayload,
+  StructureLevels,
 } from '../src/types/ai';
 
 const VALID_DECISIONS: AiDecision[] = [
@@ -399,6 +400,18 @@ export function coherentZones(
   return { idealBuyZone, dangerZone };
 }
 
+/** Les niveaux calculés sur l'historique ne sont retenus que s'ils restent cohérents avec le prix. */
+export function usableStructureLevels(value: unknown, currentPriceUsd: number): StructureLevels | null {
+  const levels = value as StructureLevels | null | undefined;
+  const zone = levels?.idealBuyZone;
+  if (!levels || !zone) return null;
+  const numbers = [levels.stopLossUsd, levels.targetPriceUsd, levels.takeProfitUsd, zone.minUsd, zone.maxUsd];
+  if (!numbers.every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0)) return null;
+  if (!(levels.stopLossUsd < currentPriceUsd && currentPriceUsd < levels.targetPriceUsd && levels.targetPriceUsd < levels.takeProfitUsd)) return null;
+  if (!Array.isArray(levels.basis)) return null;
+  return { ...levels, basis: levels.basis.filter((line) => typeof line === 'string').slice(0, 5).map((line) => line.slice(0, 220)) };
+}
+
 function normalizeAiOutput(
   parsed: any,
   currentPriceUsd: number,
@@ -424,8 +437,9 @@ function normalizeAiOutput(
     riskLevel: payload.onchain.riskLevel,
     horizon,
   });
-  const { targetPriceUsd, takeProfitUsd, stopLossUsd } = calibrated.levels;
-  validateSpotPriceLevels(currentPriceUsd, calibrated.levels);
+  const structure = usableStructureLevels(payload.technical.structureLevels, currentPriceUsd);
+  const { targetPriceUsd, takeProfitUsd, stopLossUsd } = structure ?? calibrated.levels;
+  validateSpotPriceLevels(currentPriceUsd, { targetPriceUsd, takeProfitUsd, stopLossUsd });
   const rawBuyMin = requirePositivePrice(parsed?.priceLevels?.idealBuyZone?.minUsd, 'zone d’achat minimale');
   const rawBuyMax = requirePositivePrice(parsed?.priceLevels?.idealBuyZone?.maxUsd, 'zone d’achat maximale');
 
@@ -464,10 +478,11 @@ function normalizeAiOutput(
       stopLossUsd,
       ...coherentZones(
         stopLossUsd,
-        { minUsd: Math.min(rawBuyMin, rawBuyMax), maxUsd: Math.max(rawBuyMin, rawBuyMax) },
+        structure?.idealBuyZone ?? { minUsd: Math.min(rawBuyMin, rawBuyMax), maxUsd: Math.max(rawBuyMin, rawBuyMax) },
       ),
     },
-    levelCalibration: calibrated.calibration,
+    levelCalibration: structure ? null : calibrated.calibration,
+    levelBasis: structure?.basis,
     reasoning,
     provider,
     model,
@@ -496,6 +511,7 @@ function buildSystemInstruction(): string {
     '- ATTENDRE : signaux mixtes ou manque de catalyseur avant d’engager davantage de capital.',
     '- ÉVITER : liquidité critique, déséquilibre vendeur sévère ou profil de risque extrême.',
     'Règles pour les niveaux de prix : tous les prix doivent être des nombres positifs réalistes exprimés en USD et cohérents avec currentPriceUsd, les supports/résistances, les bandes de Bollinger et l’ATR fournis. Pour une position spot sans vente à découvert, la cible et le take-profit doivent être strictement au-dessus du prix actuel, et le stop-loss strictement en dessous.',
+    'Si technical.structureLevels est présent, ces niveaux sont déjà calculés sur l’historique journalier du token : recopie-les dans priceLevels sans les modifier et commente-les avec leurs explications.',
     'Règles pour le raisonnement : fournis entre 3 et 5 points factuels précis citant explicitement les chiffres réels reçus (ex: liquidité en $, RSI(14), volume 24h, pression acheteuse %, ROI %, score de sentiment ou buzz).',
   ].join('\n');
 }
