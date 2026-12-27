@@ -45,6 +45,7 @@ import type { PortfolioPnlSummary, TokenPnlResult } from '../types/pnl';
 import type { TokenHolding } from '../types/portfolio';
 import type { SocialPulseAnalysis, SocialPulsePayload } from '../types/social';
 import { formatRelativeTime, formatTokenPrice } from '../utils/format';
+import { getFinalVerdict } from '../services/portfolio/finalVerdict';
 import { calculatePortfolioFit } from '../services/portfolio/portfolioFit';
 import { assessAiAnalysisFreshness } from '../services/ai/analysisFreshness';
 import { calculateCompositeScore } from '../services/portfolio/compositeScore';
@@ -485,10 +486,6 @@ export function AiQuantPanel({
     }
   };
 
-  const decisionStyle = activeAnalysis
-    ? getDecisionStyle(activeAnalysis.decision)
-    : null;
-
   const compositeScore = calculateCompositeScore({
     technical: {
       trend: technicalAnalysis?.globalTrend ?? null,
@@ -547,6 +544,11 @@ export function AiQuantPanel({
           (activeAnalysis.priceAtAnalysisUsd - activeAnalysis.priceLevels.stopLossUsd),
       })
     : null;
+
+  const verdict = activeAnalysis && portfolioFit
+    ? getFinalVerdict(activeAnalysis.decision, portfolioFit)
+    : null;
+  const decisionStyle = verdict ? getDecisionStyle(verdict.decision) : null;
 
   const formatSuggestedUsd = (value: number) =>
     new Intl.NumberFormat('fr-FR', {
@@ -709,7 +711,7 @@ export function AiQuantPanel({
       )}
 
       {/* Independent consistency audit of the model's label */}
-      {activeAnalysis && decisionAudit && (
+      {activeAnalysis && decisionAudit && !verdict?.overridden && (
         <section className={`rounded-xl border p-4 space-y-3 ${
           decisionAudit.status === 'corroborated'
             ? 'border-emerald-500/30 bg-emerald-500/5'
@@ -883,12 +885,19 @@ export function AiQuantPanel({
                   <div
                     className={`font-mono text-2xl font-bold tracking-tight ${decisionStyle.accentClass}`}
                   >
-                    {activeAnalysis.decision}
+                    {verdict?.decision}
                   </div>
                 </div>
 
+                {verdict?.overridden && portfolioFit && (
+                  <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+                    L’IA suggérait « {activeAnalysis.decision} », mais ce n’est pas retenu. {portfolioFit.reason}
+                  </p>
+                )}
+
                 {activeAnalysis.summary && (
                   <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+                    {verdict?.overridden && <strong>Ce que l’IA observait : </strong>}
                     {activeAnalysis.summary}
                   </p>
                 )}
@@ -963,10 +972,12 @@ export function AiQuantPanel({
                   label="Potentiel de Hausse"
                   value={activeAnalysis.scores.potential}
                 />
-                <ScoreGauge
-                  label="Force de Renforcement"
-                  value={activeAnalysis.scores.reinforcementStrength}
-                />
+                {portfolioFit?.status === 'eligible' && (
+                  <ScoreGauge
+                    label="Force de Renforcement"
+                    value={activeAnalysis.scores.reinforcementStrength}
+                  />
+                )}
               </div>
             </section>
           </div>
