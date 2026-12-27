@@ -111,6 +111,10 @@ test('Vercel API adapter forwards API requests to Express and resolves saved cha
     const chainProviderCredentials: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const requestUrl = String(input);
+      // La clé de ce test est payante : l'adresse publique la refuse, l'adresse Pro l'accepte.
+      if (requestUrl.startsWith('https://api.coingecko.com/api/v3/coins/ethereum?')) {
+        return new Response(JSON.stringify({ status: { error_code: 10010 } }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
       if (requestUrl.startsWith('https://pro-api.coingecko.com/api/v3/coins/ethereum?')) {
         coinGeckoApiKey = new Headers(init?.headers).get('x-cg-pro-api-key') || '';
         return new Response(JSON.stringify({
