@@ -93,3 +93,13 @@ test('does not treat high volume-to-liquidity turnover as a bullish signal by it
   });
   assert.equal(result.categories.market, null);
 });
+
+test('neutral news count as 50, not 0', () => {
+  const result = calculateCompositeScore({
+    technical: { trend: null, rsi: null, macdBias: null, price: null, ema20: null, ema50: null, ema200: null },
+    market: { priceChange24hPct: 0, buyPressurePct: 50, volume24hUsd: null, liquidityUsd: null },
+    risk: { liquidityScore: 90, atrPercent: null },
+    sentiment: { positivePct: 0, neutralPct: 100, coingeckoVotesUpPct: null },
+  });
+  assert.equal(result.categories.sentiment, 50);
+});

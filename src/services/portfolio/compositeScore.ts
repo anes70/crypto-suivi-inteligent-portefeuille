@@ -20,6 +20,8 @@ export interface CompositeScoreInput {
   };
   sentiment: {
     positivePct: number | null;
+    /** Un avis neutre vaut 50, pas 0. */
+    neutralPct?: number | null;
     coingeckoVotesUpPct: number | null;
   };
 }
@@ -120,7 +122,7 @@ export function calculateCompositeScore(input: CompositeScoreInput): CompositeSc
   const risk = riskSignals.length >= 1 ? average(riskSignals) : null;
 
   const sentimentSignals: number[] = [];
-  if (validPct(input.sentiment.positivePct)) sentimentSignals.push(input.sentiment.positivePct);
+  if (validPct(input.sentiment.positivePct)) sentimentSignals.push(clamp(input.sentiment.positivePct + (validPct(input.sentiment.neutralPct ?? null) ? input.sentiment.neutralPct! / 2 : 0)));
   if (validPct(input.sentiment.coingeckoVotesUpPct)) sentimentSignals.push(input.sentiment.coingeckoVotesUpPct);
   const sentiment = sentimentSignals.length >= 1 ? average(sentimentSignals) : null;
 

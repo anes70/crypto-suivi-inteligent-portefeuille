@@ -90,3 +90,23 @@ export async function loadCycleLevels(
   try { localStorage.setItem(storageKey(tokenKey), JSON.stringify(levels)); } catch { /* facultatif */ }
   return levels;
 }
+
+/** Clôtures journalières sur un an (ouverture = haut = bas = clôture : pas d'ATR). */
+export function toDailyCandles(points: ChartPoint[]) {
+  const days = new Map<number, number>();
+  for (const [time, price] of [...points].sort((a, b) => a[0] - b[0])) {
+    if (time > 0 && price > 0) days.set(Math.floor(time / 86_400), price);
+  }
+  return [...days].map(([day, close]) => ({ time: day * 86_400, open: close, high: close, low: close, close, volume: 0 }));
+}
+
+export async function loadDailyCandles(coinId: 'bitcoin' | 'ethereum' | 'solana') {
+  const response = await fetch('/api/market/coinstats/chart', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ coinId, period: '1y' }),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(payload?.error || 'Historique CoinStats indisponible.');
+  return toDailyCandles((payload?.points ?? []) as ChartPoint[]);
+}

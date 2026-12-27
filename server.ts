@@ -2393,24 +2393,26 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
       res.status(400).json({ error: 'Ajoutez votre clé CoinStats dans les paramètres Meridian.' });
       return;
     }
+    const period = req.body?.period === '1y' ? '1y' : 'all';
     if (coinId !== 'bitcoin' && coinId !== 'ethereum' && coinId !== 'solana') {
       res.status(400).json({ error: 'Actif non pris en charge.' });
       return;
     }
-    const cached = coinChartCache.get(coinId);
+    const cacheKey = `${coinId}:${period}`;
+    const cached = coinChartCache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < 60 * 60_000) {
       res.json({ points: cached.points });
       return;
     }
     try {
       const url = new URL(`https://api.coinstats.app/v1/coins/${coinId}/charts`);
-      url.searchParams.set('period', 'all');
+      url.searchParams.set('period', period);
       const payload: any = await readCoinStatsJson(url, apiKey);
       const points = (Array.isArray(payload) ? payload : [])
         .filter((p) => Array.isArray(p) && p[0] > 0 && p[1] > 0)
         .map((p) => [Number(p[0]), Number(p[1])]);
       if (!points.length) throw new Error('Historique absent de la réponse CoinStats.');
-      coinChartCache.set(coinId, { timestamp: Date.now(), points });
+      coinChartCache.set(cacheKey, { timestamp: Date.now(), points });
       res.json({ points });
     } catch (error: any) {
       res.status(error?.status || 502).json({ error: error?.message || 'Historique CoinStats indisponible.' });

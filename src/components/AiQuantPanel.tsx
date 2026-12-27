@@ -1,3 +1,6 @@
+import { loadDailyCandles } from '../services/analysis/cycleLevels';
+import { getAssetFamily } from '../services/portfolio/assetFamily';
+import { analyzeTechnicalIndicators } from '../utils/indicators';
 import { LongTermPlanCard, useLongTermPlan } from './LongTermPlanCard';
 import { computeStructureLevels } from '../services/analysis/structureLevels';
 import { fetchGeckoTerminalOhlcv } from '../services/onchain/marketMetrics';
@@ -485,15 +488,33 @@ export function AiQuantPanel({
     }
   };
 
+  // Pour BTC, ETH et SOL (et leurs tokens liés), la technique vient d'un an de clôtures journalières.
+  const family = getAssetFamily(holding);
+  const [majorTech, setMajorTech] = useState<{ family: string; result: TechnicalAnalysisResult; close: number } | null>(null);
+  useEffect(() => {
+    if (!family) return;
+    let active = true;
+    const coinId = ({ BTC: 'bitcoin', ETH: 'ethereum', SOL: 'solana' } as const)[family];
+    loadDailyCandles(coinId)
+      .then((list) => {
+        if (active && list.length >= 200) setMajorTech({ family, result: analyzeTechnicalIndicators(list), close: list[list.length - 1].close });
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [family]);
+  const daily = family && majorTech?.family === family ? majorTech.result : null;
+  const scoreTech = daily ?? technicalAnalysis;
+
   const compositeScore = calculateCompositeScore({
     technical: {
-      trend: technicalAnalysis?.globalTrend ?? null,
-      rsi: technicalAnalysis?.latestRsi14 ?? null,
-      macdBias: technicalAnalysis?.macd.bias ?? null,
-      price: livePriceUsd > 0 ? livePriceUsd : null,
-      ema20: technicalAnalysis?.ema20.at(-1) ?? null,
-      ema50: technicalAnalysis?.ema50.at(-1) ?? null,
-      ema200: technicalAnalysis?.ema200.at(-1) ?? null,
+      trend: scoreTech?.globalTrend ?? null,
+      rsi: scoreTech?.latestRsi14 ?? null,
+      macdBias: scoreTech?.macd.bias ?? null,
+      // Prix et moyennes de la même série : un token lié (JupSOL) n'a pas le prix de SOL.
+      price: daily ? majorTech!.close : livePriceUsd > 0 ? livePriceUsd : null,
+      ema20: scoreTech?.ema20.at(-1) ?? null,
+      ema50: scoreTech?.ema50.at(-1) ?? null,
+      ema200: scoreTech?.ema200.at(-1) ?? null,
     },
     market: {
       priceChange24hPct: metrics?.priceChange24h ?? holding.priceChange24h,
@@ -507,7 +528,10 @@ export function AiQuantPanel({
     },
     sentiment: {
       positivePct: socialAnalysis?.positivePct ?? null,
-      coingeckoVotesUpPct: socialPayload?.coingeckoSentiment.votesUpPercent ?? null,
+      neutralPct: socialAnalysis?.neutralPct ?? null,
+      // 0 % pour et 0 % contre veut dire qu'il n'y a aucun vote.
+      coingeckoVotesUpPct: (socialPayload?.coingeckoSentiment.votesUpPercent || 0) + (socialPayload?.coingeckoSentiment.votesDownPercent || 0) > 0
+        ? socialPayload?.coingeckoSentiment.votesUpPercent ?? null : null,
     },
   });
 
@@ -672,7 +696,7 @@ export function AiQuantPanel({
           </ul>
         )}
         <p className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
-          Les catégories disponibles ont le même poids ; les catégories absentes sont exclues, jamais remplacées par zéro. Le score reste heuristique et n’évalue pas la sécurité du contrat faute de données dédiées. Pour proposer un renforcement, Meridian exige au moins 3 catégories sur 4 et un score d’au moins 60/100 ; entre 60 et 69, le montant indicatif est réduit de moitié. Ces seuils sont provisoires et non validés par backtest. Pour proposer un renforcement, Meridian exige au moins 3 catégories sur 4 et un score d’au moins 60/100 ; entre 60 et 69, le montant indicatif est réduit de moitié. Ces seuils sont provisoires et non validés par backtest.
+          50 = neutre. Ce score mesure la conjoncture du moment, pas la qualité de la crypto ni une chance de gain, et il ne change pas ton plan long terme. Les catégories absentes sont exclues, jamais remplacées par zéro.{daily ? ' Technique : un an de cours journaliers.' : ''} La sécurité du contrat n’est pas évaluée.
         </p>
       </section>
 
