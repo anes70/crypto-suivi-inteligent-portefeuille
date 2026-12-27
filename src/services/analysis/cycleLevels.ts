@@ -21,6 +21,23 @@ export const SELL_STEPS = [
   { quantile: 0.97, sellPct: 25 },
 ];
 
+export function areValidSellPcts(pcts: unknown): pcts is number[] {
+  return Array.isArray(pcts) && pcts.length === SELL_STEPS.length
+    && pcts.every((p) => Number.isFinite(p) && p >= 0) && pcts.reduce((sum: number, p: number) => sum + p, 0) <= 100;
+}
+
+export function loadSellPcts(): number[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem('meridian.sellpct.v1') || 'null');
+    if (areValidSellPcts(saved)) return saved;
+  } catch { /* stockage illisible : valeurs par défaut */ }
+  return SELL_STEPS.map((step) => step.sellPct);
+}
+
+export function saveSellPcts(pcts: number[]) {
+  try { localStorage.setItem('meridian.sellpct.v1', JSON.stringify(pcts)); } catch { /* facultatif */ }
+}
+
 export function computeCycleLevels(points: ChartPoint[], now = Date.now()): CycleLevels | null {
   const weekly = new Map<number, number>();
   for (const [time, price] of [...points].sort((a, b) => a[0] - b[0])) {

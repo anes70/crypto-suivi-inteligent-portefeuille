@@ -4,7 +4,7 @@ import {
   areValidTargets, bucketValues, buildLongTermPlan, BUCKETS, BUCKET_LABELS,
   dailyTrend, loadTargets, longTermLevels, planSteps, saveTargets, type Targets, type Trend,
 } from '../services/portfolio/longTermPlan';
-import { loadCycleLevels, type CycleLevels } from '../services/analysis/cycleLevels';
+import { areValidSellPcts, loadCycleLevels, loadSellPcts, saveSellPcts, type CycleLevels } from '../services/analysis/cycleLevels';
 import type { OhlcvCandle } from '../types/onchain';
 import type { TokenHolding } from '../types/portfolio';
 import { formatTokenPrice, formatUsd } from '../utils/format';
@@ -58,6 +58,12 @@ export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, w
   const [cycle, setCycle] = useState<{ key: string; levels: CycleLevels | null; error: string | null } | null>(null);
   const [refresh, setRefresh] = useState(0);
   const hasPrice = priceUsd > 0;
+  const [sellPcts, setSellPcts] = useState<number[]>(loadSellPcts);
+  const applySellPct = (index: number, value: number) => {
+    const next = sellPcts.map((pct, i) => (i === index ? value : pct));
+    setSellPcts(next);
+    if (areValidSellPcts(next)) saveSellPcts(next);
+  };
   useEffect(() => {
     if (!coinId || !hasPrice) return;
     let active = true;
@@ -69,7 +75,11 @@ export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, w
     // Le prix n'est pas une dépendance : les paliers restent figés.
   }, [tokenKey, coinId, hasPrice, refresh]);
   const current = coinId && cycle?.key === tokenKey ? cycle : null;
-  const levels = current?.levels ?? null;
+  const loaded = current?.levels ?? null;
+  // Les prix viennent de l'historique ; les pourcentages à vendre sont les tiens.
+  const levels = loaded && areValidSellPcts(sellPcts)
+    ? { ...loaded, sell: loaded.sell.map((level, i) => ({ ...level, sellPct: sellPcts[i] })) }
+    : loaded;
 
   // Ne jamais proposer d'acheter à un prix où le plan prend déjà des profits.
   const plan = rawPlan && rawPlan.action === 'RENFORCER' && levels && priceUsd >= levels.sell[0].price
@@ -103,7 +113,7 @@ export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, w
 
   return {
     targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, levels,
-    levelsError: current?.error ?? null, levelsLoading: Boolean(coinId) && !current, recalculate: () => setRefresh((n) => n + 1),
+    levelsError: current?.error ?? null, levelsLoading: Boolean(coinId) && !current, recalculate: () => setRefresh((n) => n + 1), sellPcts, applySellPct,
     exitLevel, supports, resistances, totalUsd, positionUsd,
   };
 }
@@ -118,7 +128,7 @@ interface Props {
 }
 
 export function LongTermPlanCard({ state, priceUsd, walletDataComplete, unpricedTokenCount, missingAvgPrice, onGoToPnl }: Props) {
-  const { targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, levels, levelsError, levelsLoading, recalculate, exitLevel, totalUsd, positionUsd } = state;
+  const { targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, levels, levelsError, levelsLoading, recalculate, sellPcts, applySellPct, exitLevel, totalUsd, positionUsd } = state;
   const selling = plan?.action === 'ALLÉGER';
   const status = !plan
     ? 'DONNÉES INSUFFISANTES'
@@ -202,7 +212,7 @@ export function LongTermPlanCard({ state, priceUsd, walletDataComplete, unpriced
             <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-1.5">
               <p className="text-xs font-semibold text-slate-900 dark:text-white">Prises de profit sur cette position</p>
               {levels.sell.map((level) => (
-                <p key={level.sellPct} className="text-xs text-slate-700 dark:text-slate-200">
+                <p key={level.higherPct} className="text-xs text-slate-700 dark:text-slate-200">
                   À <span className="font-mono font-semibold">{formatTokenPrice(level.price)}</span> : vendre {level.sellPct} % (environ {formatUsd(positionUsd * level.sellPct / 100)}){priceUsd >= level.price ? ' · atteint' : ''}
                   <span className="block text-[11px] text-slate-500 dark:text-slate-400">Sur {levels.years} ans, le prix n’a été plus haut, comparé à sa moyenne, qu’environ {level.higherPct} % du temps.</span>
                 </p>
@@ -237,29 +247,56 @@ export function LongTermPlanCard({ state, priceUsd, walletDataComplete, unpriced
           <button type="button" onClick={onGoToPnl} className="text-xs font-semibold text-amber-700 dark:text-amber-300 underline underline-offset-2 whitespace-nowrap cursor-pointer">Compléter le PMA</button>
         </div>
       )}
-      <details className="text-xs text-slate-600 dark:text-slate-300">
-        <summary className="cursor-pointer font-medium">Ma répartition visée : {BUCKETS.map((b) => `${BUCKET_LABELS[b]} ${targets[b]} %`).join(' · ')}</summary>
-        <div className="mt-3 grid grid-cols-4 gap-2">
-          {BUCKETS.map((b) => (
-            <label key={b} className="space-y-1">
-              <span className="block truncate text-[11px] text-slate-500">{b === 'OTHER' ? 'Autres' : b} %</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={100}
-                value={draft[b]}
-                onChange={(event) => apply({ ...draft, [b]: Number(event.target.value) })}
-                className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-transparent px-2 py-1.5 font-mono"
-              />
-            </label>
-          ))}
+      <div className="rounded-lg border border-blue-500/25 bg-blue-500/5 p-3 space-y-3 text-xs text-slate-600 dark:text-slate-300">
+        <p className="font-semibold text-slate-900 dark:text-white">Mes pourcentages (modifiables)</p>
+        <div>
+          <p className="mb-1.5">Répartition visée de mon portefeuille</p>
+          <div className="grid grid-cols-4 gap-2">
+            {BUCKETS.map((b) => (
+              <label key={b} className="space-y-1">
+                <span className="block truncate text-[11px] text-slate-500">{b === 'OTHER' ? 'Autres' : b} %</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  placeholder="0"
+                  value={draft[b] || ''}
+                  onChange={(event) => apply({ ...draft, [b]: Number(event.target.value) })}
+                  className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 font-mono text-sm"
+                />
+              </label>
+            ))}
+          </div>
+          <p className={`mt-1.5 ${Math.abs(draftTotal - 100) >= 0.01 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+            {Math.abs(draftTotal - 100) >= 0.01 ? `Total : ${draftTotal} %. Il doit faire 100 % pour être enregistré.` : 'Total : 100 %, enregistré.'}
+          </p>
+          <button type="button" onClick={useCurrent} className="mt-1 underline cursor-pointer">Partir de ma répartition actuelle</button>
         </div>
-        {Math.abs(draftTotal - 100) >= 0.01 && (
-          <p className="mt-2 text-amber-600 dark:text-amber-400">Total : {draftTotal} %. Il doit faire 100 % pour être pris en compte.</p>
-        )}
-        <button type="button" onClick={useCurrent} className="mt-2 underline cursor-pointer">Partir de ma répartition actuelle</button>
-      </details>
+        <div>
+          <p className="mb-1.5">Part de la position à vendre à chaque palier (BTC, ETH, SOL)</p>
+          <div className="grid grid-cols-3 gap-2">
+            {sellPcts.map((pct, index) => (
+              <label key={index} className="space-y-1">
+                <span className="block text-[11px] text-slate-500">Palier {index + 1} %</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  placeholder="0"
+                  value={pct || ''}
+                  onChange={(event) => applySellPct(index, Number(event.target.value))}
+                  className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-2 font-mono text-sm"
+                />
+              </label>
+            ))}
+          </div>
+          {!areValidSellPcts(sellPcts) && (
+            <p className="mt-1.5 text-amber-600 dark:text-amber-400">Les trois paliers ne doivent pas dépasser 100 % au total.</p>
+          )}
+        </div>
+      </div>
       <p className="text-[10px] leading-relaxed text-slate-400">Calcul à valeur de portefeuille constante, hors stablecoins. Aide à la décision, pas un conseil financier ; aucun ordre n’est passé.</p>
     </section>
   );
