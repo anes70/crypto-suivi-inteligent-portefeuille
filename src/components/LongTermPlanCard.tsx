@@ -14,7 +14,6 @@ interface Input {
   poolAddress: string | null;
   priceUsd: number;
   walletDataComplete: boolean;
-  unpricedTokenCount: number;
 }
 
 const COLORS = {
