@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { fetchGeckoTerminalOhlcv } from '../services/onchain/marketMetrics';
 import {
   areValidTargets, bucketValues, buildLongTermPlan, BUCKETS, BUCKET_LABELS,
-  dailyTrend, loadTargets, longTermLevels, planSteps, rebalanceSellPrice, saveTargets, type Targets, type Trend,
+  dailyTrend, loadTargets, longTermLevels, planSteps, saveTargets, type Targets, type Trend,
 } from '../services/portfolio/longTermPlan';
+import { loadCycleLevels, type CycleLevels } from '../services/analysis/cycleLevels';
 import type { OhlcvCandle } from '../types/onchain';
 import type { TokenHolding } from '../types/portfolio';
 import { formatTokenPrice, formatUsd } from '../utils/format';
@@ -48,11 +49,37 @@ export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, w
   }, [holding.chain, poolAddress]);
 
   const { values, totalUsd } = bucketValues(allHoldings);
-  const plan = walletDataComplete && trend
+  const rawPlan = walletDataComplete && trend
     ? buildLongTermPlan({ holding, holdings: allHoldings, targets, trend })
     : null;
-  const steps = plan ? planSteps(plan, priceUsd, candles) : [];
-  const sellPrice = plan && plan.action !== 'ALLÉGER' ? rebalanceSellPrice(allHoldings, plan.bucket, targets, priceUsd) : null;
+
+  const coinId = rawPlan ? ({ BTC: 'bitcoin', ETH: 'ethereum', SOL: 'solana', OTHER: null } as const)[rawPlan.bucket] : null;
+  const tokenKey = `${holding.chain}:${holding.address}`;
+  const [cycle, setCycle] = useState<{ key: string; levels: CycleLevels | null; error: string | null } | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const hasPrice = priceUsd > 0;
+  useEffect(() => {
+    if (!coinId || !hasPrice) return;
+    let active = true;
+    setCycle(null);
+    loadCycleLevels(tokenKey, coinId, priceUsd, refresh > 0)
+      .then((levels) => active && setCycle({ key: tokenKey, levels, error: null }))
+      .catch((e: Error) => active && setCycle({ key: tokenKey, levels: null, error: e.message }));
+    return () => { active = false; };
+    // Le prix n'est pas une dépendance : les paliers restent figés.
+  }, [tokenKey, coinId, hasPrice, refresh]);
+  const current = coinId && cycle?.key === tokenKey ? cycle : null;
+  const levels = current?.levels ?? null;
+
+  // Ne jamais proposer d'acheter à un prix où le plan prend déjà des profits.
+  const plan = rawPlan && rawPlan.action === 'RENFORCER' && levels && priceUsd >= levels.sell[0].price
+    ? { ...rawPlan, action: 'ATTENDRE' as const, trancheUsd: 0, gapUsd: 0, tranches: 0, reasons: ['Le prix est dans la zone de prise de profit : on n’achète pas ici.'] }
+    : rawPlan;
+  const baseSteps = plan ? planSteps(plan, priceUsd, candles) : [];
+  const buyBelow = levels?.buy.filter((price) => price < priceUsd) ?? [];
+  const steps = plan?.action === 'RENFORCER' && levels
+    ? baseSteps.map((step, i) => ({ ...step, priceUsd: i === 0 ? null : buyBelow[i - 1] ?? null }))
+    : baseSteps;
   const { supports, resistances } = longTermLevels(candles, priceUsd);
   const exitLevel = plan && plan.bucket === 'OTHER' ? supports[0] : undefined;
   const positionUsd = allHoldings
@@ -75,7 +102,8 @@ export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, w
   };
 
   return {
-    targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, sellPrice,
+    targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, levels,
+    levelsError: current?.error ?? null, levelsLoading: Boolean(coinId) && !current, recalculate: () => setRefresh((n) => n + 1),
     exitLevel, supports, resistances, totalUsd, positionUsd,
   };
 }
@@ -90,7 +118,7 @@ interface Props {
 }
 
 export function LongTermPlanCard({ state, priceUsd, walletDataComplete, unpricedTokenCount, missingAvgPrice, onGoToPnl }: Props) {
-  const { targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, sellPrice, exitLevel, totalUsd, positionUsd } = state;
+  const { targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, levels, levelsError, levelsLoading, recalculate, exitLevel, totalUsd, positionUsd } = state;
   const selling = plan?.action === 'ALLÉGER';
   const status = !plan
     ? 'DONNÉES INSUFFISANTES'
@@ -168,10 +196,23 @@ export function LongTermPlanCard({ state, priceUsd, walletDataComplete, unpriced
               ))}
             </div>
           )}
-          {sellPrice !== null && (
-            <p className="text-xs text-slate-700 dark:text-slate-200">
-              <strong>Prise de profit :</strong> pas avant environ <span className="font-mono">{formatTokenPrice(sellPrice)}</span> (les autres prix inchangés). À ce prix, ta part dépasserait ta cible et le plan passerait à « alléger ».
-            </p>
+          {levelsLoading && <p role="status" className="text-xs text-slate-500">Calcul des paliers sur l’historique complet…</p>}
+          {levelsError && <p className="text-xs text-amber-600 dark:text-amber-400">Paliers de prise de profit indisponibles : {levelsError}</p>}
+          {levels && (
+            <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-1.5">
+              <p className="text-xs font-semibold text-slate-900 dark:text-white">Prises de profit sur cette position</p>
+              {levels.sell.map((level) => (
+                <p key={level.sellPct} className="text-xs text-slate-700 dark:text-slate-200">
+                  À <span className="font-mono font-semibold">{formatTokenPrice(level.price)}</span> : vendre {level.sellPct} % (environ {formatUsd(positionUsd * level.sellPct / 100)}){priceUsd >= level.price ? ' · atteint' : ''}
+                  <span className="block text-[11px] text-slate-500 dark:text-slate-400">Sur {levels.years} ans, le prix n’a été plus haut, comparé à sa moyenne, qu’environ {level.higherPct} % du temps.</span>
+                </p>
+              ))}
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Moyenne 200 jours : {formatTokenPrice(levels.average)}. Paliers figés depuis le {new Date(levels.computedAt).toLocaleDateString('fr-FR')}, pour 30 jours.{' '}
+                <button type="button" onClick={recalculate} className="underline cursor-pointer">Recalculer</button>
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Ce sont des fréquences passées, pas une prévision : ces prix peuvent ne jamais être atteints.</p>
+            </div>
           )}
           {plan.bucket !== 'OTHER' ? (
             <p className="text-xs text-slate-600 dark:text-slate-300">

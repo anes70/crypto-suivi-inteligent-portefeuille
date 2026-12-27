@@ -543,14 +543,16 @@ export function AiQuantPanel({
   const decisionAudit = activeAnalysis?.decisionAudit ?? null;
 
   // Les cases de niveaux suivent le même plan que le verdict.
+  const cycle = planState.levels;
+  const buyZone = cycle ? [cycle.buy[1], cycle.buy[0]] : planState.supports.length
+    ? [planState.supports[1] ?? planState.supports[0], planState.supports[0]] : null;
   const levelRows = activeAnalysis && plan ? {
-    target: planState.resistances[0] ?? null,
-    takeProfit: plan.action === 'ALLÉGER' ? livePriceUsd : planState.sellPrice,
+    target: cycle ? cycle.sell[2].price : planState.resistances[0] ?? null,
+    takeProfit: plan.action === 'ALLÉGER' ? livePriceUsd : cycle ? cycle.sell[0].price : null,
     stop: plan.bucket === 'OTHER' ? planState.exitLevel ?? null : null,
     stopLabel: plan.bucket === 'OTHER' ? '—' : 'Aucun sur ce plan',
-    buyZone: planState.supports.length
-      ? [planState.supports[1] ?? planState.supports[0], planState.supports[0]] : null,
-    danger: planState.supports.length ? planState.supports[planState.supports.length - 1] : null,
+    buyZone,
+    danger: cycle ? cycle.buy[1] : planState.supports.length ? planState.supports[planState.supports.length - 1] : null,
   } : null;
 
   return (
@@ -995,7 +997,7 @@ export function AiQuantPanel({
               {levelRows ? (
                 <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
                   <p className="font-semibold text-blue-700 dark:text-blue-300">Niveaux de ton plan long terme</p>
-                  <p className="mt-1">Sommets et creux d’environ 6 mois. La cible est un repère, pas un ordre de vente : seul le take profit en est un.</p>
+                  <p className="mt-1">{cycle ? 'Comparaison du prix à sa propre moyenne 200 jours sur plusieurs années. Take profit = premier palier de vente, cible = dernier palier.' : 'Sommets et creux d’environ 6 mois. La cible est un repère, pas un ordre de vente.'}</p>
                 </div>
               ) : activeAnalysis.levelBasis ? (
                 <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
