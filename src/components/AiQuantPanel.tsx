@@ -523,6 +523,7 @@ export function AiQuantPanel({
         holding={holding}
         allHoldings={allHoldings}
         poolAddress={metrics?.poolAddress ?? null}
+        priceUsd={livePriceUsd}
         walletDataComplete={walletDataComplete}
         unpricedTokenCount={unpricedTokenCount}
       />
@@ -887,7 +888,8 @@ export function AiQuantPanel({
           {/* Strategic Price Levels + Factual Reasoning */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
             {/* Strategic Price Levels */}
-            <section className="xl:col-span-5 glass-panel rounded-xl p-5 space-y-3.5">
+            <details className="xl:col-span-5 glass-panel rounded-xl p-5 space-y-3.5">
+              <summary className="cursor-pointer text-xs text-slate-500 dark:text-slate-400">Niveaux de trading court terme (ne font pas partie de ton plan long terme)</summary>
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                   Niveaux de prix stratégiques
@@ -1002,7 +1004,7 @@ export function AiQuantPanel({
                   </div>
                 </div>
               </div>
-            </section>
+            </details>
 
             {/* Structured Factual Reasoning */}
             <section className="xl:col-span-7 glass-panel rounded-xl p-5 space-y-4">

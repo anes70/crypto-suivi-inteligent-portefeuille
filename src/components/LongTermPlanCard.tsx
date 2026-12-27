@@ -2,15 +2,17 @@ import { useEffect, useState } from 'react';
 import { fetchGeckoTerminalOhlcv } from '../services/onchain/marketMetrics';
 import {
   areValidTargets, bucketValues, buildLongTermPlan, BUCKETS, BUCKET_LABELS,
-  dailyTrend, loadTargets, saveTargets, type Targets, type Trend,
+  dailyTrend, loadTargets, longTermLevels, planSteps, rebalanceSellPrice, saveTargets, type Targets, type Trend,
 } from '../services/portfolio/longTermPlan';
+import type { OhlcvCandle } from '../types/onchain';
 import type { TokenHolding } from '../types/portfolio';
-import { formatUsd } from '../utils/format';
+import { formatTokenPrice, formatUsd } from '../utils/format';
 
 interface Props {
   holding: TokenHolding;
   allHoldings: TokenHolding[];
   poolAddress: string | null;
+  priceUsd: number;
   walletDataComplete: boolean;
   unpricedTokenCount: number;
 }
@@ -22,20 +24,26 @@ const COLORS = {
   ATTENDRE: 'border-amber-500/40 text-amber-600 dark:text-amber-400',
 };
 
-export function LongTermPlanCard({ holding, allHoldings, poolAddress, walletDataComplete, unpricedTokenCount }: Props) {
+export function LongTermPlanCard({ holding, allHoldings, poolAddress, priceUsd, walletDataComplete, unpricedTokenCount }: Props) {
   const [targets, setTargets] = useState<Targets>(loadTargets);
   const [draft, setDraft] = useState<Targets>(targets);
   const [trend, setTrend] = useState<Trend | null>(null);
+  const [candles, setCandles] = useState<OhlcvCandle[]>([]);
 
   useEffect(() => {
     let active = true;
     setTrend(null);
+    setCandles([]);
     if (!poolAddress) {
       setTrend('inconnue');
       return;
     }
     fetchGeckoTerminalOhlcv({ chain: holding.chain, poolAddress, timeframe: 'day', aggregate: 1, limit: 220 })
-      .then((candles) => active && setTrend(dailyTrend(candles)))
+      .then((list) => {
+        if (!active) return;
+        setCandles(list);
+        setTrend(dailyTrend(list));
+      })
       .catch(() => active && setTrend('inconnue'));
     return () => { active = false; };
   }, [holding.chain, poolAddress]);
@@ -44,6 +52,9 @@ export function LongTermPlanCard({ holding, allHoldings, poolAddress, walletData
   const plan = walletDataComplete && trend
     ? buildLongTermPlan({ holding, holdings: allHoldings, targets, trend })
     : null;
+  const steps = plan ? planSteps(plan, priceUsd, candles) : [];
+  const sellPrice = plan && plan.action !== 'ALLÉGER' ? rebalanceSellPrice(allHoldings, plan.bucket, targets, priceUsd) : null;
+  const exitLevel = plan && plan.bucket === 'OTHER' ? longTermLevels(candles, priceUsd).supports[0] : undefined;
   const draftTotal = BUCKETS.reduce((sum, b) => sum + (draft[b] || 0), 0);
 
   const apply = (next: Targets) => {
@@ -73,13 +84,49 @@ export function LongTermPlanCard({ holding, allHoldings, poolAddress, walletData
         <>
           <div className={`rounded-lg border px-4 py-3 ${COLORS[plan.action]}`}>
             <p className="font-mono text-2xl font-bold">{plan.action}</p>
-            {plan.trancheUsd > 0 && (
-              <p className="mt-1 text-sm text-slate-800 dark:text-slate-100">
-                <strong className="font-mono">{formatUsd(plan.trancheUsd)}</strong> maintenant
-                <span className="text-slate-500 dark:text-slate-400"> · {formatUsd(plan.gapUsd)} au total en {plan.tranches} fois</span>
-              </p>
-            )}
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {[
+              ['Part actuelle', `${plan.currentPct.toFixed(1)} %`, `visée : ${plan.targetPct} %`],
+              [plan.action === 'ALLÉGER' ? 'À vendre maintenant' : 'À acheter maintenant', formatUsd(plan.trancheUsd), totalUsd > 0 ? `${((plan.trancheUsd / totalUsd) * 100).toFixed(1)} % du portefeuille` : ''],
+              ['Total à terme', formatUsd(plan.gapUsd), plan.tranches ? `en ${steps.length} fois` : 'aucun ordre'],
+            ].map(([label, main, detail]) => (
+              <div key={label} className="rounded-lg border border-slate-200/80 dark:border-slate-800/80 p-3">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">{label}</p>
+                <p className="font-mono text-lg font-semibold text-slate-900 dark:text-white">{main}</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">{detail}</p>
+              </div>
+            ))}
+          </div>
+          {steps.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-slate-900 dark:text-white">{plan.action === 'RENFORCER' ? 'Quand acheter' : 'Quand vendre'}</p>
+              {steps.map((step) => (
+                <p key={step.months} className="text-xs text-slate-600 dark:text-slate-300">
+                  <span className="font-mono font-semibold">{formatUsd(step.amountUsd)}</span>{' '}
+                  {step.months === 0
+                    ? `maintenant (prix ${formatTokenPrice(priceUsd)})`
+                    : step.priceUsd !== null
+                      ? `si le prix ${plan.action === 'RENFORCER' ? 'descend' : 'monte'} à ${formatTokenPrice(step.priceUsd)}, sinon dans ${step.months} mois`
+                      : `dans ${step.months} mois`}
+                </p>
+              ))}
+            </div>
+          )}
+          {sellPrice !== null && (
+            <p className="text-xs text-slate-700 dark:text-slate-200">
+              <strong>Prise de profit :</strong> pas avant environ <span className="font-mono">{formatTokenPrice(sellPrice)}</span> (les autres prix inchangés). À ce prix, ta part dépasserait ta cible et le plan passerait à « alléger ».
+            </p>
+          )}
+          {plan.bucket !== 'OTHER' ? (
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              <strong>Pas de stop-loss dans ce plan :</strong> sur {BUCKET_LABELS[plan.bucket]}, une baisse sert à acheter par paliers. La perte peut s’aggraver : n’investis que ce que tu peux garder des années.
+            </p>
+          ) : exitLevel !== undefined && (
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              <strong>Seuil de sortie :</strong> si le prix passe sous <span className="font-mono">{formatTokenPrice(exitLevel)}</span>, un grand support est cassé : n’achète plus et réévalue la position.
+            </p>
+          )}
           {plan.reasons.map((reason) => (
             <p key={reason} className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{reason}</p>
           ))}

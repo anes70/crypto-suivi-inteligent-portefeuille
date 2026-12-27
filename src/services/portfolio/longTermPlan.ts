@@ -130,7 +130,6 @@ export function buildLongTermPlan(input: {
       : sources.length > 0
         ? `Pour le financer : de l’argent neuf, ou ce que tu as en trop en ${sources.map((b) => BUCKET_LABELS[b]).join(' et ')}.`
         : 'À financer avec de l’argent neuf.');
-    reasons.push(`En ${tranches} fois, par exemple une par semaine, puis relance le calcul avant chaque achat.`);
     return plan('RENFORCER', tranche, gap, tranches);
   }
 
@@ -141,6 +140,56 @@ export function buildLongTermPlan(input: {
     reasons.push('Le montant à vendre sur ce token serait trop petit pour valoir les frais.');
     return plan('CONSERVER');
   }
-  reasons.push(`Tu as ${usd(gap)} de trop en ${label}. En ${tranches} fois, par exemple une par semaine, pour ne pas tout vendre au même prix.`);
+  reasons.push(`Tu as ${usd(gap)} de trop en ${label}. En ${tranches} fois pour ne pas tout vendre au même prix.`);
   return plan('ALLÉGER', tranche, excess, tranches);
+}
+
+/** Grands niveaux : sommets et creux marquants sur plusieurs mois (10 jours de chaque côté). */
+export function longTermLevels(candles: OhlcvCandle[], price: number) {
+  const sorted = [...candles].filter((c) => c.low > 0 && c.high >= c.low).sort((a, b) => a.time - b.time);
+  const pivots: number[] = [];
+  for (let i = 10; i < sorted.length - 10; i += 1) {
+    const around = sorted.slice(i - 10, i + 11);
+    if (around.every((c) => c.high <= sorted[i].high)) pivots.push(sorted[i].high);
+    if (around.every((c) => c.low >= sorted[i].low)) pivots.push(sorted[i].low);
+  }
+  // Deux niveaux à moins de 7 % l'un de l'autre n'en font qu'un.
+  const spaced = (list: number[]) => list.reduce<number[]>(
+    (kept, level) => (kept.every((other) => Math.abs(level / other - 1) >= 0.07) ? [...kept, level] : kept), []);
+  return {
+    supports: spaced(pivots.filter((p) => p <= price * 0.93).sort((a, b) => b - a)),
+    resistances: spaced(pivots.filter((p) => p >= price * 1.07).sort((a, b) => a - b)),
+  };
+}
+
+export interface PlanStep {
+  amountUsd: number;
+  /** null : maintenant, ou à la date de secours si aucun grand niveau n'est connu. */
+  priceUsd: number | null;
+  months: number;
+}
+
+/** Les achats descendent vers les supports, les ventes montent vers les résistances. */
+export function planSteps(plan: LongTermPlan, price: number, candles: OhlcvCandle[]): PlanStep[] {
+  if (!(plan.trancheUsd > 0) || !(price > 0)) return [];
+  const { supports, resistances } = longTermLevels(candles, price);
+  const levels = plan.action === 'RENFORCER' ? supports : resistances;
+  const count = Math.min(plan.tranches, Math.max(1, Math.round(plan.gapUsd / plan.trancheUsd)));
+  return Array.from({ length: count }, (_, i) => ({
+    amountUsd: plan.trancheUsd,
+    priceUsd: i === 0 ? null : levels[i - 1] ?? null,
+    months: i,
+  }));
+}
+
+/** Prix auquel ce groupe dépasserait sa cible de plus de 5 points, les autres prix inchangés. */
+export function rebalanceSellPrice(holdings: TokenHolding[], bucket: Bucket, targets: Targets, price: number): number | null {
+  if (bucket === 'OTHER' || !(price > 0)) return null;
+  const { values, totalUsd } = bucketValues(holdings);
+  const share = (targets[bucket] + TOLERANCE_PTS) / 100;
+  const mine = values[bucket];
+  const rest = totalUsd - mine;
+  if (!(mine > 0) || !(rest > 0) || share >= 1) return null;
+  const multiplier = (share * rest) / (mine * (1 - share));
+  return multiplier > 1 && multiplier <= 10 ? price * multiplier : null;
 }

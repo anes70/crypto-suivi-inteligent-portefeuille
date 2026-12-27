@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { TokenHolding } from '../../types/portfolio';
-import { areValidTargets, buildLongTermPlan, dailyTrend, DEFAULT_TARGETS } from './longTermPlan';
+import { areValidTargets, buildLongTermPlan, dailyTrend, DEFAULT_TARGETS, planSteps, rebalanceSellPrice } from './longTermPlan';
 
 const h = (address: string, valueUsd: number, symbol = 'X', isNative = false) =>
   ({ chain: 'solana', address, valueUsd, symbol, isNative, liquidityUsd: null, fdv: null }) as TokenHolding;
@@ -34,4 +34,18 @@ test('inside the margin nothing is to be done, and a falling small token is not 
 test('targets must add up to 100 and short history gives no trend', () => {
   assert.equal(areValidTargets({ BTC: 40, ETH: 15, SOL: 35, OTHER: 20 }), false);
   assert.equal(dailyTrend([]), 'inconnue');
+});
+
+test('buy steps go down in price, and the sell price is where the target is exceeded', () => {
+  const candles = Array.from({ length: 160 }, (_, i) => {
+    const close = 100 + 30 * Math.sin((i / 50) * Math.PI * 2);
+    return { time: 1_750_000_000 + i * 86_400, open: close, high: close, low: close, close, volume: 1 };
+  });
+  const steps = planSteps(run(CBBTC), 100, candles);
+  assert.equal(steps.length, 3);
+  assert.equal(steps[0].priceUsd, null);
+  assert.ok((steps[1].priceUsd ?? 100) < 100);
+  const sell = rebalanceSellPrice(holdings, 'BTC', DEFAULT_TARGETS, 100)!;
+  const newBtc = 200 * (sell / 100);
+  assert.equal(Math.round((newBtc / (800 + newBtc)) * 100), 45);
 });
