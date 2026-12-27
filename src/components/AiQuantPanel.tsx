@@ -1,3 +1,4 @@
+import { LongTermPlanCard } from './LongTermPlanCard';
 import { computeStructureLevels } from '../services/analysis/structureLevels';
 import { fetchGeckoTerminalOhlcv } from '../services/onchain/marketMetrics';
 import { useEffect, useRef, useState } from 'react';
@@ -45,8 +46,6 @@ import type { PortfolioPnlSummary, TokenPnlResult } from '../types/pnl';
 import type { TokenHolding } from '../types/portfolio';
 import type { SocialPulseAnalysis, SocialPulsePayload } from '../types/social';
 import { formatRelativeTime, formatTokenPrice } from '../utils/format';
-import { getFinalVerdict } from '../services/portfolio/finalVerdict';
-import { calculatePortfolioFit } from '../services/portfolio/portfolioFit';
 import { assessAiAnalysisFreshness } from '../services/ai/analysisFreshness';
 import { calculateCompositeScore } from '../services/portfolio/compositeScore';
 import { auditAiDecision } from '../services/portfolio/decisionAudit';
@@ -516,50 +515,17 @@ export function AiQuantPanel({
     ? assessAiAnalysisFreshness(activeAnalysis, livePriceUsd)
     : null;
 
-  // Stored with the analysis at generation time; never recompute from live data.
-  const decisionAudit = activeAnalysis?.decisionAudit ?? null;
-
-  const portfolioFit = activeAnalysis
-    ? calculatePortfolioFit({
-        holding,
-        allHoldings,
-        totalPortfolioUsd,
-        portfolioDataComplete,
-        walletDataComplete,
-        unpricedTokenCount,
-        decision: activeAnalysis.decision,
-        potentialScore: activeAnalysis.scores.potential,
-        riskScore: activeAnalysis.scores.risk,
-        confidenceScore: activeAnalysis.scores.confidence,
-        compositeScore: compositeScore.globalScore,
-        compositeCoveragePct: compositeScore.coveragePct,
-        technicalCompositeScore: compositeScore.categories.technical,
-        marketCompositeScore: compositeScore.categories.market,
-        riskQualityCompositeScore: compositeScore.categories.risk,
-        rsi14: technicalAnalysis?.latestRsi14 ?? null,
-        roiPercent: pnl.roiPercent,
-        analysisIsFresh: analysisFreshness?.fresh ?? false,
-        rewardRiskRatio:
-          (activeAnalysis.priceLevels.targetPriceUsd - activeAnalysis.priceAtAnalysisUsd) /
-          (activeAnalysis.priceAtAnalysisUsd - activeAnalysis.priceLevels.stopLossUsd),
-      })
-    : null;
-
-  const verdict = activeAnalysis && portfolioFit
-    ? getFinalVerdict(activeAnalysis.decision, portfolioFit)
-    : null;
-  const decisionStyle = verdict ? getDecisionStyle(verdict.decision) : null;
-
-  const formatSuggestedUsd = (value: number) =>
-    new Intl.NumberFormat('fr-FR', {
-      style: 'currency',
-      currency: 'USD',
-      maximumFractionDigits: 2,
-    }).format(value);
 
   return (
     <div className="space-y-5">
       <CoinStatsChatKeyPrompt />
+      <LongTermPlanCard
+        holding={holding}
+        allHoldings={allHoldings}
+        poolAddress={metrics?.poolAddress ?? null}
+        walletDataComplete={walletDataComplete}
+        unpricedTokenCount={unpricedTokenCount}
+      />
       {/* Header & Action Bar */}
       <section className="glass-panel rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
@@ -700,56 +666,6 @@ export function AiQuantPanel({
         </div>
       )}
 
-      {activeAnalysis && !decisionAudit && (
-        <section className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-1">
-          <h3 className="text-xs font-semibold text-slate-900 dark:text-white">Audit historique indisponible</h3>
-          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-            Cette ancienne analyse ne contient pas de copie des indicateurs utilisés pour vérifier son verdict.
-            Meridian ne la recalcule pas avec les données actuelles afin de ne pas réécrire son historique.
-          </p>
-        </section>
-      )}
-
-      {/* Independent consistency audit of the model's label */}
-      {activeAnalysis && decisionAudit && !verdict?.overridden && (
-        <section className={`rounded-xl border p-4 space-y-3 ${
-          decisionAudit.status === 'corroborated'
-            ? 'border-emerald-500/30 bg-emerald-500/5'
-            : decisionAudit.status === 'contradicted'
-              ? 'border-rose-500/30 bg-rose-500/5'
-              : 'border-amber-500/30 bg-amber-500/5'
-        }`}>
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
-              Vérification indépendante du verdict IA
-            </h3>
-            <span className={`text-[10px] font-semibold uppercase tracking-wide ${
-              decisionAudit.status === 'corroborated'
-                ? 'text-emerald-700 dark:text-emerald-300'
-                : decisionAudit.status === 'contradicted'
-                  ? 'text-rose-700 dark:text-rose-300'
-                  : 'text-amber-700 dark:text-amber-300'
-            }`}>
-              {decisionAudit.title}
-            </span>
-          </div>
-          <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
-            {decisionAudit.explanation}
-          </p>
-          {decisionAudit.evidence.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {decisionAudit.evidence.map((item) => (
-                <span key={item} className="rounded-md bg-white/70 dark:bg-slate-950/40 border border-slate-200/70 dark:border-slate-700/70 px-2 py-1 text-[10px] text-slate-600 dark:text-slate-300">
-                  {item}
-                </span>
-              ))}
-            </div>
-          )}
-          <p className="text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
-            Ce contrôle compare le verdict du modèle à des métriques calculées séparément. Une concordance n’est pas une preuve de performance prédictive ; un désaccord doit inciter à vérifier les données et le contexte.
-          </p>
-        </section>
-      )}
 
       {/* Point-in-time outcome tracking: manual observations, no synthetic backfill */}
       {activeAnalysis && (
@@ -858,11 +774,11 @@ export function AiQuantPanel({
           <div className="space-y-1">
             <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">Analyse historique — propositions de positionnement désactivées</p>
             <p className="text-xs leading-relaxed text-amber-800/90 dark:text-amber-100/90">{analysisFreshness.reason}</p>
-            <p className="text-[11px] text-amber-700 dark:text-amber-300">L’ancien verdict reste consultable dans l’historique, mais aucun montant indicatif d’achat ou de vente ne sera calculé à partir de cette analyse.</p>
+            <p className="text-[11px] text-amber-700 dark:text-amber-300">Ses niveaux de prix datent de ce moment-là. Ton plan long terme, lui, est recalculé sur tes données actuelles.</p>
           </div>
         </div>
       )}
-      {activeAnalysis && decisionStyle && (
+      {activeAnalysis && (
         <div className="space-y-5">
           {/* Verdict + 4 Quantitative Scores */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
@@ -871,7 +787,7 @@ export function AiQuantPanel({
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Décision principale
+                    Avis court terme de l’IA
                   </span>
                   <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300">
                     <Clock className="w-3.5 h-3.5 text-slate-400" />
@@ -879,25 +795,17 @@ export function AiQuantPanel({
                   </span>
                 </div>
 
-                <div
-                  className={`rounded-lg border px-4 py-3 ${decisionStyle.bgClass} ${decisionStyle.borderClass}`}
-                >
-                  <div
-                    className={`font-mono text-2xl font-bold tracking-tight ${decisionStyle.accentClass}`}
-                  >
-                    {verdict?.decision}
-                  </div>
-                </div>
-
-                {verdict?.overridden && portfolioFit && (
-                  <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
-                    L’IA suggérait « {activeAnalysis.decision} », mais ce n’est pas retenu. {portfolioFit.reason}
-                  </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  « {activeAnalysis.decision} » : un commentaire sur le moment, qui ne change pas ton plan long terme ci-dessus.
+                </p>
+                {pnl.avgBuyPriceUsd === null && (
+                  <button type="button" onClick={onGoToPnl} className="text-xs font-semibold text-amber-700 dark:text-amber-300 underline underline-offset-2 text-left cursor-pointer">
+                    Prix d’achat moyen manquant : l’ajouter pour voir les niveaux par rapport à ton achat
+                  </button>
                 )}
 
                 {activeAnalysis.summary && (
                   <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
-                    {verdict?.overridden && <strong>Ce que l’IA observait : </strong>}
                     {activeAnalysis.summary}
                   </p>
                 )}
@@ -972,105 +880,9 @@ export function AiQuantPanel({
                   label="Potentiel de Hausse"
                   value={activeAnalysis.scores.potential}
                 />
-                {portfolioFit?.status === 'eligible' && (
-                  <ScoreGauge
-                    label="Force de Renforcement"
-                    value={activeAnalysis.scores.reinforcementStrength}
-                  />
-                )}
               </div>
             </section>
           </div>
-
-          {/* Portfolio-aware position sizing */}
-          {portfolioFit && (
-            <section className="glass-panel rounded-xl p-5 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                    Compatibilité avec ton portefeuille
-                  </h3>
-                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    La proposition tient compte de tes positions sur cet actif, du score multi-facteurs et de la couverture des données.
-                  </p>
-                </div>
-                <span className={`text-xs font-semibold ${portfolioFit.status === 'eligible' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                  {portfolioFit.status === 'eligible'
-                    ? portfolioFit.currentWeightIsUpperBound ? 'RENFORCEMENT POSSIBLE (ESTIMATION PARTIELLE)' : 'RENFORCEMENT POSSIBLE'
-                    : portfolioFit.status === 'blocked'
-                      ? 'PAS DE RENFORCEMENT'
-                      : 'DONNÉES INSUFFISANTES'}
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{portfolioFit.currentWeightIsUpperBound ? 'Poids maximal estimé' : 'Poids actuel'}</p>
-                  <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
-                    {portfolioFit.currentWeightPct === null ? '—' : `${portfolioFit.currentWeightIsUpperBound ? '≤ ' : ''}${portfolioFit.currentWeightPct.toFixed(1)} %`}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Achat suggéré</p>
-                  <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
-                    {portfolioFit.suggestedBuyPct === null ? '—' : `${portfolioFit.suggestedBuyPct.toFixed(2)} % du portefeuille`}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 p-3">
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Équivalent indicatif</p>
-                  <p className="mt-1 font-mono text-lg font-semibold text-slate-900 dark:text-white tabular-nums">
-                    {portfolioFit.suggestedAmountUsd === null ? '—' : formatSuggestedUsd(portfolioFit.suggestedAmountUsd)}
-                  </p>
-                </div>
-              </div>
-              {portfolioFit.suggestedSellPct > 0 && (
-                <div className="rounded-lg border border-rose-500/25 bg-rose-500/5 p-4 space-y-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
-                        Sortie conseillée de la position
-                      </p>
-                      <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
-                        Pourcentage de ta position actuelle à vendre, pas du portefeuille total.
-                      </p>
-                    </div>
-                    <p className="font-mono text-2xl font-bold text-rose-700 dark:text-rose-300 tabular-nums">
-                      {portfolioFit.suggestedSellPct} %
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="rounded-lg bg-white/70 dark:bg-slate-950/40 p-3">
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Valeur actuelle de la position</p>
-                      <p className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
-                        {formatSuggestedUsd(portfolioFit.currentPositionUsd ?? 0)}
-                      </p>
-                    </div>
-                    <div className="rounded-lg bg-white/70 dark:bg-slate-950/40 p-3">
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Montant indicatif à sortir</p>
-                      <p className="mt-1 font-mono text-sm font-semibold text-rose-700 dark:text-rose-300 tabular-nums">
-                        {formatSuggestedUsd(portfolioFit.suggestedSellAmountUsd)}
-                      </p>
-                    </div>
-                    <div className="rounded-lg bg-white/70 dark:bg-slate-950/40 p-3">
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">Position restante estimée</p>
-                      <p className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
-                        {formatSuggestedUsd(Math.max(0, (portfolioFit.currentPositionUsd ?? 0) - portfolioFit.suggestedSellAmountUsd))}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{portfolioFit.reason}</p>
-              {pnl.avgBuyPriceUsd === null && (
-                <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <p className="text-xs text-slate-700 dark:text-slate-200">PMA manquant : le PnL et le ROI de ta position ne sont pas calculables. Les déclencheurs de prise de profits basés sur le rendement restent donc indisponibles.</p>
-                  <button type="button" onClick={onGoToPnl} className="text-xs font-semibold text-amber-700 dark:text-amber-300 underline underline-offset-2 whitespace-nowrap">Compléter le PMA</button>
-                </div>
-              )}
-              <p className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">
-                Règles provisoires : renforcement uniquement si les scores technique, marché et qualité du risque sont tous suffisants, avec au moins 75 % de couverture ; prise de profits seulement si le ROI atteint 20 % ou si le RSI atteint 70 avec un ROI positif ; vente seulement si au moins une catégorie quantitative confirme une faiblesse. Une sortie totale exige deux catégories faibles et une confiance élevée. Plafond de concentration : 50 % par actif ; proposition de base : 1 % du portefeuille. Seuils non validés par backtest ; aucun ordre n'est exécuté automatiquement.
-              </p>
-            </section>
-          )}
 
           {/* Strategic Price Levels + Factual Reasoning */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
