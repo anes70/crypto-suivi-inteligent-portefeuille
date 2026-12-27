@@ -16,6 +16,7 @@ import type { ChainFetchResult } from './src/types/chain';
 import { getDecryptedProviderKey, serverKeysAllowed } from './api/keys';
 import authHandler from './api/auth';
 import keysHandler from './api/keys';
+import { fetchCoinGecko } from './server/coingeckoClient';
 import {
   getGroqApiKey,
   handleAnalyzeRequest,
@@ -1843,22 +1844,8 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
       sparkline: 'false',
     });
 
-    const request = async (url: string, headers: Record<string, string>) => {
-      const response = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
-      return response;
-    };
     try {
-      const headers = { Accept: 'application/json' };
-      let upstream: Response;
-      if (!apiKey) {
-        upstream = await request(`${baseUrl}${path}?${params}`, headers);
-      } else {
-        const proUrl = `https://pro-api.coingecko.com/api/v3${path}?${params}`;
-        upstream = await request(proUrl, { ...headers, 'x-cg-pro-api-key': apiKey });
-        if (upstream.status === 401 || upstream.status === 403) {
-          upstream = await request(`${baseUrl}${path}?${params}`, { ...headers, 'x-cg-demo-api-key': apiKey });
-        }
-      }
+      const upstream = await fetchCoinGecko(`${baseUrl}${path}?${params}`, apiKey);
 
       if (!upstream.ok) {
         const status = upstream.status === 429 ? 429 : upstream.status === 404 ? 404 : 502;
@@ -3244,36 +3231,9 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
       let cgData: any = null;
 
       const tryCoinGecko = async (url: string) => {
-        const apiKey = getDecryptedProviderKey(req, 'coingecko');
-        const headers: Record<string, string> = { Accept: 'application/json' };
-
-        if (!apiKey) {
-          try {
-            const response = await fetch(url, { headers });
-            return response.ok ? await response.json() : null;
-          } catch {
-            return null;
-          }
-        }
-
-        // CoinGecko Demo and Pro keys require different hosts and headers.
-        // Try Pro first, then Demo only when the credential is rejected.
-        const proUrl = url.replace('https://api.coingecko.com', 'https://pro-api.coingecko.com');
         try {
-          const proResponse = await fetch(proUrl, {
-            headers: { ...headers, 'x-cg-pro-api-key': apiKey },
-          });
-          if (proResponse.ok) return await proResponse.json();
-          if (proResponse.status !== 401 && proResponse.status !== 403) return null;
-        } catch {
-          // Try the Demo endpoint below.
-        }
-
-        try {
-          const demoResponse = await fetch(url, {
-            headers: { ...headers, 'x-cg-demo-api-key': apiKey },
-          });
-          return demoResponse.ok ? await demoResponse.json() : null;
+          const response = await fetchCoinGecko(url, getDecryptedProviderKey(req, 'coingecko'));
+          return response.ok ? await response.json() : null;
         } catch {
           return null;
         }
