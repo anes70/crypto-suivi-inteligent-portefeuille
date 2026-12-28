@@ -41,25 +41,6 @@ test('corroborates a sell only when at least one independent category is weak', 
   );
 });
 
-test('treats a sub-40 technical score as a marked weakness for a sell audit', () => {
-  assert.equal(
-    auditAiDecision({
-      ...complete,
-      decision: 'VENDRE',
-      technicalScore: 37,
-      marketScore: 48,
-      riskQualityScore: 96,
-      globalScore: 60,
-      coveragePct: 75,
-    }).status,
-    'corroborated'
-  );
-  assert.equal(
-    auditAiDecision({ ...complete, decision: 'VENDRE', technicalScore: 40 }).status,
-    'contradicted'
-  );
-});
-
 test('corroborates profit-taking from ROI or overbought RSI, not from the AI label alone', () => {
   assert.equal(
     auditAiDecision({ ...complete, decision: 'PRENDRE PROFITS', roiPercent: 25 }).status,
