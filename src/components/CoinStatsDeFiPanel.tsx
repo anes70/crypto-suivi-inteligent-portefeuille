@@ -104,7 +104,10 @@ export function CoinStatsDeFiPanel({ wallets }: Props) {
         <div className="rounded-lg bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 p-3">
           <p className="text-[10px] text-slate-500 dark:text-slate-400">Actualisation</p>
           <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">{loading ? 'En cours…' : allCached ? 'Cache local · 1 h' : anyLoaded ? 'Données CoinStats' : 'En attente'}</p>
-          <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">400 crédits par portefeuille non mis en cache</p>
+          <details className="mt-1">
+            <summary className="cursor-pointer text-[10px] text-slate-500 dark:text-slate-400">Statut des données</summary>
+            <p className="pt-1 text-[10px] text-slate-500 dark:text-slate-400">400 crédits par portefeuille non mis en cache · {allCached ? 'résultats en cache (1 h)' : 'données actualisées à la demande'}.</p>
+          </details>
         </div>
       </div>
 
