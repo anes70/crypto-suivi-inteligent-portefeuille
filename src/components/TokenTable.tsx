@@ -145,6 +145,17 @@ export function TokenTable({
   const crossChainCbBtc = useMemo(() => getCrossChainCbBtcHoldings(filteredHoldings), [filteredHoldings]);
   const cbBtcIds = useMemo(() => new Set(crossChainCbBtc.map((holding) => holding.id)), [crossChainCbBtc]);
   const cbBtcTotalUsd = crossChainCbBtc.reduce((total, holding) => total + holding.valueUsd, 0);
+  // The grouped cbBTC row occupies the position of the combined balance when
+  // sorting by portfolio value, rather than inheriting the first wallet's value.
+  const displayHoldings = useMemo(() => {
+    if (sortField !== 'valueUsd') return filteredHoldings;
+    return [...filteredHoldings].sort((a, b) => {
+      const aValue = cbBtcIds.has(a.id) ? cbBtcTotalUsd : a.valueUsd;
+      const bValue = cbBtcIds.has(b.id) ? cbBtcTotalUsd : b.valueUsd;
+      const comparison = aValue - bValue;
+      return sortDir === 'desc' ? -comparison : comparison;
+    });
+  }, [filteredHoldings, sortField, sortDir, cbBtcIds, cbBtcTotalUsd]);
   const cbBtcPnls = crossChainCbBtc.map((holding) => computeTokenPnl(holding, costBasisMap));
   // Keep the cross-chain PMA visible when only some cbBTC positions have
   // a saved cost basis. The summary remains explicitly marked as partial.
@@ -385,7 +396,7 @@ export function TokenTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70 text-sm">
-              {filteredHoldings.map((token) => {
+              {displayHoldings.map((token) => {
                 const isCrossChainCbBtc = cbBtcIds.has(token.id);
                 if (isCrossChainCbBtc && token.id !== crossChainCbBtc[0]?.id) return null;
                 const hasPrice =
@@ -417,7 +428,7 @@ export function TokenTable({
                     {isCrossChainCbBtc && (
                       <tr
                         key="cbbtc-cross-chain-summary"
-                        onClick={() => onSelectToken(token)}
+                        onClick={() => setCbBtcExpanded((expanded) => !expanded)}
                         className="bg-blue-50/50 dark:bg-blue-950/15 hover:bg-blue-50 dark:hover:bg-blue-950/25 transition-colors cursor-pointer"
                       >
                         <td className="py-3 pl-5 pr-3">
