@@ -10,6 +10,7 @@ import {
 import type { ApiConfigStatus, AppPreferences } from '../types/config';
 import { isValidBaseAddress } from '../utils/validators';
 import { CoinStatsChatKeyPrompt } from '../components/CoinStatsChatKeyPrompt';
+import { SettingsBackupCard } from '../components/SettingsBackupCard';
 
 interface SettingsPageProps {
   apiConfig: ApiConfigStatus | null;
@@ -29,11 +30,12 @@ export function SettingsPage({
   const [customTokenInput, setCustomTokenInput] = useState('');
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [cleared, setCleared] = useState(false);
+  const [isOwner, setIsOwner] = useState(false);
   const [coinStatsUsage, setCoinStatsUsage] = useState<{ totalCredits: number; usedCredits: number; remainingCredits: number; subscription?: string } | null>(null);
   const [coinStatsUsageError, setCoinStatsUsageError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!apiConfig?.coinstatsConfigured) return;
+    if (!isOwner || !apiConfig?.coinstatsConfigured) return;
     let active = true;
     fetch('/api/coinstats/usage')
       .then(async (response) => {
@@ -56,7 +58,7 @@ export function SettingsPage({
         if (active) setCoinStatsUsageError(error?.message || 'Quota CoinStats indisponible.');
       });
     return () => { active = false; };
-  }, [apiConfig?.coinstatsConfigured]);
+  }, [isOwner, apiConfig?.coinstatsConfigured]);
 
   const handleAddCustomToken = (e: FormEvent) => {
     e.preventDefault();
@@ -103,7 +105,10 @@ export function SettingsPage({
         </p>
       </div>
 
-      <CoinStatsChatKeyPrompt />
+      <CoinStatsChatKeyPrompt onAuthChange={setIsOwner} />
+
+      {isOwner && (<>
+      <SettingsBackupCard />
 
       {/* CoinStats is the primary data backbone */}
       <section className="glass-panel rounded-xl border border-blue-500/30 overflow-hidden">
@@ -420,6 +425,7 @@ export function SettingsPage({
           )}
         </section>
       </div>
+      </>)}
     </div>
   );
 }

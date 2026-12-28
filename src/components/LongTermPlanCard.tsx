@@ -5,6 +5,7 @@ import {
   dailyTrend, loadTargets, longTermLevels, planSteps, saveTargets, type Targets, type Trend,
 } from '../services/portfolio/longTermPlan';
 import { areValidSellPcts, getSafeBuyZone, loadCycleLevels, loadSellPcts, saveSellPcts, type CycleLevels } from '../services/analysis/cycleLevels';
+import { RuleBacktestCard } from './RuleBacktestCard';
 import type { OhlcvCandle } from '../types/onchain';
 import type { TokenHolding } from '../types/portfolio';
 import { formatTokenPrice, formatUsd } from '../utils/format';
@@ -231,6 +232,7 @@ export function LongTermPlanCard({ state, priceUsd, walletDataComplete, unpriced
               <p className="text-[11px] text-slate-500 dark:text-slate-400">Ce sont des fréquences passées, pas une prévision : ces prix peuvent ne jamais être atteints.</p>
             </div>
           )}
+          {levels && <RuleBacktestCard sellPcts={sellPcts.every(Number.isFinite) && areValidSellPcts(sellPcts) ? sellPcts : levels.sell.map((level) => level.sellPct)} />}
           {plan.bucket !== 'OTHER' ? (
             <p className="text-xs text-slate-600 dark:text-slate-300">
               <strong>Pas de stop-loss dans ce plan :</strong> sur {BUCKET_LABELS[plan.bucket]}, une baisse sert à acheter par paliers. La perte peut s’aggraver : n’investis que ce que tu peux garder des années.

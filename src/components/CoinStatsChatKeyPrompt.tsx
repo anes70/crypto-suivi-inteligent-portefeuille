@@ -173,7 +173,7 @@ function ApiKeyManager() {
 }
 
 
-export function CoinStatsChatKeyPrompt() {
+export function CoinStatsChatKeyPrompt({ onAuthChange }: { onAuthChange?: (authenticated: boolean) => void } = {}) {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -195,6 +195,10 @@ export function CoinStatsChatKeyPrompt() {
       });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    onAuthChange?.(authenticated === true);
+  }, [authenticated, onAuthChange]);
 
   const signIn = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -245,10 +249,10 @@ export function CoinStatsChatKeyPrompt() {
       <section className="rounded-2xl border border-amber-500/30 bg-white dark:bg-slate-950/70 p-4 sm:p-5 space-y-3">
         <div className="flex items-center gap-2 text-slate-900 dark:text-white">
           <LockKeyhole className="w-4 h-4 text-amber-500" />
-          <h3 className="text-sm font-semibold">Accès protégé · Gestionnaire API</h3>
+          <h3 className="text-sm font-semibold">Réglages réservés au propriétaire</h3>
         </div>
         <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-          Connecte-toi avec le mot de passe privé configuré par le propriétaire de Meridian. La gestion des clés reste bloquée tant que cette protection n'est pas configurée côté serveur.
+          Connecte-toi avec le mot de passe privé configuré par le propriétaire de Meridian. Les réglages et les clés restent cachés sans lui.
         </p>
         <form onSubmit={signIn} className="flex flex-col sm:flex-row gap-2">
           <input
