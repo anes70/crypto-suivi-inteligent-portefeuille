@@ -101,7 +101,10 @@ export function CoinStatsMarketPanel() {
               </div>
             ))}
           </div>
-          <p className="text-[10px] text-slate-400">Source : CoinStats · actualisé {data?.cached ? 'depuis le cache (60 s)' : 'à la demande'} · 3 crédits par actualisation de cache.</p>
+          <details className="pt-1">
+            <summary className="cursor-pointer text-[10px] text-slate-400">Statut des données</summary>
+            <p className="pt-1 text-[10px] text-slate-400">Source : CoinStats · actualisé {data?.cached ? 'depuis le cache (60 s)' : 'à la demande'} · 3 crédits par actualisation de cache.</p>
+          </details>
         </>
       )}
     </section>
