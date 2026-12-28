@@ -120,7 +120,7 @@ export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, w
   return {
     targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, levels,
     levelsError: current?.error ?? null, levelsLoading: Boolean(coinId) && !current, recalculate: () => setRefresh((n) => n + 1), sellPcts, applySellPct,
-    exitLevel, supports, resistances, totalUsd, positionUsd,
+    exitLevel, supports, resistances, totalUsd, positionUsd, safeBuyZone,
   };
 }
 
@@ -134,7 +134,7 @@ interface Props {
 }
 
 export function LongTermPlanCard({ state, priceUsd, walletDataComplete, unpricedTokenCount, missingAvgPrice, onGoToPnl }: Props) {
-  const { targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, levels, levelsError, levelsLoading, recalculate, sellPcts, applySellPct, exitLevel, totalUsd, positionUsd } = state;
+  const { targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, levels, levelsError, levelsLoading, recalculate, sellPcts, applySellPct, exitLevel, totalUsd, positionUsd, safeBuyZone } = state;
   const selling = plan?.action === 'ALLÉGER';
   const status = !plan
     ? 'DONNÉES INSUFFISANTES'
