@@ -104,7 +104,7 @@ export function auditAiDecision(input: DecisionAuditInput): DecisionAuditResult 
       if (!hasValidCoverage || input.coveragePct < 50 || available.length === 0) {
         return insufficient('Les données indépendantes sont trop limitées pour confirmer un profil à éviter.');
       }
-      if ((risk !== null && risk <= 35) || (global !== null && global <= 35)) {
+      if ((risk !== null && risk <= 35) || (global !== null && global <= 40)) {
         return corroborated('La qualité du risque ou le score composite signale une situation défavorable.');
       }
       return contradicted('Les indicateurs disponibles ne confirment pas un profil suffisamment défavorable pour justifier « ÉVITER ».');

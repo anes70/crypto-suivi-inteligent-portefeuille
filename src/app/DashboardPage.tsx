@@ -104,10 +104,13 @@ export function DashboardPage({
 
   const isLatentUp = (pnlSummary.unrealizedPnlUsd ?? 0) >= 0;
 
+  // Les poussières ne comptent pas, sinon le bandeau resterait affiché en permanence.
+  const significantCount = portfolio.holdings.filter((h) => h.valueUsd >= 1).length;
+
   return (
     <div className="space-y-6">
       {(!portfolio.walletDataComplete || !portfolio.portfolioDataComplete || (portfolio.change24hCoveragePercent > 0 && portfolio.change24hCoveragePercent < 99.9) ||
-        (pnlSummary.trackedTokenCount > 0 && pnlSummary.trackedTokenCount < portfolio.holdings.length)) && (
+        (pnlSummary.trackedTokenCount > 0 && pnlSummary.trackedTokenCount < significantCount)) && (
         <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 space-y-1">
           {!portfolio.walletDataComplete && (
             <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
@@ -124,9 +127,9 @@ export function DashboardPage({
               Variation 24 h partielle : {portfolio.change24hCoveragePercent.toFixed(1)} % de la valeur du portefeuille est couverte.
             </p>
           )}
-          {pnlSummary.trackedTokenCount > 0 && pnlSummary.trackedTokenCount < portfolio.holdings.length && (
+          {pnlSummary.trackedTokenCount > 0 && pnlSummary.trackedTokenCount < significantCount && (
             <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
-              PnL latent partiel : {pnlSummary.trackedTokenCount}/{portfolio.holdings.length} positions disposent d’un prix moyen d’achat enregistré.
+              PnL latent partiel : {pnlSummary.trackedTokenCount}/{significantCount} positions de plus de 1 $ disposent d’un prix moyen d’achat enregistré.
             </p>
           )}
         </div>

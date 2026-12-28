@@ -1118,8 +1118,8 @@ export function AiQuantPanel({
                     {!levelRows
                       ? fallbackSafeBuy && !fallbackSafeBuy.belowDanger
                         ? `${formatTokenPrice(fallbackSafeBuy.minUsd)} – ${formatTokenPrice(fallbackSafeBuy.maxUsd)}`
-                        : fallbackSafeBuy?.belowDanger ? 'Prix actuel sous la zone de danger' : '—'
-                      : levelRows.belowDanger ? 'Prix actuel sous la zone de danger'
+                        : fallbackSafeBuy?.belowDanger ? 'Prix déjà sous la zone basse' : '—'
+                      : levelRows.belowDanger ? 'Prix déjà sous la zone basse'
                         : levelRows.buyZone ? `${formatTokenPrice(levelRows.buyZone[0])} – ${formatTokenPrice(levelRows.buyZone[1])}` : '—'}
                   </div>
                 </div>

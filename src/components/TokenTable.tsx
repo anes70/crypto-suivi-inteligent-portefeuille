@@ -510,7 +510,8 @@ export function TokenTable({
                     {isCrossChainCbBtc && cbBtcExpanded && (
                       <tr key="cbbtc-position-actions" className="bg-blue-50/30 dark:bg-blue-950/10">
                         <td colSpan={7} className="px-3 py-3 sm:px-5">
-                          <div className="flex w-full min-w-0 flex-col gap-2">
+                          {/* Reste visible sur téléphone même si le tableau défile. */}
+                          <div className="sticky left-3 flex w-[calc(100vw-5rem)] max-w-full min-w-0 flex-col gap-2">
                             {crossChainCbBtc.map((holding) => (
                               <button
                                 key={`open-position-${holding.id}`}
@@ -519,9 +520,9 @@ export function TokenTable({
                                   event.stopPropagation();
                                   onSelectToken(holding);
                                 }}
-                                className="flex min-h-[48px] w-full min-w-0 items-center justify-between gap-3 rounded-lg border border-blue-500/30 bg-white px-3 py-3 text-left text-xs font-semibold text-blue-700 shadow-sm hover:bg-blue-50 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-blue-950/40"
+                                className="flex min-h-[48px] w-full min-w-0 flex-col items-start gap-1 rounded-lg border border-blue-500/30 bg-white px-3 py-3 text-left text-xs font-semibold text-blue-700 shadow-sm hover:bg-blue-50 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-blue-950/40"
                               >
-                                <span className="min-w-0 flex-1 break-words">
+                                <span className="whitespace-normal">
                                   cbBTC sur {holding.chain === 'base' ? 'Base' : 'Solana'} · {formatUsd(holding.valueUsd)}
                                 </span>
                                 <span className="shrink-0 whitespace-nowrap">Voir la fiche →</span>
@@ -531,7 +532,7 @@ export function TokenTable({
                         </td>
                       </tr>
                     )}
-                    {(!isCrossChainCbBtc || cbBtcExpanded) && <tr
+                    {!isCrossChainCbBtc && <tr
                     key={token.id}
                     onClick={() => onSelectToken(token)}
                     className="hover:bg-slate-50/80 dark:hover:bg-slate-800/35 transition-colors cursor-pointer"
