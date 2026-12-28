@@ -399,9 +399,8 @@ export function TokenTable({
                     {isCrossChainCbBtc && (
                       <tr
                         key="cbbtc-cross-chain-summary"
-                        onClick={() => setCbBtcExpanded((expanded) => !expanded)}
+                        onClick={() => onSelectToken(token)}
                         className="bg-blue-50/50 dark:bg-blue-950/15 hover:bg-blue-50 dark:hover:bg-blue-950/25 transition-colors cursor-pointer"
-                        aria-expanded={cbBtcExpanded}
                       >
                         <td className="py-3 pl-5 pr-3">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -431,7 +430,18 @@ export function TokenTable({
                                 <span>{cbBtcExpanded ? 'Masquer le détail' : 'Afficher le détail'}</span>
                               </div>
                             </div>
-                            {cbBtcExpanded ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setCbBtcExpanded((expanded) => !expanded);
+                              }}
+                              aria-label={cbBtcExpanded ? 'Masquer les positions cbBTC' : 'Afficher les positions cbBTC'}
+                              aria-expanded={cbBtcExpanded}
+                              className="p-1 rounded hover:bg-blue-100 dark:hover:bg-blue-900/40"
+                            >
+                              {cbBtcExpanded ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
+                            </button>
                           </div>
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-xs sm:text-sm text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
@@ -455,7 +465,23 @@ export function TokenTable({
                             </div>
                           ) : <span className="text-[11px] text-slate-400 dark:text-slate-500">PMA à compléter</span>}
                         </td>
-                        <td className="py-3 pl-3 pr-5 text-right text-[11px] text-blue-600 dark:text-blue-400">Détails réseau</td>
+                        <td className="py-3 pl-3 pr-5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            {crossChainCbBtc.map((holding) => (
+                              <button
+                                key={holding.id}
+                                type="button"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  onSelectToken(holding);
+                                }}
+                                className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                              >
+                                {holding.chain === 'base' ? 'Base' : 'Solana'}
+                              </button>
+                            ))}
+                          </div>
+                        </td>
                       </tr>
                     )}
                     {(!isCrossChainCbBtc || cbBtcExpanded) && <tr
