@@ -4,7 +4,7 @@ import {
   areValidTargets, bucketValues, buildLongTermPlan, BUCKETS, BUCKET_LABELS,
   dailyTrend, loadTargets, longTermLevels, planSteps, saveTargets, type Targets, type Trend,
 } from '../services/portfolio/longTermPlan';
-import { areValidSellPcts, loadCycleLevels, loadSellPcts, saveSellPcts, type CycleLevels } from '../services/analysis/cycleLevels';
+import { areValidSellPcts, getSafeBuyZone, loadCycleLevels, loadSellPcts, saveSellPcts, type CycleLevels } from '../services/analysis/cycleLevels';
 import type { OhlcvCandle } from '../types/onchain';
 import type { TokenHolding } from '../types/portfolio';
 import { formatTokenPrice, formatUsd } from '../utils/format';
@@ -81,12 +81,18 @@ export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, w
     ? { ...loaded, sell: loaded.sell.map((level, i) => ({ ...level, sellPct: sellPcts[i] })) }
     : loaded;
 
-  // Ne jamais proposer d'acheter à un prix où le plan prend déjà des profits.
+  const safeBuyZone = levels ? getSafeBuyZone(levels.buy, levels.buy[1] ?? null, priceUsd) : null;
+  // Never suggest a buy above spot, across the danger threshold, or while spot
+  // is already below that threshold.
   const plan = rawPlan && rawPlan.action === 'RENFORCER' && levels && priceUsd >= levels.sell[0].price
     ? { ...rawPlan, action: 'ATTENDRE' as const, trancheUsd: 0, gapUsd: 0, tranches: 0, reasons: ['Le prix est dans la zone de prise de profit : on n’achète pas ici.'] }
-    : rawPlan;
+    : rawPlan && rawPlan.action === 'RENFORCER' && levels && (!safeBuyZone || safeBuyZone.belowDanger)
+      ? { ...rawPlan, action: 'ATTENDRE' as const, trancheUsd: 0, gapUsd: 0, tranches: 0, reasons: [safeBuyZone?.belowDanger ? 'Le prix actuel est déjà sous la zone de danger : aucune zone d’achat n’est proposée.' : 'Aucune zone d’achat sûre ne se situe entre le prix actuel et la zone de danger.'] }
+      : rawPlan;
   const baseSteps = plan ? planSteps(plan, priceUsd, candles) : [];
-  const buyBelow = levels?.buy.filter((price) => price < priceUsd) ?? [];
+  const buyBelow = levels && safeBuyZone && !safeBuyZone.belowDanger
+    ? levels.buy.filter((price) => price > safeBuyZone.minUsd && price <= safeBuyZone.maxUsd)
+    : [];
   const steps = plan?.action === 'RENFORCER' && levels
     ? baseSteps.map((step, i) => ({ ...step, priceUsd: i === 0 ? null : buyBelow[i - 1] ?? null }))
     : baseSteps;
@@ -190,6 +196,11 @@ export function LongTermPlanCard({ state, priceUsd, walletDataComplete, unpriced
                 ))}
               </div>
             </div>
+          )}
+          {safeBuyZone?.belowDanger && (
+            <p className="rounded-lg border border-rose-500/30 bg-rose-500/5 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+              Le prix actuel est déjà sous la zone de danger. Aucune zone d’achat n’est affichée.
+            </p>
           )}
           {steps.length > 0 && (
             <div className="space-y-1">
