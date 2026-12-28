@@ -13,6 +13,41 @@ export interface CycleLevels {
   buy: number[];
 }
 
+export interface SafeBuyZone {
+  minUsd: number;
+  maxUsd: number;
+  belowDanger: boolean;
+}
+
+/**
+ * Keeps an indicative buy zone strictly above the danger threshold and below
+ * spot. If spot is already at/below danger, no buy zone is shown.
+ */
+export function getSafeBuyZone(
+  buyLevels: number[],
+  dangerLevelUsd: number | null,
+  currentPriceUsd: number
+): SafeBuyZone | null {
+  if (
+    dangerLevelUsd === null ||
+    !Number.isFinite(dangerLevelUsd) ||
+    dangerLevelUsd <= 0 ||
+    !Number.isFinite(currentPriceUsd) ||
+    currentPriceUsd <= 0
+  ) return null;
+
+  if (currentPriceUsd <= dangerLevelUsd) {
+    return { minUsd: dangerLevelUsd, maxUsd: dangerLevelUsd, belowDanger: true };
+  }
+
+  const validBuys = buyLevels.filter((value) => Number.isFinite(value) && value > dangerLevelUsd);
+  if (validBuys.length === 0) return null;
+  const minUsd = dangerLevelUsd * 1.02;
+  const maxUsd = Math.min(Math.max(...validBuys), currentPriceUsd * 0.99);
+  if (!(maxUsd > minUsd)) return null;
+  return { minUsd, maxUsd, belowDanger: false };
+}
+
 const WEEK = 7 * 86_400;
 const MA_WEEKS = 29;
 export const SELL_STEPS = [
