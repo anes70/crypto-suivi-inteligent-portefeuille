@@ -40,7 +40,9 @@ export function auditAiDecision(input: DecisionAuditInput): DecisionAuditResult 
   const risk = validScore(input.riskQualityScore) ? input.riskQualityScore : null;
   const global = validScore(input.globalScore) ? input.globalScore : null;
   const available = [technical, market, risk].filter((value) => value !== null);
-  const weak = available.filter((value) => value <= 35);
+  // A score below 40 is already meaningfully weak; 35 was too strict and
+  // made a 37/100 technical score look like no weakness at all.
+  const weak = available.filter((value) => value < 40);
   const hasValidCoverage =
     Number.isFinite(input.coveragePct) && input.coveragePct >= 0 && input.coveragePct <= 100;
   const evidence: string[] = [];
