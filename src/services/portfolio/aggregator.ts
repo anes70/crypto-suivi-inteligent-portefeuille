@@ -154,6 +154,8 @@ export async function aggregatePortfolio(
       unpricedTokenCount: 0,
       portfolioDataComplete: true,
       walletDataComplete: true,
+      availableWalletCount: 0,
+      activeWalletCount: 0,
       allocations: ACTIVE_CHAIN_ORDER.map((chain) => ({
         chain,
         name: ALL_CHAINS[chain].name,
@@ -415,6 +417,10 @@ export async function aggregatePortfolio(
     ignoredTokenCount,
     portfolioDataComplete,
     walletDataComplete,
+    availableWalletCount: chainResults.filter(({ result }) =>
+      result.source !== 'unavailable' && !result.error && !result.apiKeyMissing
+    ).length,
+    activeWalletCount: activeWallets.length,
     warnings: [...new Set(chainResults.map(({ result }) => result.coinstatsWarning).filter((warning): warning is string => Boolean(warning)))],
     allocations,
     dustStats,
