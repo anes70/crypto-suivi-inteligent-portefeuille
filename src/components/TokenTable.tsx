@@ -409,7 +409,10 @@ export function TokenTable({
                               type="button"
                               onClick={(event) => {
                                 event.stopPropagation();
-                                for (const holding of crossChainCbBtc) onToggleFavorite(holding.chain, holding.address);
+                                for (const holding of crossChainCbBtc) {
+                                  const isFavorite = metadataMap[makeTokenMetadataKey(holding.chain, holding.address)]?.isFavorite ?? false;
+                                  if (cbBtcFavorite || !isFavorite) onToggleFavorite(holding.chain, holding.address);
+                                }
                               }}
                               aria-label={cbBtcFavorite ? 'Retirer cbBTC des favoris sur les deux réseaux' : 'Ajouter cbBTC aux favoris sur les deux réseaux'}
                               className={`p-1 rounded-md transition-colors cursor-pointer shrink-0 ${cbBtcFavorite ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400 dark:text-slate-600 dark:hover:text-amber-400'}`}
