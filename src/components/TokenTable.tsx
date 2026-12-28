@@ -451,7 +451,7 @@ export function TokenTable({
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <span className="font-semibold text-slate-900 dark:text-slate-100">cbBTC</span>
-                                <span className="text-xs text-slate-500 dark:text-slate-400">Base + Solana</span>
+                                <span className="text-xs text-slate-500 dark:text-slate-400">{Array.from(new Set(crossChainCbBtc.map((holding) => holding.chain))).map((chain) => chain === 'base' ? 'Base' : 'Solana').join(' + ')}</span>
                               </div>
                               <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                                 <span>{crossChainCbBtc.length} position(s)</span>
