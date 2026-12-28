@@ -458,6 +458,22 @@ export function TokenTable({
                                 <span aria-hidden="true">·</span>
                                 <span>{cbBtcExpanded ? 'Masquer le détail' : 'Afficher le détail'}</span>
                               </div>
+                              <div className="mt-1 flex flex-wrap items-center gap-2">
+                                {crossChainCbBtc.map((holding) => (
+                                  <button
+                                    key={`open-${holding.id}`}
+                                    type="button"
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      onSelectToken(holding);
+                                    }}
+                                    aria-label={`Ouvrir la fiche cbBTC ${holding.chain === 'base' ? 'Base' : 'Solana'}`}
+                                    className="rounded-md border border-blue-500/30 bg-white/80 dark:bg-slate-900/70 px-2 py-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/40 cursor-pointer"
+                                  >
+                                    Ouvrir fiche {holding.chain === 'base' ? 'Base' : 'Solana'}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                             <button
                               type="button"
