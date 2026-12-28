@@ -212,7 +212,7 @@ export function TokenDetailPage({
   // Refresh OHLCV every five minutes while this token page is open.
   // Refreshes are paused in background tabs to reduce provider load.
   useEffect(() => {
-    const poolAddr = metrics?.poolAddress;
+    const poolAddr = metrics?.chartPoolAddress ?? metrics?.poolAddress;
     if (!poolAddr) {
       setCandles([]);
       setCandlesLoading(false);
@@ -232,6 +232,7 @@ export function TokenDetailPage({
       fetchGeckoTerminalOhlcv({
         chain: holding.chain,
         poolAddress: poolAddr,
+        tokenAddress: holding.address,
         timeframe: cfg.timeframe,
         aggregate: cfg.aggregate,
         limit: cfg.limit,
@@ -265,7 +266,7 @@ export function TokenDetailPage({
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [holding.chain, metrics?.poolAddress, timeframe]);
+  }, [holding.chain, holding.address, metrics?.chartPoolAddress, metrics?.poolAddress, timeframe]);
 
   const loadSocialData = (force = false) => {
     setSocialLoading(true);
@@ -1044,7 +1045,7 @@ export function TokenDetailPage({
 
             {metrics?.dexId && (
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                Pool {metrics.dexId} · Âge : {classification.poolAgeLabel}
+                {metrics.chartPoolAddress && metrics.chartPoolAddress !== metrics.poolAddress ? 'Cours du pool principal' : `Pool ${metrics.dexId} · Âge : ${classification.poolAgeLabel}`}
               </span>
             )}
           </div>
@@ -1160,7 +1161,7 @@ export function TokenDetailPage({
             <div id="token-pnl-panel">
             <TokenPnlPanel
               holding={holding}
-              poolAddress={metrics?.poolAddress ?? null}
+              poolAddress={metrics?.chartPoolAddress ?? metrics?.poolAddress ?? null}
               pnl={pnl}
               costBasisEntry={costBasisEntry}
               onSaveCostBasis={(avg, src, txCount) =>

@@ -9,6 +9,7 @@ export interface OnChainTokenMetrics {
   chain: ActiveChainId;
   address: string;
   poolAddress: string | null;
+  chartPoolAddress?: string | null;
   dexId: string | null;
   dexScreenerUrl: string | null;
   geckoTerminalUrl: string | null;

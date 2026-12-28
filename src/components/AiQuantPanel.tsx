@@ -337,10 +337,12 @@ export function AiQuantPanel({
     try {
       const payload = buildPayload();
       // Toujours en bougies journalières, quel que soit le graphique affiché.
-      if (metrics?.poolAddress && livePriceUsd > 0) {
+      const chartPool = metrics?.chartPoolAddress ?? metrics?.poolAddress;
+      if (chartPool && livePriceUsd > 0) {
         const daily = await fetchGeckoTerminalOhlcv({
           chain: holding.chain,
-          poolAddress: metrics.poolAddress,
+          poolAddress: chartPool,
+          tokenAddress: holding.address,
           timeframe: 'day',
           aggregate: 1,
           limit: 180,
@@ -543,7 +545,7 @@ export function AiQuantPanel({
   const planState = useLongTermPlan({
     holding,
     allHoldings,
-    poolAddress: metrics?.poolAddress ?? null,
+    poolAddress: metrics?.chartPoolAddress ?? metrics?.poolAddress ?? null,
     priceUsd: livePriceUsd,
     walletDataComplete,
   });

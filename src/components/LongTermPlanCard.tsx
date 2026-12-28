@@ -38,7 +38,7 @@ export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, w
       setTrend('inconnue');
       return;
     }
-    fetchGeckoTerminalOhlcv({ chain: holding.chain, poolAddress, timeframe: 'day', aggregate: 1, limit: 220 })
+    fetchGeckoTerminalOhlcv({ chain: holding.chain, poolAddress, tokenAddress: holding.address, timeframe: 'day', aggregate: 1, limit: 220 })
       .then((list) => {
         if (!active) return;
         setCandles(list);
@@ -46,7 +46,7 @@ export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, w
       })
       .catch(() => active && setTrend('inconnue'));
     return () => { active = false; };
-  }, [holding.chain, poolAddress]);
+  }, [holding.chain, holding.address, poolAddress]);
 
   const { values, totalUsd } = bucketValues(allHoldings);
   const rawPlan = walletDataComplete && trend

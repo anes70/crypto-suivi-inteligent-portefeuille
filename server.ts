@@ -10,6 +10,7 @@ import { formatUnits, parseRawTokenAmount } from './src/utils/units';
 import { findPreviousCompletedDailyClose } from './src/services/pnl/historicalPrice';
 import { calculateInboundCostBasisEstimate } from './src/services/pnl/inboundCostBasis';
 import { isExternalInboundTransfer } from './src/services/pnl/transferClassification';
+import { geckoTokenPrice, pairsPricingToken, pickChartPool } from './src/services/onchain/poolSelection';
 import { getUsableDexPairPrice, selectBestDexPairs } from './src/services/portfolio/dexscreenerPairSelection';
 import { mergeCoinStatsWalletBalances } from './src/services/portfolio/coinstatsMerge';
 import type { ChainFetchResult } from './src/types/chain';
@@ -2628,7 +2629,7 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
         const val = dexResult.value;
         dexPairs = Array.isArray(val) ? val : Array.isArray(val?.pairs) ? val.pairs : [];
       }
-      dexPairs = dexPairs
+      dexPairs = pairsPricingToken<any>(chain, address, dexPairs)
         .filter((p) => p && p.chainId === chain)
         .sort((a, b) => (parseNum(b?.liquidity?.usd) ?? -1) - (parseNum(a?.liquidity?.usd) ?? -1));
       const topDexPair = dexPairs[0] || null;
@@ -2695,6 +2696,8 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
         chain,
         address,
         poolAddress,
+        // Le pool du graphique peut différer : il faut un historique long.
+        chartPoolAddress: pickChartPool(geckoPools) || poolAddress,
         dexId: topDexPair?.dexId || null,
         dexScreenerUrl: topDexPair?.url || null,
         geckoTerminalUrl: poolAddress
@@ -2704,7 +2707,7 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
         priceUsd:
           liquidityUsd === 0
             ? null
-            : parseNum(topDexPair?.priceUsd) ?? parseNum(gAttr?.base_token_price_usd),
+            : parseNum(topDexPair?.priceUsd) ?? parseNum(geckoTokenPrice(topGeckoPool, chain, address)),
         priceChange1h:
           parseNum(topDexPair?.priceChange?.h1) ??
           parseNum(gAttr?.price_change_percentage?.h1),
@@ -2752,6 +2755,11 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
       }
       const chain = normalizeActiveChain(rawChain);
       const poolAddress = String(req.body?.poolAddress || '').trim();
+      const tokenAddress = String(req.body?.tokenAddress || '').trim();
+      if (tokenAddress && !(chain === 'solana' ? isValidSolanaAddress(tokenAddress) : isValidEvmAddress(tokenAddress))) {
+        res.status(400).json({ error: 'Adresse de token invalide pour ce réseau.' });
+        return;
+      }
       const rawTimeframe = req.body?.timeframe ?? 'hour';
       const timeframe =
         rawTimeframe === 'day' || rawTimeframe === 'minute' || rawTimeframe === 'hour'
@@ -2782,7 +2790,7 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
       }
 
       const network = chain;
-      const url = `https://api.geckoterminal.com/api/v2/networks/${network}/pools/${poolAddress}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}&currency=usd`;
+      const url = `https://api.geckoterminal.com/api/v2/networks/${network}/pools/${poolAddress}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${limit}&currency=usd${tokenAddress ? `&token=${tokenAddress}` : ''}`;
 
       const gtRes = await fetch(url, {
         headers: { Accept: 'application/json' },
@@ -2846,7 +2854,7 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
         try {
           const gtNetwork = chain;
           const gtRes = await fetch(
-            `https://api.geckoterminal.com/api/v2/networks/${gtNetwork}/pools/${poolAddress}/ohlcv/day?aggregate=1&limit=365&currency=usd`,
+            `https://api.geckoterminal.com/api/v2/networks/${gtNetwork}/pools/${poolAddress}/ohlcv/day?aggregate=1&limit=365&currency=usd&token=${tokenAddress}`,
             { headers: { Accept: 'application/json' } }
           );
           if (gtRes.ok) {

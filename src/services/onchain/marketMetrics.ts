@@ -29,6 +29,7 @@ export async function fetchOnChainTokenMetrics(
 export async function fetchGeckoTerminalOhlcv(params: {
   chain: ActiveChainId;
   poolAddress: string;
+  tokenAddress: string;
   timeframe: 'minute' | 'hour' | 'day';
   aggregate: number;
   limit?: number;
