@@ -56,6 +56,7 @@ export function CoinStatsMarketPanel() {
         <button type="button" onClick={() => void refresh()} disabled={loading} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300 disabled:opacity-50">
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Actualiser
         </button>
+        <span className="text-[10px] text-slate-500">3 crédits si cache expiré</span>
       </div>
       {error ? (
         <p className="text-xs text-amber-600 dark:text-amber-400">{error}</p>
