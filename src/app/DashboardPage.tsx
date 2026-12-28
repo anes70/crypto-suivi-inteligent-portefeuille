@@ -106,6 +106,26 @@ export function DashboardPage({
 
   return (
     <div className="space-y-6">
+      {(!portfolio.walletDataComplete || (portfolio.change24hCoveragePercent > 0 && portfolio.change24hCoveragePercent < 99.9) ||
+        (pnlSummary.trackedTokenCount > 0 && pnlSummary.trackedTokenCount < portfolio.holdings.length)) && (
+        <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 space-y-1">
+          {!portfolio.walletDataComplete && (
+            <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+              Total portefeuille partiel : {portfolio.availableWalletCount ?? '—'}/{portfolio.activeWalletCount ?? activeWalletCount} wallets ont fourni une lecture exploitable.
+            </p>
+          )}
+          {portfolio.change24hCoveragePercent > 0 && portfolio.change24hCoveragePercent < 99.9 && (
+            <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+              Variation 24 h partielle : {portfolio.change24hCoveragePercent.toFixed(1)} % de la valeur du portefeuille est couverte.
+            </p>
+          )}
+          {pnlSummary.trackedTokenCount > 0 && pnlSummary.trackedTokenCount < portfolio.holdings.length && (
+            <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+              PnL latent partiel : {pnlSummary.trackedTokenCount}/{portfolio.holdings.length} positions disposent d’un prix moyen d’achat enregistré.
+            </p>
+          )}
+        </div>
+      )}
       {/* Clean API Key Required State when .env keys are missing */}
       {missingEnvKeys.length > 0 && (
         <ApiKeyRequiredCard
