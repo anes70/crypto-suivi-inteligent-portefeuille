@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import type { AnalyzeTokenPayload } from '../src/types/ai';
-import { assessAnalysisDataQuality, assessAnalysisSourceFreshness, calibrateSpotPriceLevels, coherentZones, validateSpotPriceLevels } from './analyzeRoute';
+import { assessAnalysisDataQuality, assessAnalysisSourceFreshness, calibrateSpotPriceLevels, coherentZones, sanitizeAiReasoningText, validateSpotPriceLevels } from './analyzeRoute';
 
 function payload(): AnalyzeTokenPayload {
   return {
@@ -309,4 +309,14 @@ test('keeps a mid-cap daily stop proportionate and places the zones around it', 
   const zones = coherentZones(levels.stopLossUsd, { minUsd: 98, maxUsd: 100 });
   assert.equal(zones.dangerZone.minUsd, levels.stopLossUsd);
   assert.ok(zones.dangerZone.maxUsd < zones.idealBuyZone.minUsd);
+});
+
+test('rewrites internal field names into readable French reasoning', () => {
+  const result = sanitizeAiReasoningText(
+    'globalTrend baissière ; unrealizedPnlUsd de -12 ; avgBuyPriceUsd de 10.'
+  );
+  assert.match(result, /tendance générale/);
+  assert.match(result, /plus-value ou perte latente en dollars/);
+  assert.match(result, /prix moyen d’achat en dollars/);
+  assert.doesNotMatch(result, /globalTrend|unrealizedPnlUsd|avgBuyPriceUsd/);
 });
