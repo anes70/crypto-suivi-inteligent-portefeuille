@@ -5,6 +5,7 @@ import { ChainAllocationCard } from '../components/ChainAllocationCard';
 import { CoinStatsMarketPanel } from '../components/CoinStatsMarketPanel';
 import { CoinStatsDeFiPanel } from '../components/CoinStatsDeFiPanel';
 import { CoinStatsHistoryPanel } from '../components/CoinStatsHistoryPanel';
+const PortfolioValueChart = lazy(() => import('../components/PortfolioValueChart').then((module) => ({ default: module.PortfolioValueChart })));
 const PortfolioHistoryChart = lazy(() => import('../components/PortfolioHistoryChart').then((module) => ({ default: module.PortfolioHistoryChart })));
 import { TokenTable } from '../components/TokenTable';
 import { classifyTokenMetrics } from '../services/onchain/marketMetrics';
@@ -274,7 +275,15 @@ export function DashboardPage({
 
           <div className="mt-5">
             <Suspense fallback={<div className="h-[170px] rounded-lg border border-dashed border-slate-200 dark:border-slate-800" aria-label="Chargement du graphique historique" />}>
-              <PortfolioHistoryChart snapshots={snapshots} theme={theme} />
+              {apiConfig?.coinstatsConfigured && activeWalletCount > 0 ? (
+                <PortfolioValueChart
+                  wallets={wallets.filter((w) => selectedChain === 'all' || w.chain === selectedChain)}
+                  snapshots={snapshots}
+                  theme={theme}
+                />
+              ) : (
+                <PortfolioHistoryChart snapshots={snapshots} theme={theme} />
+              )}
             </Suspense>
             {portfolio.unpricedTokenCount === 0 && snapshots.some((snapshot) => snapshot.isPartial) && (
               <p className="mt-2 text-[11px] text-amber-600 dark:text-amber-400">

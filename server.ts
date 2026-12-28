@@ -2288,6 +2288,39 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
     }
   });
 
+  // Valeur du wallet dans le temps (40 crédits CoinStats par appel : gardée 15 minutes).
+  const walletChartCache = new Map<string, { timestamp: number; result: unknown[] }>();
+  app.post('/api/coinstats/wallet/chart', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const context = getCoinStatsWalletContext(req, res);
+    if (!context) return;
+    const range = typeof req.body?.range === 'string' ? req.body.range : '1m';
+    if (!['24h', '1w', '1m', '3m', '6m', '1y', 'all'].includes(range)) {
+      res.status(400).json({ error: 'Période invalide.' });
+      return;
+    }
+    const cacheKey = `${context.connectionId}:${context.address}:${range}`;
+    const cached = walletChartCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < 15 * 60_000) {
+      res.json({ result: cached.result });
+      return;
+    }
+    try {
+      const url = new URL('https://api.coinstats.app/v1/wallet/chart');
+      url.searchParams.set('address', context.address);
+      url.searchParams.set('connectionId', context.connectionId);
+      url.searchParams.set('type', range);
+      url.searchParams.set('currency', 'USD');
+      const data: any = await readCoinStatsJson(url, context.apiKey);
+      const result = Array.isArray(data?.result) ? data.result : [];
+      if (result.length) walletChartCache.set(cacheKey, { timestamp: Date.now(), result });
+      res.json({ result });
+    } catch (error: any) {
+      res.status(error?.status || 502).json({ error: error?.message || 'Historique du portefeuille indisponible.' });
+    }
+  });
+
   // Credit usage is free and lets Meridian show a live budget meter.
   app.get('/api/coinstats/usage', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, private');
