@@ -146,15 +146,33 @@ export function TokenTable({
   const cbBtcIds = useMemo(() => new Set(crossChainCbBtc.map((holding) => holding.id)), [crossChainCbBtc]);
   const cbBtcTotalUsd = crossChainCbBtc.reduce((total, holding) => total + holding.valueUsd, 0);
   const cbBtcPnls = crossChainCbBtc.map((holding) => computeTokenPnl(holding, costBasisMap));
-  const cbBtcCostBasisUsd = cbBtcPnls.every((pnl) => pnl.costBasisUsd !== null)
-    ? cbBtcPnls.reduce((total, pnl) => total + (pnl.costBasisUsd ?? 0), 0)
+  // Keep the cross-chain PMA visible when only some cbBTC positions have
+  // a saved cost basis. The summary remains explicitly marked as partial.
+  const cbBtcTrackedPnls = cbBtcPnls.filter(
+    (pnl) => pnl.costBasisUsd !== null && pnl.unrealizedPnlUsd !== null
+  );
+  const cbBtcCostBasisUsd = cbBtcTrackedPnls.length > 0
+    ? cbBtcTrackedPnls.reduce((total, pnl) => total + (pnl.costBasisUsd ?? 0), 0)
     : null;
-  const cbBtcUnrealizedPnlUsd = cbBtcPnls.every((pnl) => pnl.unrealizedPnlUsd !== null)
-    ? cbBtcPnls.reduce((total, pnl) => total + (pnl.unrealizedPnlUsd ?? 0), 0)
+  const cbBtcTrackedValueUsd = cbBtcTrackedPnls.reduce(
+    (total, pnl) => total + (pnl.currentValueUsd ?? 0),
+    0
+  );
+  const cbBtcTrackedBalance = crossChainCbBtc.reduce((total, holding, index) =>
+    cbBtcPnls[index].costBasisUsd !== null && cbBtcPnls[index].unrealizedPnlUsd !== null
+      ? total + holding.balance
+      : total, 0
+  );
+  const cbBtcAvgBuyPriceUsd = cbBtcTrackedBalance > 0 && cbBtcCostBasisUsd !== null
+    ? cbBtcCostBasisUsd / cbBtcTrackedBalance
+    : null;
+  const cbBtcUnrealizedPnlUsd = cbBtcTrackedPnls.length > 0 && cbBtcCostBasisUsd !== null
+    ? cbBtcTrackedValueUsd - cbBtcCostBasisUsd
     : null;
   const cbBtcRoi = cbBtcCostBasisUsd !== null && cbBtcCostBasisUsd > 0 && cbBtcUnrealizedPnlUsd !== null
     ? (cbBtcUnrealizedPnlUsd / cbBtcCostBasisUsd) * 100
     : null;
+  const cbBtcPmaComplete = cbBtcTrackedPnls.length === crossChainCbBtc.length && crossChainCbBtc.length > 0;
   const cbBtcFavorite = crossChainCbBtc.length > 0 && crossChainCbBtc.every((holding) =>
     metadataMap[makeTokenMetadataKey(holding.chain, holding.address)]?.isFavorite
   );
@@ -461,7 +479,15 @@ export function TokenTable({
                               <div className={`font-mono text-xs font-semibold tabular-nums ${cbBtcUnrealizedPnlUsd >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                                 {cbBtcUnrealizedPnlUsd >= 0 ? '+' : ''}{formatUsd(cbBtcUnrealizedPnlUsd)}
                               </div>
-                              <div className="font-mono text-[10px] text-slate-500">{cbBtcRoi !== null ? formatPercent(cbBtcRoi) : '—'}</div>
+                              <div className="font-mono text-[10px] text-slate-500">
+                                {cbBtcRoi !== null ? formatPercent(cbBtcRoi) : '—'}
+                                {!cbBtcPmaComplete && ` · PMA partiel ${cbBtcTrackedPnls.length}/${crossChainCbBtc.length}`}
+                              </div>
+                              {cbBtcAvgBuyPriceUsd !== null && (
+                                <div className="font-mono text-[10px] text-slate-500">
+                                  PMA {formatTokenPrice(cbBtcAvgBuyPriceUsd)}
+                                </div>
+                              )}
                             </div>
                           ) : <span className="text-[11px] text-slate-400 dark:text-slate-500">PMA à compléter</span>}
                         </td>
