@@ -412,6 +412,18 @@ export function usableStructureLevels(value: unknown, currentPriceUsd: number): 
   return { ...levels, basis: levels.basis.filter((line) => typeof line === 'string').slice(0, 5).map((line) => line.slice(0, 220)) };
 }
 
+export function sanitizeAiReasoningText(value: string): string {
+  return value
+    .replace(/\\bglobalTrend\\b/gi, 'tendance générale')
+    .replace(/\\bunrealizedPnlUsd\\b/gi, 'plus-value ou perte latente en dollars')
+    .replace(/\\bavgBuyPriceUsd\\b/gi, 'prix moyen d’achat en dollars')
+    .replace(/\\bpriceChange24hPct\\b/gi, 'variation du prix sur 24 heures')
+    .replace(/\\bbuyPressurePct\\b/gi, 'pression acheteuse')
+    .replace(/\\bvolume24hUsd\\b/gi, 'volume sur 24 heures en dollars')
+    .replace(/\\bliquidityScore\\b/gi, 'score de liquidité')
+    .replace(/\\bmarketCapUsd\\b/gi, 'capitalisation boursière en dollars');
+}
+
 function normalizeAiOutput(
   parsed: any,
   currentPriceUsd: number,
@@ -446,7 +458,7 @@ function normalizeAiOutput(
   const reasoningRaw: unknown[] = Array.isArray(parsed?.reasoning) ? parsed.reasoning : [];
   const reasoning = reasoningRaw
     .filter((item): item is string => typeof item === 'string')
-    .map((item) => item.trim())
+    .map((item) => sanitizeAiReasoningText(item.trim()))
     .filter((item) => item.length > 0)
     .slice(0, 5);
 
@@ -513,6 +525,8 @@ function buildSystemInstruction(): string {
     'Règles pour les niveaux de prix : tous les prix doivent être des nombres positifs réalistes exprimés en USD et cohérents avec currentPriceUsd, les supports/résistances, les bandes de Bollinger et l’ATR fournis. Pour une position spot sans vente à découvert, la cible et le take-profit doivent être strictement au-dessus du prix actuel, et le stop-loss strictement en dessous.',
     'Si technical.structureLevels est présent, ces niveaux sont déjà calculés sur l’historique journalier du token : recopie-les dans priceLevels sans les modifier et commente-les avec leurs explications.',
     'Règles pour le raisonnement : fournis entre 3 et 5 points factuels précis citant explicitement les chiffres réels reçus (ex: liquidité en $, RSI(14), volume 24h, pression acheteuse %, ROI %, score de sentiment ou buzz).',
+    'N’utilise jamais de noms de variables, de champs JSON ou d’identifiants techniques dans summary ou reasoning (par exemple globalTrend, unrealizedPnlUsd, avgBuyPriceUsd). Reformule toujours en français courant.',
+    'Harmonise les qualificatifs : emploie exactement « risque faible », « risque modéré » ou « risque élevé » ; ne mélange pas ces formulations avec des noms de variables ou des libellés techniques.',
   ].join('\n');
 }
 
