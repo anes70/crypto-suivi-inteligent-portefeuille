@@ -31,11 +31,9 @@ export function isCbBtcHolding(holding: Pick<TokenHolding, 'chain' | 'address'>)
   return false;
 }
 
-/** Returns the canonical cbBTC positions only when both supported chains are present. */
+/** Returns every canonical cbBTC position, including when only one supported chain is held. */
 export function getCrossChainCbBtcHoldings(holdings: TokenHolding[]): TokenHolding[] {
-  const matches = holdings.filter(isCbBtcHolding);
-  const chains = new Set(matches.map((holding) => holding.chain));
-  return chains.has('base') && chains.has('solana') ? matches : [];
+  return holdings.filter(isCbBtcHolding);
 }
 
 type FamilyHolding = Pick<TokenHolding, 'chain' | 'address' | 'isNative'>;
