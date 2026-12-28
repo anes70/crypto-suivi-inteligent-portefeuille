@@ -4,6 +4,8 @@ import {
   ArrowUp,
   ArrowUpDown,
   Bell,
+  ChevronDown,
+  ChevronRight,
   ExternalLink,
   Filter,
   Star,
@@ -12,6 +14,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { makeTokenMetadataKey } from '../services/notes/tokenMetadataStorage';
+import { getCrossChainCbBtcHoldings } from '../services/portfolio/assetFamily';
 import { computeTokenPnl } from '../services/pnl/pnlEngine';
 import type { TokenAlert } from '../types/alerts';
 import type { ActiveChainId } from '../types/chain';
@@ -70,6 +73,7 @@ export function TokenTable({
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string>('all');
   const [minimumValueUsd, setMinimumValueUsd] = useState<'0.01' | '0.10' | '1.00'>('0.01');
+  const [cbBtcExpanded, setCbBtcExpanded] = useState(false);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -137,6 +141,23 @@ export function TokenTable({
     selectedTag,
     metadataMap,
   ]);
+
+  const crossChainCbBtc = useMemo(() => getCrossChainCbBtcHoldings(filteredHoldings), [filteredHoldings]);
+  const cbBtcIds = useMemo(() => new Set(crossChainCbBtc.map((holding) => holding.id)), [crossChainCbBtc]);
+  const cbBtcTotalUsd = crossChainCbBtc.reduce((total, holding) => total + holding.valueUsd, 0);
+  const cbBtcPnls = crossChainCbBtc.map((holding) => computeTokenPnl(holding, costBasisMap));
+  const cbBtcCostBasisUsd = cbBtcPnls.every((pnl) => pnl.costBasisUsd !== null)
+    ? cbBtcPnls.reduce((total, pnl) => total + (pnl.costBasisUsd ?? 0), 0)
+    : null;
+  const cbBtcUnrealizedPnlUsd = cbBtcPnls.every((pnl) => pnl.unrealizedPnlUsd !== null)
+    ? cbBtcPnls.reduce((total, pnl) => total + (pnl.unrealizedPnlUsd ?? 0), 0)
+    : null;
+  const cbBtcRoi = cbBtcCostBasisUsd !== null && cbBtcCostBasisUsd > 0 && cbBtcUnrealizedPnlUsd !== null
+    ? (cbBtcUnrealizedPnlUsd / cbBtcCostBasisUsd) * 100
+    : null;
+  const cbBtcFavorite = crossChainCbBtc.length > 0 && crossChainCbBtc.every((holding) =>
+    metadataMap[makeTokenMetadataKey(holding.chain, holding.address)]?.isFavorite
+  );
 
   const renderSortIcon = (field: SortField) => {
     if (sortField !== field) {
@@ -347,6 +368,8 @@ export function TokenTable({
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70 text-sm">
               {filteredHoldings.map((token) => {
+                const isCrossChainCbBtc = cbBtcIds.has(token.id);
+                if (isCrossChainCbBtc && token.id !== crossChainCbBtc[0]?.id) return null;
                 const hasPrice =
                   token.priceUsd !== null &&
                   Number.isFinite(token.priceUsd) &&
@@ -372,7 +395,67 @@ export function TokenTable({
                 ).length;
 
                 return (
-                  <tr
+                  <>
+                    {isCrossChainCbBtc && (
+                      <tr
+                        key="cbbtc-cross-chain-summary"
+                        onClick={() => setCbBtcExpanded((expanded) => !expanded)}
+                        className="bg-blue-50/50 dark:bg-blue-950/15 hover:bg-blue-50 dark:hover:bg-blue-950/25 transition-colors cursor-pointer"
+                        aria-expanded={cbBtcExpanded}
+                      >
+                        <td className="py-3 pl-5 pr-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                for (const holding of crossChainCbBtc) onToggleFavorite(holding.chain, holding.address);
+                              }}
+                              aria-label={cbBtcFavorite ? 'Retirer cbBTC des favoris sur les deux réseaux' : 'Ajouter cbBTC aux favoris sur les deux réseaux'}
+                              className={`p-1 rounded-md transition-colors cursor-pointer shrink-0 ${cbBtcFavorite ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400 dark:text-slate-600 dark:hover:text-amber-400'}`}
+                            >
+                              <Star className={`w-3.5 h-3.5 ${cbBtcFavorite ? 'fill-current' : ''}`} />
+                            </button>
+                            <TokenIcon logoUrl={token.logoUrl} symbol="cbBTC" chain={token.chain} />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-semibold text-slate-900 dark:text-slate-100">cbBTC</span>
+                                <span className="text-xs text-slate-500 dark:text-slate-400">Base + Solana</span>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                <span>{crossChainCbBtc.length} position(s)</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{cbBtcExpanded ? 'Masquer le détail' : 'Afficher le détail'}</span>
+                              </div>
+                            </div>
+                            {cbBtcExpanded ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono text-xs sm:text-sm text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                          {crossChainCbBtc.every((holding) => holding.priceUsd !== null && holding.priceUsd > 0) ? formatTokenPrice(crossChainCbBtc[0].priceUsd) : '—'}
+                        </td>
+                        <td className="py-3 px-3 text-right hidden sm:table-cell whitespace-nowrap font-mono text-xs text-slate-500">
+                          {crossChainCbBtc.every((holding) => holding.priceChange24h !== null) ? formatPercent(crossChainCbBtc[0].priceChange24h) : '—'}
+                        </td>
+                        <td className="py-3 px-3 text-right text-xs text-slate-500">Multi-réseaux</td>
+                        <td className="py-3 px-3 text-right whitespace-nowrap">
+                          <div className="font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">{formatUsd(cbBtcTotalUsd)}</div>
+                          {totalPortfolioUsd > 0 && <div className="mt-0.5 font-mono text-[10px] text-slate-500">{((cbBtcTotalUsd / totalPortfolioUsd) * 100).toFixed(1)}% du portefeuille</div>}
+                        </td>
+                        <td className="py-3 px-3 text-right hidden lg:table-cell whitespace-nowrap">
+                          {cbBtcUnrealizedPnlUsd !== null ? (
+                            <div>
+                              <div className={`font-mono text-xs font-semibold tabular-nums ${cbBtcUnrealizedPnlUsd >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                                {cbBtcUnrealizedPnlUsd >= 0 ? '+' : ''}{formatUsd(cbBtcUnrealizedPnlUsd)}
+                              </div>
+                              <div className="font-mono text-[10px] text-slate-500">{cbBtcRoi !== null ? formatPercent(cbBtcRoi) : '—'}</div>
+                            </div>
+                          ) : <span className="text-[11px] text-slate-400 dark:text-slate-500">PMA à compléter</span>}
+                        </td>
+                        <td className="py-3 pl-3 pr-5 text-right text-[11px] text-blue-600 dark:text-blue-400">Détails réseau</td>
+                      </tr>
+                    )}
+                    {(!isCrossChainCbBtc || cbBtcExpanded) && <tr
                     key={token.id}
                     onClick={() => onSelectToken(token)}
                     className="hover:bg-slate-50/80 dark:hover:bg-slate-800/35 transition-colors cursor-pointer"
@@ -575,7 +658,8 @@ export function TokenTable({
                         )}
                       </div>
                     </td>
-                  </tr>
+                  </tr>}
+                  </>
                 );
               })}
             </tbody>
