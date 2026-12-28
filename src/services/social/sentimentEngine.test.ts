@@ -76,3 +76,17 @@ test('does not turn an empty social feed into neutral 0% sentiment', () => {
   assert.equal(result.neutralPct, null);
   assert.equal(result.negativePct, null);
 });
+
+test('neutral sentiment is the badge when neutral opinions are the majority', () => {
+  const payload = makePayload('Neutral baseline');
+  payload.news = [
+    { ...payload.news[0], id: '1', title: 'Neutral update' },
+    { ...payload.news[0], id: '2', title: 'Routine network update' },
+    { ...payload.news[0], id: '3', title: 'Major partnership launch' },
+    { ...payload.news[0], id: '4', title: 'Protocol exploit warning' },
+  ];
+  const result = analyzeSocialPulse(payload);
+  assert.ok((result.neutralPct ?? 0) > (result.positivePct ?? 0));
+  assert.ok((result.neutralPct ?? 0) > (result.negativePct ?? 0));
+  assert.equal(result.sentimentLabel, 'Neutre');
+});
