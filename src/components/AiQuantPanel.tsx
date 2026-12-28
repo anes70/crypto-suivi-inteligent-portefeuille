@@ -1,4 +1,4 @@
-import { loadDailyCandles } from '../services/analysis/cycleLevels';
+import { getSafeBuyZone, loadDailyCandles } from '../services/analysis/cycleLevels';
 import { getAssetFamily } from '../services/portfolio/assetFamily';
 import { analyzeTechnicalIndicators } from '../utils/indicators';
 import { LongTermPlanCard, useLongTermPlan } from './LongTermPlanCard';
@@ -570,15 +570,26 @@ export function AiQuantPanel({
 
   // Les cases de niveaux suivent le même plan que le verdict.
   const cycle = planState.levels;
-  const buyZone = cycle ? [cycle.buy[1], cycle.buy[0]] : planState.supports.length
-    ? [planState.supports[1] ?? planState.supports[0], planState.supports[0]] : null;
+  const dangerLevel = cycle ? cycle.buy[1] : planState.supports.length
+    ? planState.supports[planState.supports.length - 1] : null;
+  const safeBuy = cycle
+    ? getSafeBuyZone(cycle.buy, dangerLevel, livePriceUsd)
+    : getSafeBuyZone(planState.supports, dangerLevel, livePriceUsd);
+  const fallbackSafeBuy = activeAnalysis
+    ? getSafeBuyZone(
+        [activeAnalysis.priceLevels.idealBuyZone.maxUsd],
+        activeAnalysis.priceLevels.dangerZone.maxUsd,
+        livePriceUsd
+      )
+    : null;
   const levelRows = activeAnalysis && plan ? {
     target: cycle ? cycle.sell[2].price : planState.resistances[0] ?? null,
     takeProfit: plan.action === 'ALLÉGER' ? livePriceUsd : cycle ? cycle.sell[0].price : null,
     stop: plan.bucket === 'OTHER' ? planState.exitLevel ?? null : null,
     stopLabel: plan.bucket === 'OTHER' ? '—' : 'Aucun sur ce plan',
-    buyZone,
-    danger: cycle ? cycle.buy[1] : planState.supports.length ? planState.supports[planState.supports.length - 1] : null,
+    buyZone: safeBuy && !safeBuy.belowDanger ? [safeBuy.minUsd, safeBuy.maxUsd] as [number, number] : null,
+    belowDanger: safeBuy?.belowDanger ?? false,
+    danger: dangerLevel,
   } : null;
 
   return (
@@ -1105,8 +1116,11 @@ export function AiQuantPanel({
                   </div>
                   <div className="text-right font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
                     {!levelRows
-                      ? `${formatTokenPrice(activeAnalysis.priceLevels.idealBuyZone.minUsd)} – ${formatTokenPrice(activeAnalysis.priceLevels.idealBuyZone.maxUsd)}`
-                      : levelRows.buyZone ? `${formatTokenPrice(levelRows.buyZone[0])} – ${formatTokenPrice(levelRows.buyZone[1])}` : '—'}
+                      ? fallbackSafeBuy && !fallbackSafeBuy.belowDanger
+                        ? `${formatTokenPrice(fallbackSafeBuy.minUsd)} – ${formatTokenPrice(fallbackSafeBuy.maxUsd)}`
+                        : fallbackSafeBuy?.belowDanger ? 'Prix actuel sous la zone de danger' : '—'
+                      : levelRows.belowDanger ? 'Prix actuel sous la zone de danger'
+                        : levelRows.buyZone ? `${formatTokenPrice(levelRows.buyZone[0])} – ${formatTokenPrice(levelRows.buyZone[1])}` : '—'}
                   </div>
                 </div>
 
