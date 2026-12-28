@@ -88,7 +88,7 @@ export function CoinStatsDeFiPanel({ wallets }: Props) {
         <button type="button" onClick={() => { forceRefreshRef.current = true; setRefreshNonce((value) => value + 1); }} disabled={loading} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300 disabled:opacity-50">
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Actualiser
         </button>
-        <span className="text-[10px] text-slate-500">Jusqu’à 400 crédits par wallet sans cache</span>
+        <span className="text-[10px] text-slate-500">Actualiser : crédits possibles</span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -107,7 +107,7 @@ export function CoinStatsDeFiPanel({ wallets }: Props) {
           <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">{loading ? 'En cours…' : allCached ? 'Cache local · 1 h' : anyLoaded ? 'Données CoinStats' : 'En attente'}</p>
           <details className="mt-1">
             <summary className="cursor-pointer text-[10px] text-slate-500 dark:text-slate-400">Statut des données</summary>
-            <p className="pt-1 text-[10px] text-slate-500 dark:text-slate-400">400 crédits par portefeuille non mis en cache · {allCached ? 'résultats en cache (1 h)' : 'données actualisées à la demande'}.</p>
+            <p className="pt-1 text-[10px] text-slate-500 dark:text-slate-400">Jusqu’à 400 crédits par portefeuille sans cache · {allCached ? 'résultats en cache (1 h)' : 'données actualisées à la demande'}.</p>
           </details>
         </div>
       </div>
