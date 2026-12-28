@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -395,7 +395,7 @@ export function TokenTable({
                 ).length;
 
                 return (
-                  <>
+                  <Fragment key={token.id}>
                     {isCrossChainCbBtc && (
                       <tr
                         key="cbbtc-cross-chain-summary"
@@ -662,7 +662,7 @@ export function TokenTable({
                       </div>
                     </td>
                   </tr>}
-                  </>
+                  </Fragment>
                 );
               })}
             </tbody>
