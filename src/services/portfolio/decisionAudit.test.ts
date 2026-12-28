@@ -67,6 +67,17 @@ test('corroborates avoid when risk quality or the composite score is very weak',
   );
 });
 
+test('requires a composite score of 35 or lower to corroborate avoid on that basis', () => {
+  assert.equal(
+    auditAiDecision({ ...complete, decision: 'ÉVITER', globalScore: 35 }).status,
+    'corroborated'
+  );
+  assert.equal(
+    auditAiDecision({ ...complete, decision: 'ÉVITER', globalScore: 36 }).status,
+    'contradicted'
+  );
+});
+
 test('evaluates wait and hold labels conservatively', () => {
   assert.equal(
     auditAiDecision({ ...complete, decision: 'ATTENDRE', globalScore: 50 }).status,
