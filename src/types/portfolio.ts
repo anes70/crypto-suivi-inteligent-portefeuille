@@ -64,6 +64,10 @@ export interface PortfolioSummary {
   ignoredTokenCount?: number;
   portfolioDataComplete: boolean;
   walletDataComplete: boolean;
+  /** Active wallets whose balance read returned usable data. */
+  availableWalletCount?: number;
+  /** Number of active wallets included in this aggregation. */
+  activeWalletCount?: number;
   warnings?: string[];
   allocations: ChainAllocation[];
   dustStats: DustFilterStats;
