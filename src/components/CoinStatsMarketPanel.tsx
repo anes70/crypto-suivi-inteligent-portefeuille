@@ -56,7 +56,7 @@ export function CoinStatsMarketPanel() {
         <button type="button" onClick={() => void refresh()} disabled={loading} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300 disabled:opacity-50">
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Actualiser
         </button>
-        <span className="text-[10px] text-slate-500">3 crédits si cache expiré</span>
+        <span className="text-[10px] text-slate-500">Actualiser : crédits possibles</span>
       </div>
       {error ? (
         <p className="text-xs text-amber-600 dark:text-amber-400">{error}</p>
@@ -104,7 +104,7 @@ export function CoinStatsMarketPanel() {
           </div>
           <details className="pt-1">
             <summary className="cursor-pointer text-[10px] text-slate-400">Statut des données</summary>
-            <p className="pt-1 text-[10px] text-slate-400">Source : CoinStats · actualisé {data?.cached ? 'depuis le cache (60 s)' : 'à la demande'} · 3 crédits par actualisation de cache.</p>
+            <p className="pt-1 text-[10px] text-slate-400">Source : CoinStats · actualisé {data?.cached ? 'depuis le cache (60 s)' : 'à la demande'} · coût : 3 crédits lorsque le cache est expiré.</p>
           </details>
         </>
       )}
