@@ -53,6 +53,11 @@ export function CoinStatsHistoryPanel({ wallets }: { wallets: TrackedWallet[] })
       </div>
       {loading && <p role="status" className="text-xs text-slate-500">Lecture chez CoinStats… la première fois peut prendre une minute.</p>}
       {!loading && !days && <p className="text-xs text-slate-500 dark:text-slate-400">Choisis une période pour lire l’historique de tes wallets.</p>}
+      {days && days.length > 0 && included < active.length && (
+        <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+          PnL historique partiel : {included}/{active.length} wallets seulement sont inclus dans ce total.
+        </p>
+      )}
       {days && days.length > 0 && (
         <>
           <p className={`text-lg font-mono font-semibold ${total >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
