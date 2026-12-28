@@ -88,6 +88,7 @@ export function CoinStatsDeFiPanel({ wallets }: Props) {
         <button type="button" onClick={() => { forceRefreshRef.current = true; setRefreshNonce((value) => value + 1); }} disabled={loading} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300 disabled:opacity-50">
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Actualiser
         </button>
+        <span className="text-[10px] text-slate-500">Jusqu’à 400 crédits par wallet sans cache</span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
