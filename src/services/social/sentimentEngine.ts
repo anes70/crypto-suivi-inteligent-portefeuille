@@ -257,8 +257,9 @@ export function analyzeSocialPulse(payload: SocialPulsePayload): SocialPulseAnal
   }
 
   let sentimentLabel: SentimentLabel | null = null;
-  if (positivePct !== null && negativePct !== null) {
-    if (positivePct > negativePct + 10) sentimentLabel = 'Positif';
+  if (positivePct !== null && neutralPct !== null && negativePct !== null) {
+    if (neutralPct >= positivePct && neutralPct >= negativePct) sentimentLabel = 'Neutre';
+    else if (positivePct > negativePct + 10) sentimentLabel = 'Positif';
     else if (negativePct > positivePct + 10) sentimentLabel = 'Négatif';
     else sentimentLabel = 'Neutre';
   }
