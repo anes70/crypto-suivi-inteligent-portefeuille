@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo } from 'react';
 import { ArrowRight, KeyRound, TrendingDown, TrendingUp } from 'lucide-react';
+import { AssetAllocationCard } from '../components/AssetAllocationCard';
 import { ApiKeyRequiredCard } from '../components/ApiKeyRequiredCard';
 import { ChainAllocationCard } from '../components/ChainAllocationCard';
 import { CoinStatsMarketPanel } from '../components/CoinStatsMarketPanel';
@@ -303,6 +304,8 @@ export function DashboardPage({
           />
         </div>
       </div>
+
+      <AssetAllocationCard holdings={portfolio.holdings} />
 
       {/* Portfolio PnL & Risk Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
