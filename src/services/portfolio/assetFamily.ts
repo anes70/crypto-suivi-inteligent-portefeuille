@@ -20,6 +20,24 @@ const CONTRACT_FAMILIES: Record<TokenHolding['chain'], Record<string, AssetFamil
   robinhood: {},
 };
 
+const CBBTC_CONTRACTS: Record<'base' | 'solana', string> = {
+  base: '0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf',
+  solana: 'cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij',
+};
+
+export function isCbBtcHolding(holding: Pick<TokenHolding, 'chain' | 'address'>): boolean {
+  if (holding.chain === 'base') return holding.address.trim().toLowerCase() === CBBTC_CONTRACTS.base;
+  if (holding.chain === 'solana') return holding.address.trim() === CBBTC_CONTRACTS.solana;
+  return false;
+}
+
+/** Returns the canonical cbBTC positions only when both supported chains are present. */
+export function getCrossChainCbBtcHoldings(holdings: TokenHolding[]): TokenHolding[] {
+  const matches = holdings.filter(isCbBtcHolding);
+  const chains = new Set(matches.map((holding) => holding.chain));
+  return chains.has('base') && chains.has('solana') ? matches : [];
+}
+
 type FamilyHolding = Pick<TokenHolding, 'chain' | 'address' | 'isNative'>;
 
 export function getAssetFamily(holding: Partial<FamilyHolding>): AssetFamily | null {
