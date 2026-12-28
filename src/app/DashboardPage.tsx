@@ -106,12 +106,17 @@ export function DashboardPage({
 
   return (
     <div className="space-y-6">
-      {(!portfolio.walletDataComplete || (portfolio.change24hCoveragePercent > 0 && portfolio.change24hCoveragePercent < 99.9) ||
+      {(!portfolio.walletDataComplete || !portfolio.portfolioDataComplete || (portfolio.change24hCoveragePercent > 0 && portfolio.change24hCoveragePercent < 99.9) ||
         (pnlSummary.trackedTokenCount > 0 && pnlSummary.trackedTokenCount < portfolio.holdings.length)) && (
         <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 space-y-1">
           {!portfolio.walletDataComplete && (
             <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
               Total portefeuille partiel : {portfolio.availableWalletCount ?? '—'}/{portfolio.activeWalletCount ?? activeWalletCount} wallets ont fourni une lecture exploitable.
+            </p>
+          )}
+          {!portfolio.portfolioDataComplete && portfolio.unpricedTokenCount > 0 && (
+            <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+              Valorisation partielle : {portfolio.unpricedTokenCount} actif(s) détenu(s) n’ont pas de cours fiable et ne sont pas inclus dans le total USD.
             </p>
           )}
           {portfolio.change24hCoveragePercent > 0 && portfolio.change24hCoveragePercent < 99.9 && (
