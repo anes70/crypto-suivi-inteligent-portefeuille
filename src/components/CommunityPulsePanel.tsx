@@ -365,18 +365,21 @@ export function CommunityPulsePanel({
             )}
           </div>
 
-          {hasFeed && redditNeedsNotice && (
-            <p role="status" className="mx-5 mt-3 text-xs text-slate-500 dark:text-slate-400">
-              {payload.redditStatus === 'cached-fallback' && payload.redditStatusMessage
-                ? payload.redditStatusMessage
-                : 'Reddit est indisponible pour le moment.'}
-            </p>
+          {redditNeedsNotice && (
+            <details className="mx-5 mt-3 rounded-lg border border-slate-200/70 dark:border-slate-800 px-3 py-2">
+              <summary className="cursor-pointer text-xs font-medium text-slate-600 dark:text-slate-300">Statut des données</summary>
+              <p role="status" className="pt-2 text-xs text-slate-500 dark:text-slate-400">
+                {payload.redditStatus === 'cached-fallback' && payload.redditStatusMessage
+                  ? payload.redditStatusMessage
+                  : 'Reddit est indisponible pour le moment.'}
+              </p>
+            </details>
           )}
           {visibleFeed.length === 0 ? (
             <p className="p-5 text-xs text-slate-500 dark:text-slate-400">
               {hasFeed
                 ? 'Aucun élément dans ce filtre.'
-                : `Aucune actualité ni discussion récente trouvée pour ${payload.symbol}.${redditNeedsNotice ? ' Reddit est indisponible pour le moment.' : ''}`}
+                : `Aucune actualité ni discussion récente trouvée pour ${payload.symbol}.`}
             </p>
           ) : (
             <div className="divide-y divide-slate-200/70 dark:divide-slate-800/70 max-h-[680px] overflow-y-auto">
