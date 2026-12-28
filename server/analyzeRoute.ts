@@ -414,14 +414,14 @@ export function usableStructureLevels(value: unknown, currentPriceUsd: number): 
 
 export function sanitizeAiReasoningText(value: string): string {
   return value
-    .replace(/\\bglobalTrend\\b/gi, 'tendance générale')
-    .replace(/\\bunrealizedPnlUsd\\b/gi, 'plus-value ou perte latente en dollars')
-    .replace(/\\bavgBuyPriceUsd\\b/gi, 'prix moyen d’achat en dollars')
-    .replace(/\\bpriceChange24hPct\\b/gi, 'variation du prix sur 24 heures')
-    .replace(/\\bbuyPressurePct\\b/gi, 'pression acheteuse')
-    .replace(/\\bvolume24hUsd\\b/gi, 'volume sur 24 heures en dollars')
-    .replace(/\\bliquidityScore\\b/gi, 'score de liquidité')
-    .replace(/\\bmarketCapUsd\\b/gi, 'capitalisation boursière en dollars');
+    .replace(/\bglobalTrend\b/gi, 'tendance générale')
+    .replace(/\bunrealizedPnlUsd\b/gi, 'plus-value ou perte latente en dollars')
+    .replace(/\bavgBuyPriceUsd\b/gi, 'prix moyen d’achat en dollars')
+    .replace(/\bpriceChange24hPct\b/gi, 'variation du prix sur 24 heures')
+    .replace(/\bbuyPressurePct\b/gi, 'pression acheteuse')
+    .replace(/\bvolume24hUsd\b/gi, 'volume sur 24 heures en dollars')
+    .replace(/\bliquidityScore\b/gi, 'score de liquidité')
+    .replace(/\bmarketCapUsd\b/gi, 'capitalisation boursière en dollars');
 }
 
 function normalizeAiOutput(
