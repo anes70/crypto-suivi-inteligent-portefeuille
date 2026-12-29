@@ -51,7 +51,7 @@ test('monthly DCA preserves 100 dollars when the market price stays flat', () =>
   assert.ok(Math.abs(result.finalUsd - 100) < 1e-8);
 });
 
-test('compares six 1,000 dollar strategies on a flat market without inventing returns', () => {
+test('compares six strategies with the supplied 1,000 dollar capital without inventing returns', () => {
   const comparison = compareCycleStrategies(series(() => 50, 180), 1_000)!;
   assert.equal(comparison.outcomes.length, 6);
   for (const outcome of comparison.outcomes) {
@@ -60,6 +60,21 @@ test('compares six 1,000 dollar strategies on a flat market without inventing re
   }
   assert.ok(comparison.outcomes.find((outcome) => outcome.id === 'support-hold')!.buys > 1);
   assert.ok(comparison.outcomes.find((outcome) => outcome.id === 'dca-hold')!.buys > 1);
+  const firstBuy = comparison.outcomes.find((outcome) => outcome.id === 'buy-hold')!.trades[0];
+  assert.deepEqual({ action: firstBuy.action, priceUsd: firstBuy.priceUsd, amountUsd: firstBuy.amountUsd, units: firstBuy.units }, {
+    action: 'achat', priceUsd: 50, amountUsd: 1_000, units: 20,
+  });
+});
+
+test('records dated sales with their sampled price, proceeds, quantity, and trigger', () => {
+  const comparison = compareCycleStrategies(series((i) => 50 + 45 * Math.sin(i / 8), 400), 100)!;
+  const sale = comparison.outcomes.find((outcome) => outcome.id === 'buy-sell')!.trades.find((trade) => trade.action === 'vente');
+  assert.ok(sale);
+  assert.ok(sale.time > 0);
+  assert.ok(sale.priceUsd >= sale.triggerPriceUsd!);
+  assert.ok(sale.amountUsd > 0);
+  assert.ok(sale.units > 0);
+  assert.ok(sale.reason.includes('Extension historique'));
 });
 
 test('the comparison rejects invalid capital or sale percentages', () => {

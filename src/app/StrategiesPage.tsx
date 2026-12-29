@@ -2,14 +2,15 @@ import { useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, ChartNoAxesCombined, RotateCw } from 'lucide-react';
 import type { ChartPoint } from '../services/analysis/cycleLevels';
 import { loadSellPcts } from '../services/analysis/cycleLevels';
-import { compareCycleStrategies, START_USD, type StrategyComparison } from '../services/analysis/ruleBacktest';
-import { formatPercent, formatUsd } from '../utils/format';
+import { compareCycleStrategies, type StrategyComparison } from '../services/analysis/ruleBacktest';
+import { formatPercent, formatTokenAmount, formatTokenPrice, formatUsd } from '../utils/format';
 
 const ASSETS = [
   { coinId: 'bitcoin', symbol: 'BTC', name: 'Bitcoin' },
   { coinId: 'ethereum', symbol: 'ETH', name: 'Ethereum' },
   { coinId: 'solana', symbol: 'SOL', name: 'Solana' },
 ] as const;
+const COMPARISON_START_USD = 100;
 
 interface AssetRow {
   symbol: string;
@@ -31,7 +32,7 @@ async function compareAsset(asset: (typeof ASSETS)[number], sellPcts: number[]):
     });
     const payload = await response.json().catch(() => null);
     if (!response.ok) throw new Error(payload?.error || 'Historique CoinStats indisponible.');
-    const result = compareCycleStrategies((payload?.points ?? []) as ChartPoint[], START_USD, sellPcts);
+    const result = compareCycleStrategies((payload?.points ?? []) as ChartPoint[], COMPARISON_START_USD, sellPcts);
     return result
       ? { symbol: asset.symbol, name: asset.name, result }
       : { symbol: asset.symbol, name: asset.name, result: null, error: 'Historique trop court pour calculer ces stratégies.' };
@@ -46,10 +47,10 @@ async function compareAsset(asset: (typeof ASSETS)[number], sellPcts: number[]):
 }
 
 function OutcomeValue({ value }: { value: number }) {
-  const isPositive = value >= START_USD;
+  const isPositive = value >= COMPARISON_START_USD;
   const Icon = isPositive ? ArrowUpRight : ArrowDownRight;
   return <span className={`inline-flex items-center gap-0.5 font-mono text-xs font-semibold ${isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-    <Icon className="h-3.5 w-3.5" /> {formatUsd(value)} <span className="text-[10px] font-medium">({formatPercent((value / START_USD - 1) * 100)})</span>
+    <Icon className="h-3.5 w-3.5" /> {formatUsd(value)} <span className="text-[10px] font-medium">({formatPercent((value / COMPARISON_START_USD - 1) * 100)})</span>
   </span>;
 }
 
@@ -68,7 +69,7 @@ export function StrategiesPage() {
   return <div className="space-y-5">
     <header>
       <h1 className="text-lg font-semibold text-slate-900 dark:text-white">Comparatif de stratégies</h1>
-      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Que seraient devenus 1 000 $ sur BTC, ETH ou SOL avec différentes règles d’achat et de vente?</p>
+      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Que seraient devenus {formatUsd(COMPARISON_START_USD)} sur BTC, ETH ou SOL avec différentes règles d’achat et de vente ?</p>
     </header>
 
     <section className="glass-panel rounded-xl p-4 sm:p-5 space-y-3">
@@ -114,6 +115,20 @@ export function StrategiesPage() {
                     <div className={`h-full rounded-full ${isBest ? 'bg-emerald-500' : 'bg-blue-500'}`} style={{ width: `${barWidth}%` }} />
                   </div>
                   <p className="mt-1.5 text-[10px] text-slate-500">{outcome.buys} achat{outcome.buys > 1 ? 's' : ''} · {outcome.sells} vente{outcome.sells > 1 ? 's' : ''} · {formatUsd(outcome.cashUsd)} en espèces à la fin · baisse max {Math.round(outcome.maxDrawdownPct)} %</p>
+                  <details className="mt-2 border-t border-slate-200/70 pt-2 text-[10px] dark:border-slate-800">
+                    <summary className="cursor-pointer font-medium text-blue-600 dark:text-blue-400">Voir les opérations ({outcome.trades.length})</summary>
+                    {outcome.trades.length === 0 ? <p className="mt-2 text-slate-500">Aucune opération déclenchée sur cette période.</p> : <ol className="mt-2 max-h-64 space-y-2 overflow-y-auto">
+                      {outcome.trades.map((trade, index) => <li key={`${trade.time}-${trade.action}-${index}`} className="rounded-md bg-slate-100 p-2 dark:bg-slate-950/70">
+                        <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5">
+                          <strong className={trade.action === 'achat' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>{trade.action === 'achat' ? 'Achat' : 'Vente'} · {new Date(trade.time * 1000).toLocaleDateString('fr-FR')}</strong>
+                          <span className="font-mono text-slate-700 dark:text-slate-200">{formatTokenPrice(trade.priceUsd)} / unité</span>
+                        </div>
+                        <p className="mt-1 text-slate-600 dark:text-slate-300">{formatTokenAmount(trade.units)} unités · {trade.action === 'achat' ? 'investis' : 'encaissés'} : {formatUsd(trade.amountUsd)}</p>
+                        {trade.triggerPriceUsd !== null && <p className="mt-0.5 text-slate-500">Seuil de déclenchement : {formatTokenPrice(trade.triggerPriceUsd)}</p>}
+                        <p className="mt-0.5 text-slate-500">{trade.reason}</p>
+                      </li>)}
+                    </ol>}
+                  </details>
                 </div>;
               })}
             </div>
@@ -123,6 +138,6 @@ export function StrategiesPage() {
       })}
     </section>}
 
-    <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Les règles sont rejouées sur les clôtures hebdomadaires et sur la même période pour les six variantes d’un actif. Aucune règle ne peut savoir à l’avance où sera le vrai sommet. Frais, impôts, spreads et slippage exclus; les résultats passés ne garantissent pas ceux à venir. Simulation uniquement, aucun ordre n’est passé.</p>
+    <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Les règles sont rejouées sur les clôtures hebdomadaires et sur la même période pour les six variantes d’un actif. Les prix et dates détaillés sont les points hebdomadaires retenus par la simulation, pas des exécutions intrajournalières. Aucune règle ne peut savoir à l’avance où sera le vrai sommet. Frais, impôts, spreads et slippage exclus; les résultats passés ne garantissent pas ceux à venir. Simulation uniquement, aucun ordre n’est passé.</p>
   </div>;
 }

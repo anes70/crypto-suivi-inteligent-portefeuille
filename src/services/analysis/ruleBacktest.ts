@@ -97,6 +97,17 @@ export interface StrategyOutcome {
   sells: number;
   cashUsd: number;
   maxDrawdownPct: number;
+  trades: StrategyTrade[];
+}
+
+export interface StrategyTrade {
+  action: 'achat' | 'vente';
+  time: number;
+  priceUsd: number;
+  amountUsd: number;
+  units: number;
+  triggerPriceUsd: number | null;
+  reason: string;
 }
 
 export interface StrategyComparison {
@@ -147,35 +158,40 @@ export function compareCycleStrategies(
     let bought = new Set<number>();
     let peakEquity = startingCapitalUsd;
     let maxDrawdownPct = 0;
-    const buy = (amount: number, price: number) => {
+    const trades: StrategyTrade[] = [];
+    const buy = (amount: number, price: number, time: number, reason: string, triggerPriceUsd: number | null = null) => {
       const spend = Math.min(Math.max(0, amount), cash);
       if (!(spend > 0) || !(price > 0)) return 0;
-      units += spend / price;
+      const purchasedUnits = spend / price;
+      units += purchasedUnits;
       cash -= spend;
       buys += 1;
+      trades.push({ action: 'achat', time, priceUsd: price, amountUsd: spend, units: purchasedUnits, triggerPriceUsd, reason });
       return spend;
     };
 
     for (let i = 0; i < window.length; i += 1) {
       const price = window[i][1];
+      const time = window[i][0];
       if (i === 0) {
-        if (strategy.mode === 'once') buy(startingCapitalUsd, price);
-        else if (strategy.mode === 'support') buy(startingCapitalUsd * 0.2, price);
+        if (strategy.mode === 'once') buy(startingCapitalUsd, price, time, 'Achat initial complet');
+        else if (strategy.mode === 'support') buy(startingCapitalUsd * 0.2, price, time, 'Tranche initiale de 20 %');
       }
 
       if (strategy.mode === 'monthly' && monthKeys[i] !== previousMonth) {
-        buy(startingCapitalUsd / monthCount, price);
+        buy(startingCapitalUsd / monthCount, price, time, 'Achat mensuel DCA');
         previousMonth = monthKeys[i];
       }
 
       if (i % RECOMPUTE_WEEKS === 0) levels = computeCycleLevels(closes.slice(0, start + i));
       if (levels) {
+        const average = levels.average;
         if (price < levels.average) sold.clear();
         if (price > levels.average) bought.clear();
         if (strategy.mode === 'support') {
           levels.buy.forEach((level, index) => {
             if (bought.has(index) || price > level) return;
-            if (buy(startingCapitalUsd * 0.4, price) > 0) bought.add(index);
+            if (buy(startingCapitalUsd * 0.4, price, time, `Repli statistique · ${index === 0 ? '30e' : '15e'} percentile`, level) > 0) bought.add(index);
           });
         }
         if (strategy.takeProfits) {
@@ -183,10 +199,20 @@ export function compareCycleStrategies(
             const pct = sellPcts[index];
             if (sold.has(index) || price < level.price || !(pct > 0) || !(units > 0)) return;
             const amount = units * pct / 100;
-            cash += amount * price;
+            const proceeds = amount * price;
+            cash += proceeds;
             units -= amount;
             sells += 1;
             sold.add(index);
+            trades.push({
+              action: 'vente',
+              time,
+              priceUsd: price,
+              amountUsd: proceeds,
+              units: amount,
+              triggerPriceUsd: level.price,
+              reason: `Extension historique · ${Math.round(level.price / average * 100)} % de la moyenne (${level.higherPct}e percentile) · vente ${pct} % de la position`,
+            });
           });
         }
       }
@@ -206,6 +232,7 @@ export function compareCycleStrategies(
       sells,
       cashUsd: cash,
       maxDrawdownPct,
+      trades,
     };
   });
   return { from: window[0][0], to: window[window.length - 1][0], outcomes };
