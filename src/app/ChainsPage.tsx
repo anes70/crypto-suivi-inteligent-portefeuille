@@ -1,17 +1,21 @@
 import { CheckCircle2, Clock, Layers } from 'lucide-react';
 import { ALL_CHAINS } from '../services/chains/registry';
+import { RevenueTokensCard } from '../components/RevenueTokensCard';
 import type { ApiConfigStatus } from '../types/config';
+import type { PortfolioSummary } from '../types/portfolio';
 
 interface ChainsPageProps {
   apiConfig: ApiConfigStatus | null;
+  portfolio: PortfolioSummary;
   onGoToConfig: () => void;
 }
 
-export function ChainsPage({ apiConfig, onGoToConfig }: ChainsPageProps) {
+export function ChainsPage({ apiConfig, portfolio, onGoToConfig }: ChainsPageProps) {
   const chains = Object.values(ALL_CHAINS);
 
   return (
     <div className="space-y-6">
+      <RevenueTokensCard holdings={portfolio.holdings} walletDataComplete={portfolio.walletDataComplete} />
       <div>
         <h1 className="text-lg font-semibold text-slate-900 dark:text-white">
           Architecture modulaire multi-chaînes

@@ -18,7 +18,7 @@ const SECTION_LABELS: Record<NavSection, string> = {
   dashboard: 'Vue globale',
   wallets: 'Portefeuilles suivis',
   strategies: 'Stratégies',
-  chains: 'Architecture Blockchains',
+  chains: 'À approfondir',
   config: 'Configuration & Clés API',
   legal: 'Mentions légales',
 };

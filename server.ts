@@ -14,6 +14,7 @@ import { chartPoolCandidates, geckoTokenPrice, pairsPricingToken, pickChartPool 
 import { getUsableDexPairPrice, selectBestDexPairs } from './src/services/portfolio/dexscreenerPairSelection';
 import { mergeCoinStatsWalletBalances } from './src/services/portfolio/coinstatsMerge';
 import { parseSolanaTokenAmount, solanaTokenAmountProblem } from './src/services/portfolio/solanaTokenAmount';
+import { rankRevenueTokens } from './src/services/portfolio/revenueTokens';
 import type { ChainFetchResult } from './src/types/chain';
 import { getDecryptedProviderKey, serverKeysAllowed } from './api/keys';
 import authHandler from './api/auth';
@@ -2381,6 +2382,39 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
       res.status(502).json({ error: error?.name === 'TimeoutError'
         ? 'La requête marché CoinStats a expiré.'
         : 'Impossible de récupérer le marché CoinStats.' });
+    }
+  });
+
+  let revenueTokensCache: { timestamp: number; tokens: unknown[] } | null = null;
+  app.post('/api/market/revenue-tokens', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const apiKey = getDecryptedProviderKey(req, 'coinstats');
+    if (!apiKey) {
+      res.status(400).json({ error: 'Connecte-toi et ajoute ta clé CoinStats dans les réglages.' });
+      return;
+    }
+    if (revenueTokensCache && Date.now() - revenueTokensCache.timestamp < 6 * 60 * 60_000) {
+      res.json({ tokens: revenueTokensCache.tokens });
+      return;
+    }
+    try {
+      const llama = async (path: string) => {
+        const response = await fetch(`https://api.llama.fi${path}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20_000) });
+        if (!response.ok) throw new Error(`DefiLlama indisponible (HTTP ${response.status}).`);
+        return response.json() as Promise<any>;
+      };
+      const [overview, protocols, ...pages] = await Promise.all([
+        llama('/overview/fees?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true&dataType=dailyRevenue'),
+        llama('/protocols'),
+        ...[1, 2, 3].map((page) => readCoinStatsJson(new URL(`https://api.coinstats.app/v1/coins?limit=100&page=${page}&currency=USD`), apiKey) as Promise<any>),
+      ]);
+      const tokens = rankRevenueTokens(overview?.protocols ?? [], Array.isArray(protocols) ? protocols : [], pages.flatMap((page: any) => page?.result ?? []));
+      if (tokens.length === 0) throw new Error('Les données reçues ne permettent aucune suggestion fiable.');
+      revenueTokensCache = { timestamp: Date.now(), tokens };
+      res.json({ tokens });
+    } catch (error: any) {
+      res.status(502).json({ error: error?.message || 'Recherche indisponible.' });
     }
   });
 
