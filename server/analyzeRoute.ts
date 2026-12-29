@@ -388,15 +388,21 @@ export function calibrateSpotPriceLevels(
   };
 }
 
-/** Keeps the buy zone above the stop-loss and the danger zone below the buy zone. */
+/**
+ * Keeps the buy zone above the stop-loss, strictly below the current price, and the
+ * danger zone strictly below the buy zone, so a stored analysis can never contain a
+ * buy zone above the price it was generated at.
+ */
 export function coherentZones(
+  currentPriceUsd: number,
   stopLossUsd: number,
   buy: { minUsd: number; maxUsd: number },
 ) {
-  const minUsd = Math.max(buy.minUsd, stopLossUsd * 1.03);
-  const idealBuyZone = { minUsd, maxUsd: Math.max(buy.maxUsd, minUsd) };
+  const flooredMinUsd = Math.max(buy.minUsd, stopLossUsd * 1.03);
+  const maxUsd = Math.min(Math.max(buy.maxUsd, flooredMinUsd), currentPriceUsd);
+  const idealBuyZone = { minUsd: Math.min(flooredMinUsd, maxUsd), maxUsd };
   // The danger zone is the approach to the stop-loss, not a band just under the current price.
-  const dangerZone = { minUsd: stopLossUsd, maxUsd: Math.max(stopLossUsd, Math.min(stopLossUsd * 1.06, minUsd * 0.995)) };
+  const dangerZone = { minUsd: stopLossUsd, maxUsd: Math.max(stopLossUsd, Math.min(stopLossUsd * 1.06, idealBuyZone.minUsd * 0.995)) };
   return { idealBuyZone, dangerZone };
 }
 
@@ -473,7 +479,7 @@ function normalizeAiOutput(
   return {
     id: randomUUID(),
     decision: normalizeDecision(parsed?.decision),
-    summary: parsed.summary.trim(),
+    summary: sanitizeAiReasoningText(parsed.summary.trim()),
     scores: {
       confidence: Math.min(
         requireScore(parsed?.scores?.confidence, 'confidence'),
@@ -489,6 +495,7 @@ function normalizeAiOutput(
       takeProfitUsd,
       stopLossUsd,
       ...coherentZones(
+        currentPriceUsd,
         stopLossUsd,
         structure?.idealBuyZone ?? { minUsd: Math.min(rawBuyMin, rawBuyMax), maxUsd: Math.max(rawBuyMin, rawBuyMax) },
       ),
@@ -522,7 +529,7 @@ function buildSystemInstruction(): string {
     '- VENDRE : dégradation technique nette + pression vendeuse + perte de support clé.',
     '- ATTENDRE : signaux mixtes ou manque de catalyseur avant d’engager davantage de capital.',
     '- ÉVITER : liquidité critique, déséquilibre vendeur sévère ou profil de risque extrême.',
-    'Règles pour les niveaux de prix : tous les prix doivent être des nombres positifs réalistes exprimés en USD et cohérents avec currentPriceUsd, les supports/résistances, les bandes de Bollinger et l’ATR fournis. Pour une position spot sans vente à découvert, la cible et le take-profit doivent être strictement au-dessus du prix actuel, et le stop-loss strictement en dessous.',
+    'Règles pour les niveaux de prix : tous les prix doivent être des nombres positifs réalistes exprimés en USD et cohérents avec currentPriceUsd, les supports/résistances, les bandes de Bollinger et l’ATR fournis. Pour une position spot sans vente à découvert, la cible et le take-profit doivent être strictement au-dessus du prix actuel, et le stop-loss strictement en dessous. La zone d’achat idéale (idealBuyZone) doit se situer entièrement sous le prix actuel : minUsd et maxUsd strictement inférieurs à currentPriceUsd.',
     'Si technical.structureLevels est présent, ces niveaux sont déjà calculés sur l’historique journalier du token : recopie-les dans priceLevels sans les modifier et commente-les avec leurs explications.',
     'Règles pour le raisonnement : fournis entre 3 et 5 points factuels précis citant explicitement les chiffres réels reçus (ex: liquidité en $, RSI(14), volume 24h, pression acheteuse %, ROI %, score de sentiment ou buzz).',
     'N’utilise jamais de noms de variables, de champs JSON ou d’identifiants techniques dans summary ou reasoning (par exemple globalTrend, unrealizedPnlUsd, avgBuyPriceUsd). Reformule toujours en français courant.',
