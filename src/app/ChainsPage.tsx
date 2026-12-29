@@ -164,7 +164,17 @@ export function ChainsPage({ apiConfig, portfolio, onGoToConfig }: ChainsPagePro
             </article>;
           })}
         </div>}
-        <p className="mt-3 text-xs leading-relaxed text-slate-500">La liste exclut les symboles et noms déjà détenus, les stablecoins courants et les expositions BTC/ETH/SOL déjà présentes sous forme reconnue. Les scores et cours sont ceux de CoinStats; Meridian ne les audite pas. Cette présélection ne vérifie pas l’activité réelle du protocole, les investisseurs, les déblocages datés ni les audits du contrat. Ouvre les sources du projet et vérifie ces points avant toute décision. Aucun ordre n’est passé.</p>
+        {research.excluded.length > 0 && <details className="mt-4 rounded-lg border border-slate-200 dark:border-slate-800">
+          <summary className="cursor-pointer px-3 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200">Pourquoi certains tokens ont été écartés ({research.excluded.length})</summary>
+          <ul className="space-y-2 border-t border-slate-200 px-3 py-3 dark:border-slate-800">
+            {research.excluded.slice(0, 12).map((token) => <li key={token.id} className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              <span className="font-semibold text-slate-800 dark:text-slate-100">{token.symbol} · {token.name}{token.rank ? ` · rang #${token.rank}` : ''}</span>
+              <ul className="mt-0.5 list-disc pl-4">{token.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+            </li>)}
+            {research.excluded.length > 12 && <li className="text-xs text-slate-500">12 premiers affichés, classés par rang CoinStats.</li>}
+          </ul>
+        </details>}
+        <p className="mt-3 text-xs leading-relaxed text-slate-500">La liste exclut les actifs ayant le même nom normalisé, le même contrat ou une équivalence BTC/ETH/SOL reconnue; un ticker seul ne suffit pas à identifier un token. Les stablecoins courants sont écartés. Les scores et cours sont ceux de CoinStats; Meridian ne les audite pas. Cette présélection ne vérifie pas l’activité réelle du protocole, les investisseurs, les déblocages datés ni les audits du contrat. Ouvre les sources du projet et vérifie ces points avant toute décision. Aucun ordre n’est passé.</p>
       </div>}
     </section>
 

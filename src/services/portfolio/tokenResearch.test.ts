@@ -73,6 +73,7 @@ test('excludes the same project when its exact contract appears on another chain
     holding({ id: 'base:hype', chain: 'base', address: 'canonical-hype-contract', symbol: 'WHYPE', name: 'Wrapped HYPE' }),
   ], ...complete, marketCoins: [coin({ id: 'hyperliquid', name: 'Hyperliquid', symbol: 'HYPE', rank: 9, contractAddresses: ['canonical-hype-contract'] })] });
   assert.equal(result.candidates.length, 0);
+  assert.match(result.excluded[0].reasons[0], /nom, contrat ou équivalence connue/);
 });
 
 test('scores research from risk, liquidity, market cap, and 7-day plus 1-month data', () => {
@@ -87,7 +88,7 @@ test('scores research from risk, liquidity, market cap, and 7-day plus 1-month d
 
 test('excludes missing research fields, weak liquidity, high risk, and simultaneous deep drawdowns', () => {
   const result = rankUnheldTokenCandidates({ holdings: [], ...complete, marketCoins: [
-    coin({ id: 'no-risk', name: 'No Risk', symbol: 'NOR', riskScore: null }),
+    coin({ id: 'hyperliquid', name: 'Hyperliquid', symbol: 'HYPE', rank: 9, riskScore: null }),
     coin({ id: 'thin', name: 'Thin', symbol: 'THIN', liquidityScore: 29 }),
     coin({ id: 'risky', name: 'Risky', symbol: 'RSK', riskScore: 71 }),
     coin({ id: 'falling', name: 'Falling', symbol: 'FAL', percentChange7d: -16, percentChange1m: -16 }),
@@ -96,6 +97,10 @@ test('excludes missing research fields, weak liquidity, high risk, and simultane
   ] });
   assert.equal(result.candidates.length, 0);
   assert.match(result.message ?? '', /Aucun token hors portefeuille/);
+  const hype = result.excluded.find((candidate) => candidate.id === 'hyperliquid');
+  assert.ok(hype);
+  assert.equal(hype.rank, 9);
+  assert.deepEqual(hype.reasons, ['Score de risque CoinStats indisponible.']);
 });
 
 test('ranks higher liquidity and lower risk over a short-term price spike', () => {
