@@ -56,7 +56,7 @@ test('excludes tokens already held, including BTC exposure held as cbBTC, and st
     coin({ id: 'alpha', name: 'Alpha', symbol: 'AAA' }),
     coin({ id: 'bitcoin', name: 'Bitcoin', symbol: 'BTC', rank: 1 }),
     coin({ id: 'tether', name: 'Tether', symbol: 'USDT', rank: 3 }),
-    coin({ id: 'new-token', name: 'New Token', symbol: 'NEW', rank: 40 }),
+    coin({ id: 'new-token', name: 'New Token', symbol: 'NEW', rank: 20 }),
   ] });
   assert.deepEqual(result.candidates.map((candidate) => candidate.id), ['new-token']);
 });
@@ -76,24 +76,21 @@ test('excludes the same project when its exact contract appears on another chain
   assert.match(result.excluded[0].reasons[0], /nom, contrat ou équivalence connue/);
 });
 
-test('scores research from risk, liquidity, market cap, and 7-day plus 1-month data', () => {
-  const result = rankUnheldTokenCandidates({ holdings: [], ...complete, marketCoins: [coin({ id: 'new-token', name: 'New Token', symbol: 'NEW', rank: 12, percentChange7d: 9.876 })] });
-  assert.equal(result.candidates.length, 1);
-  assert.equal(result.candidates[0].researchScore, 71);
-  assert.match(result.candidates[0].reasons[0], /qualité de marché 70 %/);
+test('explains the choice with size, risk and liquidity', () => {
+  const result = rankUnheldTokenCandidates({ holdings: [], ...complete, marketCoins: [coin({ id: 'new-token', name: 'New Token', symbol: 'NEW', rank: 12 })] });
+  assert.match(result.candidates[0].reasons[0], /N° 12/);
   assert.match(result.candidates[0].reasons[1], /liquidité 80 \/ 100/);
-  assert.match(result.candidates[0].reasons[2], /1 mois/);
   assert.match(result.candidates[0].cautions[0], /Volatilité/);
 });
 
-test('excludes missing research fields, weak liquidity, high risk, and simultaneous deep drawdowns', () => {
+test('excludes missing research fields, weak liquidity, high risk, small size and copies of other assets', () => {
   const result = rankUnheldTokenCandidates({ holdings: [], ...complete, marketCoins: [
     coin({ id: 'hyperliquid', name: 'Hyperliquid', symbol: 'HYPE', rank: 9, riskScore: null }),
     coin({ id: 'thin', name: 'Thin', symbol: 'THIN', liquidityScore: 29 }),
     coin({ id: 'risky', name: 'Risky', symbol: 'RSK', riskScore: 71 }),
-    coin({ id: 'falling', name: 'Falling', symbol: 'FAL', percentChange7d: -16, percentChange1m: -16 }),
+    coin({ id: 'wsteth', name: 'Wrapped stETH', symbol: 'WSTETH' }),
     coin({ id: 'unknown', name: 'Unknown', symbol: 'UNK', marketCapUsd: null }),
-    coin({ id: 'outside', name: 'Outside top 100', symbol: 'OUT', rank: 101 }),
+    coin({ id: 'outside', name: 'Outside top 30', symbol: 'OUT', rank: 31 }),
   ] });
   assert.equal(result.candidates.length, 0);
   assert.match(result.message ?? '', /Aucun token hors portefeuille/);
@@ -103,12 +100,12 @@ test('excludes missing research fields, weak liquidity, high risk, and simultane
   assert.deepEqual(hype.reasons, ['Score de risque CoinStats indisponible.']);
 });
 
-test('ranks higher liquidity and lower risk over a short-term price spike', () => {
+test('orders by market size, not by a short-term price spike', () => {
   const result = rankUnheldTokenCandidates({ holdings: [], ...complete, marketCoins: [
-    coin({ id: 'spike', name: 'Spike', symbol: 'SPK', liquidityScore: 35, marketCapScore: 50, riskScore: 65, percentChange7d: 60, percentChange1m: -4 }),
-    coin({ id: 'quality', name: 'Quality', symbol: 'QLT', liquidityScore: 85, marketCapScore: 78, riskScore: 18, percentChange7d: 4, percentChange1m: 10 }),
+    coin({ id: 'spike', name: 'Spike', symbol: 'SPK', rank: 25, percentChange7d: 60 }),
+    coin({ id: 'big', name: 'Big', symbol: 'BIG', rank: 5, percentChange7d: -20, percentChange1m: -20 }),
   ] });
-  assert.deepEqual(result.candidates.map((candidate) => candidate.id), ['quality', 'spike']);
+  assert.deepEqual(result.candidates.map((candidate) => candidate.id), ['big', 'spike']);
 });
 
 test('does not claim that a token is unheld when any wallet read or portfolio price is incomplete', () => {
@@ -127,11 +124,9 @@ test('limits the discovery list to five even when more market assets qualify', (
     name: `Token ${index}`,
     symbol: `T${index}`,
     rank: index + 1,
-    percentChange7d: 8 + index,
-    liquidityScore: 80 + index,
   }));
   const result = rankUnheldTokenCandidates({ holdings: [], ...complete, marketCoins });
   assert.equal(result.candidates.length, 5);
   assert.equal(new Set(result.candidates.map((candidate) => candidate.symbol)).size, 5);
-  assert.deepEqual(result.candidates.map((candidate) => candidate.researchScore), [...result.candidates.map((candidate) => candidate.researchScore)].sort((a, b) => b - a));
+  assert.deepEqual(result.candidates.map((candidate) => candidate.rank), [1, 2, 3, 4, 5]);
 });

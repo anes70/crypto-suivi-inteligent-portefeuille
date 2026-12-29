@@ -90,7 +90,7 @@ export function ChainsPage({ apiConfig, portfolio, onGoToConfig }: ChainsPagePro
   return <div className="mx-auto w-full max-w-5xl space-y-5">
     <header>
       <h1 className="text-xl font-semibold text-slate-900 dark:text-white">Découvrir des tokens absents du portefeuille</h1>
-      <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">Une présélection chiffrée des actifs absents de ton portefeuille : qualité du marché, risque, liquidité, valorisation et tendance sur plusieurs périodes. Jusqu’à cinq résultats, ou aucun si les données ne justifient pas de piste.</p>
+      <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">Les plus grosses cryptos du marché que tu ne détiens pas, après avoir écarté les plus risquées et les moins liquides. Ce n’est pas un conseil d’achat : rien ici ne dit lesquelles vont monter.</p>
     </header>
 
     <section className="glass-panel rounded-xl p-4 sm:p-5">
@@ -99,7 +99,7 @@ export function ChainsPage({ apiConfig, portfolio, onGoToConfig }: ChainsPagePro
           <div className="rounded-lg bg-blue-500/10 p-2.5 text-blue-600 dark:text-blue-400"><Search className="h-4 w-4" /></div>
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Présélection marché et risque · CoinStats</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">La méthode exige des données complètes, un rang ≤ 100, une liquidité ≥ 30/100 et un risque ≤ 70/100. Elle écarte aussi les tokens en baisse de plus de 15 % sur 7 jours et 1 mois. Le score classe les survivants : qualité du marché 70 % (liquidité, capitalisation, risque) et tendance 30 % (7 jours et 1 mois, plafonnée). Une forte hausse récente ne peut donc pas gagner à elle seule. Ce sont des métriques de marché CoinStats, pas une analyse indépendante de l’équipe, du produit ou des revenus du projet.</p>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">Il faut être dans les 30 plus grosses, avec une liquidité d’au moins 30/100 et un risque d’au plus 70/100 (scores CoinStats). Les stablecoins et les copies d’un autre actif (wrapped, staking) sont écartés. Le classement suit la taille du marché, pas la hausse récente. Pour le long terme, ton plan reste BTC, ETH et SOL ; tout autre token compte dans ta part « autres ».</p>
           </div>
         </div>
         <button type="button" onClick={() => void findCandidates()} disabled={loading || !canSearch} className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50">
@@ -134,7 +134,7 @@ export function ChainsPage({ apiConfig, portfolio, onGoToConfig }: ChainsPagePro
                   {isSelected ? 'À étudier' : 'Ajouter à l’étude'}
                 </button>
               </div>
-              <p className="mt-3 rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-xs text-slate-700 dark:text-slate-200"><strong>Score de présélection : {candidate.researchScore}/100.</strong> Ce score sert uniquement à ordonner les actifs qui passent les critères.</p>
+
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <div className="rounded-lg bg-white/80 px-3 py-2 dark:bg-slate-950/70"><span className="block text-[11px] text-slate-500">Cours CoinStats</span><span className="mt-0.5 block truncate font-mono text-sm font-semibold text-slate-900 dark:text-white">{formatTokenPrice(candidate.priceUsd)}</span></div>
                 <div className="rounded-lg bg-white/80 px-3 py-2 dark:bg-slate-950/70"><span className="block text-[11px] text-slate-500">Variation 7 jours</span><span className={`mt-0.5 block truncate font-mono text-sm font-semibold ${candidate.percentChange7d! >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>{formatPercent(candidate.percentChange7d)}</span></div>
