@@ -534,7 +534,6 @@ export default function App() {
           {activeSection === 'chains' && (
             <ChainsPage
               apiConfig={apiConfig}
-              portfolio={portfolio}
               onGoToConfig={() => setActiveSection('config')}
             />
           )}
