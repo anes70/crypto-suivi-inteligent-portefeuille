@@ -110,7 +110,7 @@ export function DashboardPage({
 
   return (
     <div className="space-y-6">
-      <TodayPlanCard holdings={portfolio.holdings} totalUsd={portfolio.totalValueUsd} walletDataComplete={portfolio.portfolioDataComplete} />
+      <TodayPlanCard holdings={portfolio.holdings} totalUsd={portfolio.totalValueUsd} walletDataComplete={portfolio.walletDataComplete} unpricedTokenCount={portfolio.unpricedTokenCount} />
       {(!portfolio.walletDataComplete || !portfolio.portfolioDataComplete || (portfolio.change24hCoveragePercent > 0 && portfolio.change24hCoveragePercent < 99.9) ||
         (pnlSummary.trackedTokenCount > 0 && pnlSummary.trackedTokenCount < significantCount)) && (
         <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 space-y-1">
@@ -154,7 +154,10 @@ export function DashboardPage({
 
       {/* Optional Robinhood fallback; no alert because CoinStats remains primary. */}
       {apiConfig && !apiConfig.coinstatsConfigured && !apiConfig.robinhoodAlchemyConfigured && (
-        <p className="text-[11px] text-slate-500 dark:text-slate-400">Secours Alchemy Robinhood Chain facultatif, utile uniquement si CoinStats est indisponible.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <span>Secours Alchemy Robinhood Chain facultatif.</span>
+          <button type="button" onClick={onGoToConfig} className="underline underline-offset-2 cursor-pointer">Configurer</button>
+        </div>
       )}
 
       {apiConfig?.coinstatsConfigured && <CoinStatsMarketPanel />}

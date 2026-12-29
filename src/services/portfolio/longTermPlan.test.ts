@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { TokenHolding } from '../../types/portfolio';
-import { areValidTargets, buildLongTermPlan, dailyTrend, DEFAULT_TARGETS, planSteps, rebalanceSellPrice } from './longTermPlan';
+import { areValidTargets, buildLongTermPlan, canCalculateLongTermPlan, dailyTrend, DEFAULT_TARGETS, planSteps, rebalanceSellPrice } from './longTermPlan';
 
 const h = (address: string, valueUsd: number, symbol = 'X', isNative = false) =>
   ({ chain: 'solana', address, valueUsd, symbol, isNative, liquidityUsd: null, fdv: null }) as TokenHolding;
@@ -41,6 +41,11 @@ test('an unknown trend never suggests a dollar amount', () => {
   assert.equal(plan.action, 'ATTENDRE');
   assert.equal(plan.trancheUsd, 0);
   assert.match(plan.reasons.at(-1) || '', /Historique de tendance indisponible/);
+});
+
+test('only an unreadable wallet blocks the plan; unrelated unpriced assets do not enter this gate', () => {
+  assert.equal(canCalculateLongTermPlan(true), true);
+  assert.equal(canCalculateLongTermPlan(false), false);
 });
 
 test('buy steps go down in price, and the sell price is where the target is exceeded', () => {

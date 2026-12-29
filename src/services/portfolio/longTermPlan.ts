@@ -56,6 +56,10 @@ export function bucketValues(holdings: TokenHolding[]) {
 
 export type Trend = 'haussière' | 'baissière' | 'neutre' | 'inconnue';
 
+export function canCalculateLongTermPlan(walletDataComplete: boolean): boolean {
+  return walletDataComplete;
+}
+
 export function dailyTrend(candles: OhlcvCandle[]): Trend {
   const closes = [...candles].sort((a, b) => a.time - b.time).map((c) => c.close).filter((c) => c > 0);
   if (closes.length < 50) return 'inconnue';

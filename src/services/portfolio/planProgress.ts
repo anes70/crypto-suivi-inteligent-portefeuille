@@ -1,9 +1,17 @@
+import { getAssetFamily } from './assetFamily';
+import type { TokenHolding } from '../../types/portfolio';
+
 export interface PlanProgressEntry {
   completedAt: string;
 }
 
 export type PlanProgress = Record<string, PlanProgressEntry>;
 export const PLAN_PROGRESS_KEY = 'meridian.plan_progress.v1';
+
+export function progressTokenKey(holding: Pick<TokenHolding, 'chain' | 'address' | 'isNative'>): string {
+  const family = getAssetFamily(holding);
+  return family ? `family:${family}` : `${holding.chain}:${holding.address}`;
+}
 
 export function isValidPlanProgress(value: unknown): value is PlanProgress {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -30,4 +38,35 @@ export function togglePlanStep(progress: PlanProgress, stepId: string, now = new
     return next;
   }
   return { ...progress, [stepId]: { completedAt: now.toISOString() } };
+}
+
+export function clearSellProgress(progress: PlanProgress, tokenKey: string): PlanProgress {
+  const prefix = `${tokenKey}:SELL:`;
+  const kept = Object.fromEntries(Object.entries(progress).filter(([id]) => !id.startsWith(prefix)));
+  return Object.keys(kept).length === Object.keys(progress).length ? progress : kept;
+}
+
+export function clearActionProgress(progress: PlanProgress, tokenKey: string, action: string): PlanProgress {
+  const prefix = `${tokenKey}:${action}:`;
+  const kept = Object.fromEntries(Object.entries(progress).filter(([id]) => !id.startsWith(prefix)));
+  return Object.keys(kept).length === Object.keys(progress).length ? progress : kept;
+}
+
+export function makePlanStepId(input: {
+  tokenKey: string;
+  action: string;
+  bucket: string;
+  targetPct: number;
+  trancheUsd: number;
+  gapUsd: number;
+  step: number;
+  now?: Date;
+}): string {
+  const now = input.now ?? new Date();
+  const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  return `${input.tokenKey}:${input.action}:${month}:${input.bucket}:${input.targetPct}:${input.trancheUsd.toFixed(2)}:${input.gapUsd.toFixed(2)}:${input.step}`;
+}
+
+export function makeCycleSellStepId(tokenKey: string, computedAt: number, higherPct: number): string {
+  return `${tokenKey}:SELL:${computedAt}:${higherPct}`;
 }

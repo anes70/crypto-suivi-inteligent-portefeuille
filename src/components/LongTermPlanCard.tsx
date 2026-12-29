@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { fetchGeckoTerminalOhlcv } from '../services/onchain/marketMetrics';
 import {
-  areValidTargets, bucketValues, buildLongTermPlan, BUCKETS, BUCKET_LABELS,
+  areValidTargets, bucketValues, buildLongTermPlan, canCalculateLongTermPlan, BUCKETS, BUCKET_LABELS,
   dailyTrend, loadTargets, longTermLevels, planSteps, saveTargets, type Targets, type Trend,
 } from '../services/portfolio/longTermPlan';
 import { areValidSellPcts, getSafeBuyZone, loadCycleLevels, loadSellPcts, saveSellPcts, type CycleLevels } from '../services/analysis/cycleLevels';
 import { RuleBacktestCard } from './RuleBacktestCard';
+import { getAssetFamily, sumFamilyValueUsd } from '../services/portfolio/assetFamily';
 import type { OhlcvCandle } from '../types/onchain';
 import type { TokenHolding } from '../types/portfolio';
 import { formatTokenPrice, formatUsd } from '../utils/format';
-import { loadPlanProgress, savePlanProgress, togglePlanStep } from '../services/portfolio/planProgress';
+import { clearActionProgress, clearSellProgress, loadPlanProgress, makeCycleSellStepId, makePlanStepId, progressTokenKey as getProgressTokenKey, savePlanProgress, togglePlanStep } from '../services/portfolio/planProgress';
 
 interface Input {
   holding: TokenHolding;
@@ -51,12 +52,13 @@ export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, w
   }, [holding.chain, holding.address, poolAddress]);
 
   const { values, totalUsd } = bucketValues(allHoldings);
-  const rawPlan = walletDataComplete && trend
+  const rawPlan = canCalculateLongTermPlan(walletDataComplete) && trend
     ? buildLongTermPlan({ holding, holdings: allHoldings, targets, trend })
     : null;
 
   const coinId = rawPlan ? ({ BTC: 'bitcoin', ETH: 'ethereum', SOL: 'solana', OTHER: null } as const)[rawPlan.bucket] : null;
   const tokenKey = `${holding.chain}:${holding.address}`;
+  const progressKey = getProgressTokenKey(holding);
   const [cycle, setCycle] = useState<{ key: string; levels: CycleLevels | null; error: string | null } | null>(null);
   const [refresh, setRefresh] = useState(0);
   const hasPrice = priceUsd > 0;
@@ -96,9 +98,11 @@ export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, w
     : baseSteps;
   const { supports, resistances } = longTermLevels(candles, priceUsd);
   const exitLevel = plan && plan.bucket === 'OTHER' ? supports[0] : undefined;
-  const positionUsd = allHoldings
-    .filter((h) => h.chain === holding.chain && h.address === holding.address)
-    .reduce((sum, h) => sum + (h.valueUsd || 0), 0);
+  const family = getAssetFamily(holding);
+  const positionUsd = family
+    ? sumFamilyValueUsd(allHoldings, family)
+    : allHoldings.filter((h) => h.chain === holding.chain && h.address === holding.address)
+      .reduce((sum, h) => sum + (h.valueUsd || 0), 0);
   const draftTotal = BUCKETS.reduce((sum, b) => sum + (draft[b] || 0), 0);
 
   const apply = (next: Targets) => {
@@ -116,7 +120,7 @@ export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, w
   };
 
   return {
-    tokenKey, targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, levels,
+    tokenKey, progressKey, targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, levels,
     levelsError: current?.error ?? null, levelsLoading: Boolean(coinId) && !current, recalculate: () => setRefresh((n) => n + 1), sellPcts, applySellPct,
     exitLevel, supports, resistances, totalUsd, positionUsd, safeBuyZone,
   };
@@ -138,7 +142,23 @@ export function LongTermPlanCard({ state, priceUsd, walletDataComplete, unpriced
     savePlanProgress(next);
     return next;
   });
-  const { tokenKey, targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, levels, levelsError, levelsLoading, recalculate, sellPcts, applySellPct, exitLevel, totalUsd, positionUsd, safeBuyZone } = state;
+  const { tokenKey, progressKey, targets, draft, apply, useCurrent, draftTotal, trend, plan, steps, levels, levelsError, levelsLoading, recalculate, sellPcts, applySellPct, exitLevel, totalUsd, positionUsd, safeBuyZone } = state;
+  useEffect(() => {
+    if (!levels || !(priceUsd > 0) || priceUsd >= levels.average) return;
+    setProgress((current) => {
+      const next = clearSellProgress(current, progressKey);
+      if (next !== current) savePlanProgress(next);
+      return next;
+    });
+  }, [levels?.computedAt, levels?.average, priceUsd, progressKey]);
+  useEffect(() => {
+    if (!levels || !(priceUsd > 0) || priceUsd < levels.sell[0].price) return;
+    setProgress((current) => {
+      const next = clearActionProgress(current, progressKey, 'RENFORCER');
+      if (next !== current) savePlanProgress(next);
+      return next;
+    });
+  }, [levels?.computedAt, levels?.sell[0]?.price, priceUsd, progressKey]);
   const selling = plan?.action === 'ALLÉGER';
   const status = !plan
     ? 'DONNÉES INSUFFISANTES'
@@ -157,7 +177,7 @@ export function LongTermPlanCard({ state, priceUsd, walletDataComplete, unpriced
         <span className={`text-xs font-semibold ${plan?.action === 'RENFORCER' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>{status}</span>
       </div>
       {!walletDataComplete ? (
-        <p className="text-xs text-amber-600 dark:text-amber-400">Données incomplètes ou actif sans cours fiable : aucun montant n’est calculé. Actualise ton portefeuille.</p>
+        <p className="text-xs text-amber-600 dark:text-amber-400">Un wallet n’a pas pu être lu : aucun montant n’est calculé. Actualise ton portefeuille.</p>
       ) : !trend ? (
         <p role="status" className="text-xs text-slate-500">Lecture de la tendance sur plusieurs mois…</p>
       ) : !plan ? (
@@ -211,13 +231,19 @@ export function LongTermPlanCard({ state, priceUsd, walletDataComplete, unpriced
               <p className="text-xs font-semibold text-slate-900 dark:text-white">{plan.action === 'RENFORCER' ? 'Quand acheter' : 'Quand vendre'}</p>
               {steps.map((step) => (
                 <div key={step.months} className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
-                  <span className={progress[`${tokenKey}:${plan.action}:${step.months}`] ? 'font-mono line-through opacity-60' : 'font-mono font-semibold'}>{formatUsd(step.amountUsd)}{' '}
+                  {(() => {
+                    const id = makePlanStepId({ tokenKey: progressKey, action: plan.action, bucket: plan.bucket, targetPct: plan.targetPct, trancheUsd: plan.trancheUsd, gapUsd: plan.gapUsd, step: step.months });
+                    const done = progress[id];
+                    return <>
+                  <span className={done ? 'font-mono line-through opacity-60' : 'font-mono font-semibold'}>{formatUsd(step.amountUsd)}{' '}
                   {step.months === 0
                     ? `maintenant (prix ${formatTokenPrice(priceUsd)})`
                     : step.priceUsd !== null
                       ? `si le prix ${plan.action === 'RENFORCER' ? 'descend' : 'monte'} à ${formatTokenPrice(step.priceUsd)}, sinon dans ${step.months} mois`
-                      : `dans ${step.months} mois`}{progress[`${tokenKey}:${plan.action}:${step.months}`] ? ` · fait le ${new Date(progress[`${tokenKey}:${plan.action}:${step.months}`].completedAt).toLocaleDateString('fr-FR')}` : ''}</span>
-                  <button type="button" onClick={() => toggleStep(`${tokenKey}:${plan.action}:${step.months}`)} className="shrink-0 rounded border border-slate-300 dark:border-slate-700 px-2 py-1 underline cursor-pointer">{progress[`${tokenKey}:${plan.action}:${step.months}`] ? 'Annuler' : 'C’est fait'}</button>
+                      : `dans ${step.months} mois`}{done ? ` · fait le ${new Date(done.completedAt).toLocaleDateString('fr-FR')}` : ''}</span>
+                  <button type="button" onClick={() => toggleStep(id)} className="shrink-0 rounded border border-slate-300 dark:border-slate-700 px-2 py-1 underline cursor-pointer">{done ? 'Annuler' : 'C’est fait'}</button>
+                    </>;
+                  })()}
                 </div>
               ))}
             </div>
@@ -229,10 +255,16 @@ export function LongTermPlanCard({ state, priceUsd, walletDataComplete, unpriced
               <p className="text-xs font-semibold text-slate-900 dark:text-white">Prises de profit sur cette position</p>
               {levels.sell.map((level) => (
                 <div key={level.higherPct} className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-200">
-                  <span className={progress[`${tokenKey}:SELL:${level.higherPct}`] ? 'line-through opacity-60' : ''}>À <span className="font-mono font-semibold">{formatTokenPrice(level.price)}</span> : vendre {level.sellPct} % (environ {formatUsd(positionUsd * level.sellPct / 100)}){priceUsd >= level.price ? ' · atteint' : ''}{progress[`${tokenKey}:SELL:${level.higherPct}`] ? ` · fait le ${new Date(progress[`${tokenKey}:SELL:${level.higherPct}`].completedAt).toLocaleDateString('fr-FR')}` : ''}
+                  {(() => {
+                    const id = makeCycleSellStepId(progressKey, levels.computedAt, level.higherPct);
+                    const done = progress[id];
+                    return <>
+                  <span className={done ? 'line-through opacity-60' : ''}>À <span className="font-mono font-semibold">{formatTokenPrice(level.price)}</span> : vendre {level.sellPct} % (environ {formatUsd(positionUsd * level.sellPct / 100)}){priceUsd >= level.price ? ' · atteint' : ''}{done ? ` · fait le ${new Date(done.completedAt).toLocaleDateString('fr-FR')}` : ''}
                   <span className="block text-[11px] text-slate-500 dark:text-slate-400">Sur {levels.years} ans, le prix n’a été plus haut, comparé à sa moyenne, qu’environ {level.higherPct} % du temps.</span>
                   </span>
-                  <button type="button" onClick={() => toggleStep(`${tokenKey}:SELL:${level.higherPct}`)} className="shrink-0 rounded border border-slate-300 dark:border-slate-700 px-2 py-1 underline cursor-pointer">{progress[`${tokenKey}:SELL:${level.higherPct}`] ? 'Annuler' : 'C’est fait'}</button>
+                  <button type="button" onClick={() => toggleStep(id)} className="shrink-0 rounded border border-slate-300 dark:border-slate-700 px-2 py-1 underline cursor-pointer">{done ? 'Annuler' : 'C’est fait'}</button>
+                    </>;
+                  })()}
                 </div>
               ))}
               <p className="text-[11px] text-slate-500 dark:text-slate-400">

@@ -13,6 +13,7 @@ import { isExternalInboundTransfer } from './src/services/pnl/transferClassifica
 import { geckoTokenPrice, pairsPricingToken, pickChartPool } from './src/services/onchain/poolSelection';
 import { getUsableDexPairPrice, selectBestDexPairs } from './src/services/portfolio/dexscreenerPairSelection';
 import { mergeCoinStatsWalletBalances } from './src/services/portfolio/coinstatsMerge';
+import { parseSolanaTokenAmount, solanaTokenAmountProblem } from './src/services/portfolio/solanaTokenAmount';
 import type { ChainFetchResult } from './src/types/chain';
 import { getDecryptedProviderKey, serverKeysAllowed } from './api/keys';
 import authHandler from './api/auth';
@@ -1724,19 +1725,12 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         const mint = parsed?.mint;
         const tokenAmount = parsed?.tokenAmount;
         if (!mint || !tokenAmount) continue;
-        const rawAmount = tokenAmount.amount;
-        const decimals = Number(tokenAmount.decimals);
-        if (
-          typeof rawAmount !== 'string' ||
-          !/^\\d+$/.test(rawAmount) ||
-          !Number.isInteger(decimals) ||
-          decimals < 0 ||
-          decimals > 255
-        ) {
-          tokenReadWarnings.push(`Métadonnées de solde invalides pour le mint ${mint}.`);
+        const parsedAmount = parseSolanaTokenAmount(tokenAmount);
+        if (!parsedAmount) {
+          tokenReadWarnings.push(`Métadonnées de solde invalides (${solanaTokenAmountProblem(tokenAmount)}) pour le mint ${mint}.`);
           continue;
         }
-        const raw = BigInt(rawAmount);
+        const { raw, decimals } = parsedAmount;
         if (raw <= 0n) continue;
 
         const existing = mintAgg.get(mint);
