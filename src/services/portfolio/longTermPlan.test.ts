@@ -7,7 +7,7 @@ const h = (address: string, valueUsd: number, symbol = 'X', isNative = false) =>
   ({ chain: 'solana', address, valueUsd, symbol, isNative, liquidityUsd: null, fdv: null }) as TokenHolding;
 const CBBTC = 'cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij';
 const holdings = [h(CBBTC, 200), h('native', 700, 'SOL', true), h('alt', 100)];
-const run = (address: string, trend: 'haussière' | 'baissière' = 'haussière', list = holdings) =>
+const run = (address: string, trend: 'haussière' | 'baissière' | 'neutre' | 'inconnue' = 'haussière', list = holdings) =>
   buildLongTermPlan({ holding: { chain: 'solana', address }, holdings: list, targets: DEFAULT_TARGETS, trend })!;
 
 test('under target: says how much to buy now, from the real portfolio', () => {
@@ -34,6 +34,13 @@ test('inside the margin nothing is to be done, and a falling small token is not 
 test('targets must add up to 100 and short history gives no trend', () => {
   assert.equal(areValidTargets({ BTC: 40, ETH: 15, SOL: 35, OTHER: 20 }), false);
   assert.equal(dailyTrend([]), 'inconnue');
+});
+
+test('an unknown trend never suggests a dollar amount', () => {
+  const plan = run(CBBTC, 'inconnue');
+  assert.equal(plan.action, 'ATTENDRE');
+  assert.equal(plan.trancheUsd, 0);
+  assert.match(plan.reasons.at(-1) || '', /Historique de tendance indisponible/);
 });
 
 test('buy steps go down in price, and the sell price is where the target is exceeded', () => {

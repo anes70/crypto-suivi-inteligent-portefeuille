@@ -33,3 +33,13 @@ test('un fichier étranger ou des valeurs invalides sont refusés', () => {
   assert.throws(() => importSettings(store, JSON.stringify({ app: 'meridian-settings', data: { 'meridian.sellpct.v1': [90, 90, 90], '__proto__x': 1 } })));
   assert.equal(store.map.size, 0);
 });
+
+test('la progression des paliers est incluse et validée dans la sauvegarde', () => {
+  const source = memoryStore({
+    'meridian.plan_progress.v1': '{"solana:mint:RENFORCER:0":{"completedAt":"2026-12-29T12:00:00.000Z"}}',
+  });
+  const target = memoryStore();
+  assert.equal(importSettings(target, exportSettings(source)), 1);
+  assert.equal(target.map.get('meridian.plan_progress.v1'), source.map.get('meridian.plan_progress.v1'));
+  assert.throws(() => importSettings(target, JSON.stringify({ app: 'meridian-settings', data: { 'meridian.plan_progress.v1': { x: { completedAt: 'hier' } } } })));
+});

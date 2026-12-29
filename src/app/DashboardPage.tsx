@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo } from 'react';
-import { ArrowRight, KeyRound, TrendingDown, TrendingUp } from 'lucide-react';
+import { TrendingDown, TrendingUp } from 'lucide-react';
 import { AssetAllocationCard } from '../components/AssetAllocationCard';
 import { ApiKeyRequiredCard } from '../components/ApiKeyRequiredCard';
 import { ChainAllocationCard } from '../components/ChainAllocationCard';
@@ -9,6 +9,7 @@ import { CoinStatsHistoryPanel } from '../components/CoinStatsHistoryPanel';
 const PortfolioValueChart = lazy(() => import('../components/PortfolioValueChart').then((module) => ({ default: module.PortfolioValueChart })));
 const PortfolioHistoryChart = lazy(() => import('../components/PortfolioHistoryChart').then((module) => ({ default: module.PortfolioHistoryChart })));
 import { TokenTable } from '../components/TokenTable';
+import { TodayPlanCard } from '../components/TodayPlanCard';
 import { classifyTokenMetrics } from '../services/onchain/marketMetrics';
 import { ASSET_FAMILIES, sumFamilyValueUsd } from '../services/portfolio/assetFamily';
 import { computePortfolioPnlSummary } from '../services/pnl/pnlEngine';
@@ -109,6 +110,7 @@ export function DashboardPage({
 
   return (
     <div className="space-y-6">
+      <TodayPlanCard holdings={portfolio.holdings} totalUsd={portfolio.totalValueUsd} walletDataComplete={portfolio.portfolioDataComplete} />
       {(!portfolio.walletDataComplete || !portfolio.portfolioDataComplete || (portfolio.change24hCoveragePercent > 0 && portfolio.change24hCoveragePercent < 99.9) ||
         (pnlSummary.trackedTokenCount > 0 && pnlSummary.trackedTokenCount < significantCount)) && (
         <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 space-y-1">
@@ -150,29 +152,9 @@ export function DashboardPage({
         />
       )}
 
-      {/* Discreet optional indicator for Robinhood Chain Alchemy API key */}
+      {/* Optional Robinhood fallback; no alert because CoinStats remains primary. */}
       {apiConfig && !apiConfig.coinstatsConfigured && !apiConfig.robinhoodAlchemyConfigured && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg border border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-900/50 text-xs text-slate-600 dark:text-slate-400">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-[#00C805] shrink-0" aria-hidden="true" />
-            <KeyRound className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span className="truncate">
-              Réseau <strong className="font-medium text-slate-800 dark:text-slate-200">Robinhood Chain</strong> prêt : ajoutez{' '}
-              <code className="font-mono text-[11px] text-slate-800 dark:text-slate-200">
-                ROBINHOOD_ALCHEMY_API_KEY
-              </code>{' '}
-              dans <code className="font-mono text-[11px]">.env</code> en secours si CoinStats est indisponible.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onGoToConfig}
-            className="inline-flex items-center gap-1 text-xs font-medium text-slate-800 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <span>Configurer</span>
-            <ArrowRight className="w-3 h-3" />
-          </button>
-        </div>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400">Secours Alchemy Robinhood Chain facultatif, utile uniquement si CoinStats est indisponible.</p>
       )}
 
       {apiConfig?.coinstatsConfigured && <CoinStatsMarketPanel />}

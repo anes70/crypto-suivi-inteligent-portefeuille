@@ -138,7 +138,7 @@ export function ChainAllocationCard({
                       ) : (
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                       )}
-                      <span className="truncate">{alloc.error}</span>
+                      <span className="min-w-0 whitespace-normal break-words">{alloc.error}</span>
                     </div>
                     {alloc.apiKeyMissing && (
                       <button

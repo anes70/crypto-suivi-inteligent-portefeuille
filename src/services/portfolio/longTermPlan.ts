@@ -107,6 +107,11 @@ export function buildLongTermPlan(input: {
   const plan = (action: LongTermPlan['action'], trancheUsd = 0, gapUsd = 0, count = 0): LongTermPlan =>
     ({ action, bucket, currentPct, targetPct, trancheUsd, gapUsd, tranches: count, reasons });
 
+  if (input.trend === 'inconnue') {
+    reasons.push('Historique de tendance indisponible : aucun montant ne peut être proposé.');
+    return plan('ATTENDRE');
+  }
+
   if (Math.abs(gapPct) <= TOLERANCE_PTS) {
     reasons.push(`L’écart reste dans la marge de ${TOLERANCE_PTS} points : aucun ordre à passer.`);
     return plan('CONSERVER');

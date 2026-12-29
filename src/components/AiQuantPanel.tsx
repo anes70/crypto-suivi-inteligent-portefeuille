@@ -547,14 +547,14 @@ export function AiQuantPanel({
     allHoldings,
     poolAddress: metrics?.chartPoolAddress ?? metrics?.poolAddress ?? null,
     priceUsd: livePriceUsd,
-    walletDataComplete,
+    walletDataComplete: walletDataComplete && unpricedTokenCount === 0,
   });
   const plan = planState.plan;
   const planCard = (
     <LongTermPlanCard
       state={planState}
       priceUsd={livePriceUsd}
-      walletDataComplete={walletDataComplete}
+      walletDataComplete={walletDataComplete && unpricedTokenCount === 0}
       unpricedTokenCount={unpricedTokenCount}
       missingAvgPrice={pnl.avgBuyPriceUsd === null}
       onGoToPnl={onGoToPnl}

@@ -6,6 +6,7 @@ import { sanitizeCostBasisMap } from '../pnl/costBasisStorage';
 import { sanitizeTrackedWallets } from '../../utils/storage';
 import { areValidSellPcts } from '../analysis/cycleLevels';
 import { areValidTargets } from '../portfolio/longTermPlan';
+import { isValidPlanProgress } from '../portfolio/planProgress';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'key' | 'length'>;
 
@@ -25,6 +26,7 @@ const FIELDS: Record<string, (value: unknown) => unknown> = {
     : undefined),
   'meridian.token_metadata.v1': (v) => (isObject(v) ? entries(v, (e) => typeof e.tokenAddress === 'string' && Array.isArray(e.tags)) : undefined),
   'meridian.ignored_tokens.v1': (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : undefined),
+  'meridian.plan_progress.v1': (v) => (isValidPlanProgress(v) ? v : undefined),
 };
 
 /** Paliers figés : copiés pour que les deux appareils affichent les mêmes prix. */
