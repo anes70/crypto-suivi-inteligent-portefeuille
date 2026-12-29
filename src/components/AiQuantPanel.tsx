@@ -546,6 +546,7 @@ export function AiQuantPanel({
     holding,
     allHoldings,
     poolAddress: metrics?.chartPoolAddress ?? metrics?.poolAddress ?? null,
+    poolFallbackAddresses: metrics?.chartPoolCandidates,
     priceUsd: livePriceUsd,
     walletDataComplete,
   });

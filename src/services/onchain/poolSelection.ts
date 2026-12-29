@@ -26,3 +26,17 @@ export function pickChartPool(pools: any[], now = Date.now()): string | null {
     : usable.sort((a, b) => reserve(b) - reserve(a))[0];
   return best?.attributes.address ?? null;
 }
+
+/** Puts the usual chart pool first, then offers older token pools as OHLCV fallbacks. */
+export function chartPoolCandidates(pools: any[], now = Date.now()): string[] {
+  const primary = pickChartPool(pools, now);
+  const usable = pools
+    .filter((pool) => typeof pool?.attributes?.address === 'string')
+    .sort((a, b) => {
+      const ageA = Date.parse(a.attributes.pool_created_at) || 0;
+      const ageB = Date.parse(b.attributes.pool_created_at) || 0;
+      return ageA - ageB || (Number(b.attributes.reserve_in_usd) || 0) - (Number(a.attributes.reserve_in_usd) || 0);
+    })
+    .map((pool) => pool.attributes.address as string);
+  return [...new Set([primary, ...usable].filter((address): address is string => Boolean(address)))];
+}

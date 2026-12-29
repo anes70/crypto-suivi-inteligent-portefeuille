@@ -16,6 +16,7 @@ interface Input {
   holding: TokenHolding;
   allHoldings: TokenHolding[];
   poolAddress: string | null;
+  poolFallbackAddresses?: string[];
   priceUsd: number;
   walletDataComplete: boolean;
 }
@@ -26,8 +27,9 @@ const COLORS = {
   CONSERVER: 'border-blue-500/40 text-blue-600 dark:text-blue-400',
   ATTENDRE: 'border-amber-500/40 text-amber-600 dark:text-amber-400',
 };
+const EMPTY_POOL_ADDRESSES: string[] = [];
 
-export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, walletDataComplete }: Input) {
+export function useLongTermPlan({ holding, allHoldings, poolAddress, poolFallbackAddresses = EMPTY_POOL_ADDRESSES, priceUsd, walletDataComplete }: Input) {
   const [targets, setTargets] = useState<Targets>(loadTargets);
   const [draft, setDraft] = useState<Targets>(targets);
   const [trend, setTrend] = useState<Trend | null>(null);
@@ -37,19 +39,35 @@ export function useLongTermPlan({ holding, allHoldings, poolAddress, priceUsd, w
     let active = true;
     setTrend(null);
     setCandles([]);
-    if (!poolAddress) {
+    const candidates = [...new Set([poolAddress, ...poolFallbackAddresses].filter((address): address is string => Boolean(address)))];
+    if (candidates.length === 0) {
       setTrend('inconnue');
       return;
     }
-    fetchGeckoTerminalOhlcv({ chain: holding.chain, poolAddress, tokenAddress: holding.address, timeframe: 'day', aggregate: 1, limit: 220 })
-      .then((list) => {
-        if (!active) return;
-        setCandles(list);
-        setTrend(dailyTrend(list));
-      })
-      .catch(() => active && setTrend('inconnue'));
+    const loadHistory = async () => {
+      let bestHistory: OhlcvCandle[] = [];
+      for (const candidate of candidates) {
+        try {
+          const list = await fetchGeckoTerminalOhlcv({ chain: holding.chain, poolAddress: candidate, tokenAddress: holding.address, timeframe: 'day', aggregate: 1, limit: 220 });
+          if (!active) return;
+          if (list.length > bestHistory.length) bestHistory = list;
+          if (dailyTrend(list) !== 'inconnue') {
+            setCandles(list);
+            setTrend(dailyTrend(list));
+            return;
+          }
+        } catch {
+          // A different pool for the same token may have usable history.
+        }
+      }
+      if (active) {
+        setCandles(bestHistory);
+        setTrend('inconnue');
+      }
+    };
+    void loadHistory();
     return () => { active = false; };
-  }, [holding.chain, holding.address, poolAddress]);
+  }, [holding.chain, holding.address, poolAddress, poolFallbackAddresses]);
 
   const { values, totalUsd } = bucketValues(allHoldings);
   const rawPlan = canCalculateLongTermPlan(walletDataComplete) && trend

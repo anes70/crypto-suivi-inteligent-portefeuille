@@ -57,17 +57,27 @@ function TodayPlanRow({ candidate, totalUsd, walletDataComplete, progress, onTog
 }) {
   const { holding, holdings, positionUsd, label } = candidate;
   const [pool, setPool] = useState<string | null>(null);
+  const [poolFallbackAddresses, setPoolFallbackAddresses] = useState<string[]>([]);
   const [poolResolved, setPoolResolved] = useState(false);
   useEffect(() => {
     let active = true;
     fetchOnChainTokenMetrics(holding.chain, holding.address)
-      .then((metrics) => active && setPool(metrics.chartPoolAddress ?? metrics.poolAddress ?? null))
-      .catch(() => active && setPool(null))
+      .then((metrics) => {
+        if (!active) return;
+        const primary = metrics.chartPoolAddress ?? metrics.poolAddress ?? null;
+        setPool(primary);
+        setPoolFallbackAddresses((metrics.chartPoolCandidates ?? []).filter((address) => address !== primary));
+      })
+      .catch(() => {
+        if (!active) return;
+        setPool(null);
+        setPoolFallbackAddresses([]);
+      })
       .finally(() => active && setPoolResolved(true));
     return () => { active = false; };
   }, [holding.chain, holding.address]);
 
-  const state = useLongTermPlan({ holding, allHoldings: holdings, poolAddress: pool, priceUsd: holding.priceUsd ?? 0, walletDataComplete });
+  const state = useLongTermPlan({ holding, allHoldings: holdings, poolAddress: pool, poolFallbackAddresses, priceUsd: holding.priceUsd ?? 0, walletDataComplete });
   const progressKey = state.progressKey;
   useEffect(() => {
     const price = holding.priceUsd ?? 0;

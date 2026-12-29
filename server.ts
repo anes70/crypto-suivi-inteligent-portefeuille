@@ -10,7 +10,7 @@ import { formatUnits, parseRawTokenAmount } from './src/utils/units';
 import { findPreviousCompletedDailyClose } from './src/services/pnl/historicalPrice';
 import { calculateInboundCostBasisEstimate } from './src/services/pnl/inboundCostBasis';
 import { isExternalInboundTransfer } from './src/services/pnl/transferClassification';
-import { geckoTokenPrice, pairsPricingToken, pickChartPool } from './src/services/onchain/poolSelection';
+import { chartPoolCandidates, geckoTokenPrice, pairsPricingToken, pickChartPool } from './src/services/onchain/poolSelection';
 import { getUsableDexPairPrice, selectBestDexPairs } from './src/services/portfolio/dexscreenerPairSelection';
 import { mergeCoinStatsWalletBalances } from './src/services/portfolio/coinstatsMerge';
 import { parseSolanaTokenAmount, solanaTokenAmountProblem } from './src/services/portfolio/solanaTokenAmount';
@@ -2725,6 +2725,7 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
         poolAddress,
         // Le pool du graphique peut différer : il faut un historique long.
         chartPoolAddress: pickChartPool(geckoPools) || poolAddress,
+        chartPoolCandidates: chartPoolCandidates(geckoPools),
         dexId: topDexPair?.dexId || null,
         dexScreenerUrl: topDexPair?.url || null,
         geckoTerminalUrl: poolAddress
