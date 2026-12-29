@@ -2384,6 +2384,65 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
     }
   });
 
+  const coinDiscoveryCache = new Map<string, { timestamp: number; data: any }>();
+  app.post('/api/market/coinstats/discovery', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, private');
+    res.setHeader('Vary', 'Cookie');
+    const apiKey = getDecryptedProviderKey(req, 'coinstats');
+    if (!apiKey) {
+      res.status(400).json({ error: 'Ajoutez votre clé CoinStats dans les paramètres Meridian pour chercher des tokens non détenus.' });
+      return;
+    }
+    const cached = coinDiscoveryCache.get('top-100');
+    if (cached && Date.now() - cached.timestamp < 2 * 60_000) {
+      res.json({ ...cached.data, cached: true });
+      return;
+    }
+    try {
+      const response = await fetch('https://api.coinstats.app/v1/coins?limit=100&sortBy=marketCap&sortDir=desc&currency=USD', {
+        headers: { Accept: 'application/json', 'X-API-KEY': apiKey },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) {
+        const status = response.status === 429 ? 429 : 502;
+        res.status(status).json({ error: response.status === 401 || response.status === 403
+          ? 'CoinStats a refusé la clé ou ses permissions.'
+          : response.status === 429
+            ? 'Limite de crédits ou de requêtes CoinStats atteinte.'
+            : `Liste de marché CoinStats indisponible (HTTP ${response.status}).` });
+        return;
+      }
+      const payload = await response.json();
+      const numberOrNull = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : null;
+      const coins = Array.isArray(payload?.result) ? payload.result.slice(0, 100).flatMap((coin: any) => {
+        if (typeof coin?.id !== 'string' || typeof coin?.name !== 'string' || typeof coin?.symbol !== 'string') return [];
+        const contractAddresses = Array.isArray(coin.contractAddresses)
+          ? coin.contractAddresses.filter((value: unknown): value is string => typeof value === 'string')
+          : typeof coin.contractAddress === 'string' && coin.contractAddress ? [coin.contractAddress] : [];
+        return [{
+          id: coin.id,
+          name: coin.name,
+          symbol: coin.symbol,
+          rank: numberOrNull(coin.rank),
+          priceUsd: numberOrNull(coin.price),
+          marketCapUsd: numberOrNull(coin.marketCap),
+          volume24hUsd: numberOrNull(coin.volume),
+          percentChange24h: numberOrNull(coin.priceChange1d),
+          percentChange7d: numberOrNull(coin.priceChange1w),
+          icon: typeof coin.icon === 'string' ? coin.icon : null,
+          contractAddresses,
+        }];
+      }) : [];
+      const data = { source: 'coinstats', fetchedAt: Date.now(), coins };
+      coinDiscoveryCache.set('top-100', { timestamp: Date.now(), data });
+      res.json({ ...data, cached: false });
+    } catch (error: any) {
+      res.status(502).json({ error: error?.name === 'TimeoutError'
+        ? 'La recherche CoinStats a expiré.'
+        : 'Impossible de récupérer les actifs du marché CoinStats.' });
+    }
+  });
+
   let fearGreedCache: { timestamp: number; data: { value: number; yesterday: number | null; lastWeek: number | null; fetchedAt: number } } | null = null;
   app.post('/api/market/coinstats/fear-greed', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, private');

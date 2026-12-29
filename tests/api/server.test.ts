@@ -107,6 +107,7 @@ test('Vercel API adapter forwards API requests to Express and resolves saved cha
     const originalFetch = globalThis.fetch;
     let upstreamApiKey = '';
     let coinStatsApiKey = '';
+    let coinStatsDiscoveryRequestUrl = '';
     let coinGeckoApiKey = '';
     const chainProviderCredentials: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -129,6 +130,7 @@ test('Vercel API adapter forwards API requests to Express and resolves saved cha
         }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
       if (requestUrl.startsWith('https://api.coinstats.app/v1/coins?')) {
+        if (requestUrl.includes('limit=100')) coinStatsDiscoveryRequestUrl = requestUrl;
         coinStatsApiKey = new Headers(init?.headers).get('X-API-KEY') || '';
         return new Response(JSON.stringify({ result: [
           { id: 'bitcoin', name: 'Bitcoin', symbol: 'BTC', contractAddresses: ['0x0000000000000000000000000000000000000001'], price: 98700, marketCap: 1900000000000, volume: 24000000000, priceChange1h: 0.1, priceChange1d: -1.2, priceChange1w: 2.8, rank: 1 },
@@ -285,6 +287,27 @@ test('Vercel API adapter forwards API requests to Express and resolves saved cha
       assert.equal(coinStatsPayload.quotes[0].priceUsd, 98700);
       assert.equal(coinStatsPayload.quotes[0].percentChange24h, -1.2);
       assert.equal(coinStatsApiKey, 'test-secret-coinstats-key-123456');
+
+      const discoveryResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinstats/discovery`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookies.join('; ') },
+        body: '{}',
+      });
+      assert.equal(discoveryResponse.status, 200);
+      const discoveryPayload = await discoveryResponse.json() as {
+        source: string;
+        coins: Array<{ id: string; rank: number; priceUsd: number; marketCapUsd: number; volume24hUsd: number; percentChange7d: number }>;
+      };
+      assert.equal(discoveryPayload.source, 'coinstats');
+      assert.equal(discoveryPayload.coins.length, 2);
+      assert.equal(discoveryPayload.coins[0].rank, 1);
+      assert.equal(discoveryPayload.coins[0].priceUsd, 98700);
+      assert.equal(discoveryPayload.coins[0].marketCapUsd, 1_900_000_000_000);
+      assert.equal(discoveryPayload.coins[0].volume24hUsd, 24_000_000_000);
+      assert.equal(discoveryPayload.coins[0].percentChange7d, 2.8);
+      assert.ok(coinStatsDiscoveryRequestUrl.includes('limit=100'));
+      assert.equal(coinStatsApiKey, 'test-secret-coinstats-key-123456');
+      assert.equal(JSON.stringify(discoveryPayload).includes('test-secret-'), false, 'CoinStats API key must never be returned by discovery');
 
       const contractQuoteResponse = await originalFetch(`http://127.0.0.1:${address.port}/api/market/coinstats/quotes`, {
         method: 'POST',
