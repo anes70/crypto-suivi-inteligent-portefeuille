@@ -215,7 +215,7 @@ export function WalletsPage({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 self-end sm:self-center">
                     <button
                       type="button"
                       onClick={() => handleTogglePnl(wallet)}

@@ -306,8 +306,37 @@ test('keeps a mid-cap daily stop proportionate and places the zones around it', 
   });
   assert.ok(levels.stopLossUsd > 80 && levels.stopLossUsd < 85);
   assert.ok((levels.targetPriceUsd - 100) >= 1.49 * (100 - levels.stopLossUsd));
-  const zones = coherentZones(levels.stopLossUsd, { minUsd: 98, maxUsd: 100 });
+  const zones = coherentZones(100, levels.stopLossUsd, { minUsd: 98, maxUsd: 100 });
   assert.equal(zones.dangerZone.minUsd, levels.stopLossUsd);
+  assert.ok(zones.dangerZone.maxUsd < zones.idealBuyZone.minUsd);
+});
+
+
+test('clamps a model buy zone that sits entirely above the current price', () => {
+  const zones = coherentZones(100, 90, { minUsd: 110, maxUsd: 130 });
+  assert.ok(zones.idealBuyZone.maxUsd <= 100, 'the stored buy zone must never exceed the reference price');
+  assert.ok(zones.idealBuyZone.minUsd <= zones.idealBuyZone.maxUsd);
+  assert.ok(zones.dangerZone.maxUsd < zones.idealBuyZone.minUsd);
+});
+
+test('bounds a partially overlapping buy zone under the current price', () => {
+  const zones = coherentZones(100, 90, { minUsd: 80, maxUsd: 130 });
+  assert.ok(zones.idealBuyZone.maxUsd <= 100);
+  assert.ok(zones.idealBuyZone.minUsd >= 90 * 1.03);
+  assert.ok(zones.dangerZone.maxUsd < zones.idealBuyZone.minUsd);
+});
+
+test('keeps a coherent model buy zone unchanged under the current price', () => {
+  const zones = coherentZones(100, 90, { minUsd: 80, maxUsd: 95 });
+  assert.ok(Math.abs(zones.idealBuyZone.minUsd - 90 * 1.03) < 1e-9);
+  assert.equal(zones.idealBuyZone.maxUsd, 95);
+  assert.ok(zones.dangerZone.maxUsd < zones.idealBuyZone.minUsd);
+});
+
+test('keeps zones coherent when the stop sits very close to the price', () => {
+  const zones = coherentZones(100, 99.4, { minUsd: 97, maxUsd: 99 });
+  assert.ok(zones.idealBuyZone.maxUsd <= 100);
+  assert.ok(zones.idealBuyZone.minUsd <= zones.idealBuyZone.maxUsd);
   assert.ok(zones.dangerZone.maxUsd < zones.idealBuyZone.minUsd);
 });
 
