@@ -32,7 +32,8 @@ function isAlreadyHeld(coin: CoinStatsDiscoveryCoin, holdings: TokenHolding[]): 
   const name = normalizedIdentity(coin.name);
   const candidateContracts = new Set(coin.contractAddresses.map((address) => address.trim().toLowerCase()));
   return holdings.some((holding) => {
-    if (holding.symbol.trim().toUpperCase() === symbol || normalizedIdentity(holding.name) === name) return true;
+    // A ticker is not a unique asset identity: unrelated projects commonly reuse symbols.
+    if (normalizedIdentity(holding.name) === name) return true;
     if (candidateContracts.has(holding.address.trim().toLowerCase())) return true;
     const family = getAssetFamily(holding);
     return family !== null && FAMILY_SYMBOLS[family] === symbol;
@@ -76,10 +77,9 @@ export function rankUnheldTokenCandidates(
     return { candidates: [], message: 'CoinStats n’a fourni aucun actif de marché exploitable.' };
   }
 
-  const heldSymbols = new Set(input.holdings.map((holding) => holding.symbol.trim().toUpperCase()).filter(Boolean));
   const eligible = input.marketCoins.flatMap((coin): UnheldTokenCandidate[] => {
     const symbol = coin.symbol.trim().toUpperCase();
-    if (!coin.id || !symbol || !coin.name.trim() || heldSymbols.has(symbol) || isAlreadyHeld(coin, input.holdings)) return [];
+    if (!coin.id || !symbol || !coin.name.trim() || isAlreadyHeld(coin, input.holdings)) return [];
     if (STABLECOIN_SYMBOLS.has(symbol)) return [];
     if (coin.rank === null || !Number.isInteger(coin.rank) || coin.rank < 1 || coin.rank > MAX_RANK) return [];
     if (coin.priceUsd === null || !Number.isFinite(coin.priceUsd) || coin.priceUsd <= 0) return [];

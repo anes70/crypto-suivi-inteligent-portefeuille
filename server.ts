@@ -2416,9 +2416,14 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
       const numberOrNull = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : null;
       const coins = Array.isArray(payload?.result) ? payload.result.slice(0, 100).flatMap((coin: any) => {
         if (typeof coin?.id !== 'string' || typeof coin?.name !== 'string' || typeof coin?.symbol !== 'string') return [];
-        const contractAddresses = Array.isArray(coin.contractAddresses)
-          ? coin.contractAddresses.filter((value: unknown): value is string => typeof value === 'string')
-          : typeof coin.contractAddress === 'string' && coin.contractAddress ? [coin.contractAddress] : [];
+        const contractAddresses = [
+          ...(Array.isArray(coin.contractAddresses) ? coin.contractAddresses.flatMap((value: unknown) => {
+            if (typeof value === 'string') return [value];
+            if (value && typeof value === 'object' && typeof (value as any).contractAddress === 'string') return [(value as any).contractAddress];
+            return [];
+          }) : []),
+          ...(typeof coin.contractAddress === 'string' && coin.contractAddress ? [coin.contractAddress] : []),
+        ].filter((address, index, addresses) => addresses.indexOf(address) === index);
         return [{
           id: coin.id,
           name: coin.name,
@@ -2599,11 +2604,14 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
           typeof asset.price !== 'number' ||
           !Number.isFinite(asset.price)
         ) return [];
-        const contractAddresses = Array.isArray(asset.contractAddresses)
-          ? asset.contractAddresses.filter((value: unknown): value is string => typeof value === 'string')
-          : typeof asset.contractAddress === 'string' && asset.contractAddress
-            ? [asset.contractAddress]
-            : [];
+        const contractAddresses = [
+          ...(Array.isArray(asset.contractAddresses) ? asset.contractAddresses.flatMap((value: unknown) => {
+            if (typeof value === 'string') return [value];
+            if (value && typeof value === 'object' && typeof (value as any).contractAddress === 'string') return [(value as any).contractAddress];
+            return [];
+          }) : []),
+          ...(typeof asset.contractAddress === 'string' && asset.contractAddress ? [asset.contractAddress] : []),
+        ].filter((address, index, addresses) => addresses.indexOf(address) === index);
         if (contractAddress && !contractAddresses.some((value: string) => value.toLowerCase() === contractAddress.toLowerCase())) {
           return [];
         }

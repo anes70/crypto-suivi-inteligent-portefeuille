@@ -61,6 +61,20 @@ test('excludes tokens already held, including BTC exposure held as cbBTC, and st
   assert.deepEqual(result.candidates.map((candidate) => candidate.id), ['new-token']);
 });
 
+test('does not treat an unrelated token with the same ticker as the researched asset', () => {
+  const result = rankUnheldTokenCandidates({ holdings: [
+    holding({ id: 'solana:hype-meme', chain: 'solana', address: 'some-other-contract', symbol: 'HYPE', name: 'Hype Meme' }),
+  ], ...complete, marketCoins: [coin({ id: 'hyperliquid', name: 'Hyperliquid', symbol: 'HYPE', rank: 9, contractAddresses: ['canonical-hype-contract'] })] });
+  assert.deepEqual(result.candidates.map((candidate) => candidate.id), ['hyperliquid']);
+});
+
+test('excludes the same project when its exact contract appears on another chain', () => {
+  const result = rankUnheldTokenCandidates({ holdings: [
+    holding({ id: 'base:hype', chain: 'base', address: 'canonical-hype-contract', symbol: 'WHYPE', name: 'Wrapped HYPE' }),
+  ], ...complete, marketCoins: [coin({ id: 'hyperliquid', name: 'Hyperliquid', symbol: 'HYPE', rank: 9, contractAddresses: ['canonical-hype-contract'] })] });
+  assert.equal(result.candidates.length, 0);
+});
+
 test('scores research from risk, liquidity, market cap, and 7-day plus 1-month data', () => {
   const result = rankUnheldTokenCandidates({ holdings: [], ...complete, marketCoins: [coin({ id: 'new-token', name: 'New Token', symbol: 'NEW', rank: 12, percentChange7d: 9.876 })] });
   assert.equal(result.candidates.length, 1);
