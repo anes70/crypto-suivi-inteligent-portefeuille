@@ -88,7 +88,7 @@ function TodayPlanRow({ candidate, totalUsd, walletDataComplete, progress, onTog
 
   if (!walletDataComplete) return null;
   if (!poolResolved || !state.trend) return <p className="text-xs text-slate-500">{label} : historique en cours de lecture…</p>;
-  if (state.trend === 'inconnue') return <p className="text-xs text-amber-700 dark:text-amber-300">{label} : historique de tendance indisponible, aucun montant proposé.</p>;
+  if (state.trend === 'inconnue') return null;
 
   const reached = reachedProfitLevels(state.levels, holding.priceUsd ?? 0);
   if (reached.length > 0 && state.levels) {
