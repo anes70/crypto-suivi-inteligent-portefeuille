@@ -452,3 +452,95 @@ test('local Express server exposes authenticated auth and encrypted API-key rout
     else process.env.MERIDIAN_ACCESS_PASSWORD = previousPassword;
   }
 });
+
+test('public Solana RPC fallback keeps SPL tokens with valid raw balances', async () => {
+  const previousVercel = process.env.VERCEL;
+  const previousSecret = process.env.COINSTATS_SESSION_SECRET;
+  const previousPassword = process.env.MERIDIAN_ACCESS_PASSWORD;
+  process.env.VERCEL = '1';
+  process.env.COINSTATS_SESSION_SECRET = TEST_SECRET;
+  // No access password on purpose: without any saved key the route must fall back
+  // to the public Solana RPC and still return SPL tokens.
+  delete process.env.MERIDIAN_ACCESS_PASSWORD;
+
+  let server: ReturnType<typeof createServer> | undefined;
+  const originalFetch = globalThis.fetch;
+  try {
+    const { createServerApp } = await import('../../server');
+    const app = await createServerApp();
+    server = createServer(app);
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    const splMint = 'MockMint11111111111111111111111111111';
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (!url.includes('api.mainnet-beta.solana.com')) {
+        throw new Error(`Requête externe inattendue pendant le test : ${url}`);
+      }
+      const payload = JSON.parse(String(init?.body ?? '{}'));
+      const response =
+        payload.method === 'getBalance'
+          ? { jsonrpc: '2.0', id: payload.id, result: { value: 1_000_000_000 } }
+          : payload.method === 'getTokenAccountsByOwner' &&
+              payload.params?.[1]?.programId === 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
+            ? {
+                jsonrpc: '2.0',
+                id: payload.id,
+                result: {
+                  value: [
+                    {
+                      account: {
+                        data: {
+                          parsed: {
+                            info: { mint: splMint, tokenAmount: { amount: '1234500', decimals: 6 } },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              }
+            : { jsonrpc: '2.0', id: payload.id, result: { value: [] } };
+      return new Response(JSON.stringify(response), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const balancesResponse = await originalFetch(`${baseUrl}/api/chains/solana/balances`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ address: '11111111111111111111111111111111' }),
+    });
+    assert.equal(balancesResponse.status, 200);
+    const balancesPayload = await balancesResponse.json() as {
+      source: string;
+      tokens: Array<{ address: string; balance: number }>;
+      error?: string;
+    };
+    assert.equal(balancesPayload.source, 'public-rpc');
+    const splToken = balancesPayload.tokens.find((token) => token.address === splMint);
+    assert.ok(
+      splToken,
+      'le repli RPC public doit conserver les tokens SPL dont le solde brut est une chaîne de chiffres'
+    );
+    assert.ok(Math.abs(splToken.balance - 1.2345) < 1e-9, 'le solde SPL doit être décodé depuis les unités brutes');
+    assert.ok(!balancesPayload.error, 'des métadonnées SPL valides ne doivent pas produire un avertissement de lecture partielle');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (server?.listening) {
+      server.close();
+      await once(server, 'close');
+    }
+    if (previousVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previousVercel;
+    if (previousSecret === undefined) delete process.env.COINSTATS_SESSION_SECRET;
+    else process.env.COINSTATS_SESSION_SECRET = previousSecret;
+    if (previousPassword === undefined) delete process.env.MERIDIAN_ACCESS_PASSWORD;
+    else process.env.MERIDIAN_ACCESS_PASSWORD = previousPassword;
+  }
+});

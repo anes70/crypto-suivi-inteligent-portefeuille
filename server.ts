@@ -1728,7 +1728,7 @@ export async function createServerApp(options: { listen?: boolean } = {}) {
         const decimals = Number(tokenAmount.decimals);
         if (
           typeof rawAmount !== 'string' ||
-          !/^\\d+$/.test(rawAmount) ||
+          !/^\d+$/.test(rawAmount) ||
           !Number.isInteger(decimals) ||
           decimals < 0 ||
           decimals > 255
