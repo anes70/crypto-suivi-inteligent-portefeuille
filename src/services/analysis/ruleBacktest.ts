@@ -87,6 +87,130 @@ export interface DcaBacktestResult {
   returnPct: number;
 }
 
+export interface StrategyOutcome {
+  id: 'buy-hold' | 'dca-hold' | 'support-hold' | 'buy-sell' | 'dca-sell' | 'support-sell';
+  label: string;
+  description: string;
+  finalUsd: number;
+  returnPct: number;
+  buys: number;
+  sells: number;
+  cashUsd: number;
+  maxDrawdownPct: number;
+}
+
+export interface StrategyComparison {
+  from: number;
+  to: number;
+  outcomes: StrategyOutcome[];
+}
+
+const STRATEGIES = [
+  { id: 'buy-hold', label: 'Achat unique · conserver', description: 'Les 1 000 $ sont investis au départ puis conservés.', mode: 'once', takeProfits: false },
+  { id: 'dca-hold', label: 'DCA mensuel · conserver', description: '1 000 $ répartis en parts égales, un achat au début de chaque mois.', mode: 'monthly', takeProfits: false },
+  { id: 'support-hold', label: 'Achats par paliers bas · conserver', description: '20 % investis au départ, puis 40 % sur chacun des deux replis statistiques.', mode: 'support', takeProfits: false },
+  { id: 'buy-sell', label: 'Achat unique · prises de profit', description: 'Achat complet au départ; ventes partielles aux extensions historiques.', mode: 'once', takeProfits: true },
+  { id: 'dca-sell', label: 'DCA mensuel · prises de profit', description: 'Achats mensuels, puis ventes partielles aux extensions historiques.', mode: 'monthly', takeProfits: true },
+  { id: 'support-sell', label: 'Achats par paliers · prises de profit', description: 'Achats aux replis statistiques et ventes partielles aux extensions historiques.', mode: 'support', takeProfits: true },
+] as const;
+
+/** Compares six point-in-time rules over one shared weekly window without using future candles. */
+export function compareCycleStrategies(
+  points: ChartPoint[],
+  startingCapitalUsd = START_USD,
+  sellPcts: number[] = [10, 15, 25],
+): StrategyComparison | null {
+  if (!Number.isFinite(startingCapitalUsd) || startingCapitalUsd <= 0 || sellPcts.length !== 3 || sellPcts.some((pct) => !Number.isFinite(pct) || pct < 0) || sellPcts.reduce((sum, pct) => sum + pct, 0) > 100) return null;
+  const weekly = new Map<number, ChartPoint>();
+  for (const point of [...points].sort((a, b) => a[0] - b[0])) {
+    if (point[0] > 0 && point[1] > 0) weekly.set(Math.floor(point[0] / WEEK), point);
+  }
+  const closes = [...weekly.values()];
+  let start = Math.max(0, closes.length - TEST_WEEKS);
+  while (start < closes.length && !computeCycleLevels(closes.slice(0, start))) start += 1;
+  if (closes.length - start < 26) return null;
+
+  const window = closes.slice(start);
+  const monthKeys = window.map(([time]) => {
+    const date = new Date(time * 1000);
+    return date.getUTCFullYear() * 12 + date.getUTCMonth();
+  });
+  const monthCount = new Set(monthKeys).size;
+  const outcomes = STRATEGIES.map((strategy): StrategyOutcome => {
+    let cash = startingCapitalUsd;
+    let units = 0;
+    let buys = 0;
+    let sells = 0;
+    let levels: CycleLevels | null = null;
+    let previousMonth = -1;
+    let sold = new Set<number>();
+    let bought = new Set<number>();
+    let peakEquity = startingCapitalUsd;
+    let maxDrawdownPct = 0;
+    const buy = (amount: number, price: number) => {
+      const spend = Math.min(Math.max(0, amount), cash);
+      if (!(spend > 0) || !(price > 0)) return 0;
+      units += spend / price;
+      cash -= spend;
+      buys += 1;
+      return spend;
+    };
+
+    for (let i = 0; i < window.length; i += 1) {
+      const price = window[i][1];
+      if (i === 0) {
+        if (strategy.mode === 'once') buy(startingCapitalUsd, price);
+        else if (strategy.mode === 'support') buy(startingCapitalUsd * 0.2, price);
+      }
+
+      if (strategy.mode === 'monthly' && monthKeys[i] !== previousMonth) {
+        buy(startingCapitalUsd / monthCount, price);
+        previousMonth = monthKeys[i];
+      }
+
+      if (i % RECOMPUTE_WEEKS === 0) levels = computeCycleLevels(closes.slice(0, start + i));
+      if (levels) {
+        if (price < levels.average) sold.clear();
+        if (price > levels.average) bought.clear();
+        if (strategy.mode === 'support') {
+          levels.buy.forEach((level, index) => {
+            if (bought.has(index) || price > level) return;
+            if (buy(startingCapitalUsd * 0.4, price) > 0) bought.add(index);
+          });
+        }
+        if (strategy.takeProfits) {
+          levels.sell.forEach((level, index) => {
+            const pct = sellPcts[index];
+            if (sold.has(index) || price < level.price || !(pct > 0) || !(units > 0)) return;
+            const amount = units * pct / 100;
+            cash += amount * price;
+            units -= amount;
+            sells += 1;
+            sold.add(index);
+          });
+        }
+      }
+
+      const equity = cash + units * price;
+      peakEquity = Math.max(peakEquity, equity);
+      maxDrawdownPct = Math.max(maxDrawdownPct, peakEquity > 0 ? (1 - equity / peakEquity) * 100 : 0);
+    }
+    const finalUsd = cash + units * window[window.length - 1][1];
+    return {
+      id: strategy.id,
+      label: strategy.label,
+      description: strategy.description,
+      finalUsd,
+      returnPct: (finalUsd / startingCapitalUsd - 1) * 100,
+      buys,
+      sells,
+      cashUsd: cash,
+      maxDrawdownPct,
+    };
+  });
+  return { from: window[0][0], to: window[window.length - 1][0], outcomes };
+}
+
 /** Invests the same starting capital once per available calendar month in the selected window. */
 export function backtestMonthlyDca(
   points: ChartPoint[],

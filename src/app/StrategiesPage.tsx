@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, ChartNoAxesCombined, RotateCw } from 'lucide-react';
 import type { ChartPoint } from '../services/analysis/cycleLevels';
-import { backtestMonthlyDca, backtestSellRule, type DcaBacktestResult } from '../services/analysis/ruleBacktest';
 import { loadSellPcts } from '../services/analysis/cycleLevels';
+import { compareCycleStrategies, START_USD, type StrategyComparison } from '../services/analysis/ruleBacktest';
 import { formatPercent, formatUsd } from '../utils/format';
 
 const ASSETS = [
@@ -10,25 +10,11 @@ const ASSETS = [
   { coinId: 'ethereum', symbol: 'ETH', name: 'Ethereum' },
   { coinId: 'solana', symbol: 'SOL', name: 'Solana' },
 ] as const;
-const STARTING_CAPITAL_USD = 100;
-
-interface StrategyResult {
-  symbol: string;
-  name: string;
-  from: number;
-  to: number;
-  holdUsd: number;
-  dca: DcaBacktestResult;
-  profitTakingUsd: number;
-  sales: number;
-  holdDrawdownPct: number;
-  profitTakingDrawdownPct: number;
-}
 
 interface AssetRow {
   symbol: string;
   name: string;
-  result: StrategyResult | null;
+  result: StrategyComparison | null;
   error?: string;
 }
 
@@ -45,27 +31,10 @@ async function compareAsset(asset: (typeof ASSETS)[number], sellPcts: number[]):
     });
     const payload = await response.json().catch(() => null);
     if (!response.ok) throw new Error(payload?.error || 'Historique CoinStats indisponible.');
-    const points = (payload?.points ?? []) as ChartPoint[];
-    const rule = backtestSellRule(points, sellPcts, STARTING_CAPITAL_USD);
-    if (!rule) return { symbol: asset.symbol, name: asset.name, result: null, error: 'Historique trop court pour comparer les trois stratégies.' };
-    const dca = backtestMonthlyDca(points, STARTING_CAPITAL_USD, rule.from, rule.to);
-    if (!dca) return { symbol: asset.symbol, name: asset.name, result: null, error: 'Historique insuffisant pour calculer le DCA.' };
-    return {
-      symbol: asset.symbol,
-      name: asset.name,
-      result: {
-        symbol: asset.symbol,
-        name: asset.name,
-        from: rule.from,
-        to: rule.to,
-        holdUsd: rule.holdUsd,
-        dca,
-        profitTakingUsd: rule.ruleUsd,
-        sales: rule.sales,
-        holdDrawdownPct: rule.holdWorstDropPct,
-        profitTakingDrawdownPct: rule.ruleWorstDropPct,
-      },
-    };
+    const result = compareCycleStrategies((payload?.points ?? []) as ChartPoint[], START_USD, sellPcts);
+    return result
+      ? { symbol: asset.symbol, name: asset.name, result }
+      : { symbol: asset.symbol, name: asset.name, result: null, error: 'Historique trop court pour calculer ces stratégies.' };
   } catch (error) {
     return {
       symbol: asset.symbol,
@@ -76,15 +45,12 @@ async function compareAsset(asset: (typeof ASSETS)[number], sellPcts: number[]):
   }
 }
 
-function StrategyValue({ value, startingCapital }: { value: number; startingCapital: number }) {
-  const isPositive = value >= startingCapital;
+function OutcomeValue({ value }: { value: number }) {
+  const isPositive = value >= START_USD;
   const Icon = isPositive ? ArrowUpRight : ArrowDownRight;
-  return <div className="flex items-center justify-between gap-3">
-    <span className="font-mono font-semibold text-slate-900 dark:text-white">{formatUsd(value)}</span>
-    <span className={`inline-flex items-center gap-0.5 font-mono text-[11px] ${isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-      <Icon className="h-3 w-3" /> {formatPercent((value / startingCapital - 1) * 100)}
-    </span>
-  </div>;
+  return <span className={`inline-flex items-center gap-0.5 font-mono text-xs font-semibold ${isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+    <Icon className="h-3.5 w-3.5" /> {formatUsd(value)} <span className="text-[10px] font-medium">({formatPercent((value / START_USD - 1) * 100)})</span>
+  </span>;
 }
 
 export function StrategiesPage() {
@@ -102,61 +68,61 @@ export function StrategiesPage() {
   return <div className="space-y-5">
     <header>
       <h1 className="text-lg font-semibold text-slate-900 dark:text-white">Comparatif de stratégies</h1>
-      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Sur le même historique, compare ce que seraient devenus 100 $ sur BTC, ETH et SOL.</p>
+      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Que seraient devenus 1 000 $ sur BTC, ETH ou SOL avec différentes règles d’achat et de vente?</p>
     </header>
 
     <section className="glass-panel rounded-xl p-4 sm:p-5 space-y-3">
       <div className="flex items-start gap-3">
         <div className="rounded-lg bg-blue-500/10 p-2.5 text-blue-600 dark:text-blue-400"><ChartNoAxesCombined className="h-4 w-4" /></div>
-        <div>
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Trois méthodes, un même capital de départ</h2>
-          <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Achat unique puis conservation; achats mensuels répartis sur la période; ou vente d’une partie aux paliers historiques de prise de profit configurés dans Meridian ({sellPcts.join(' % / ')} %).</p>
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Six façons d’utiliser le même capital de départ</h2>
+          <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Achat unique, DCA mensuel ou achats étagés dans des zones basses historiques; chacun peut être comparé avec ou sans prises de profit.</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Les zones basses et hautes sont des seuils statistiques calculés uniquement avec les cours déjà connus : 30e et 15e percentiles du ratio cours/moyenne glissante pour les achats; 80e, 90e et 97e percentiles pour les ventes. Les achats étagés investissent 20 % au départ puis 40 % à chaque seuil bas. Les ventes utilisent tes pourcentages configurés ({sellPcts.join(' % / ')} %).</p>
         </div>
       </div>
       <button type="button" onClick={compare} disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50 cursor-pointer">
         <RotateCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
-        {busy ? 'Calcul des historiques…' : 'Comparer les stratégies'}
+        {busy ? 'Calcul des historiques…' : 'Comparer sur l’historique'}
       </button>
     </section>
 
     {rows && <section className="grid grid-cols-1 gap-3 xl:grid-cols-3">
       {rows.map((row) => {
         const result = row.result;
-        const best = result ? [
-          { name: 'Achat unique · conserver', value: result.holdUsd },
-          { name: 'DCA mensuel', value: result.dca.finalUsd },
-          { name: 'Prises de profit', value: result.profitTakingUsd },
-        ].sort((a, b) => b.value - a.value)[0] : null;
-        return <article key={row.symbol} className="glass-panel rounded-xl p-4 space-y-3">
+        const bestValue = result ? Math.max(...result.outcomes.map((outcome) => outcome.finalUsd)) : 0;
+        const best = result?.outcomes.find((outcome) => outcome.finalUsd === bestValue);
+        return <article key={row.symbol} className="glass-panel min-w-0 rounded-xl p-4 space-y-3">
           <header className="flex items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <h2 className="text-base font-semibold text-slate-900 dark:text-white">{row.symbol} <span className="text-xs font-normal text-slate-500">{row.name}</span></h2>
-              {result && <p className="mt-0.5 text-[11px] text-slate-500">{month(result.from)} → {month(result.to)}</p>}
+              {result && <p className="mt-0.5 text-[11px] text-slate-500">Période commune : {month(result.from)} → {month(result.to)}</p>}
             </div>
-            {best && <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">Meilleur résultat passé</span>}
+            {best && <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">Meilleur passé</span>}
           </header>
           {!result ? <p className="rounded-lg bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">{row.error}</p> : <>
             <div className="space-y-2">
-              <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/60">
-                <p className="mb-1 text-[11px] text-slate-500 dark:text-slate-400">Achat unique · conserver</p>
-                <StrategyValue value={result.holdUsd} startingCapital={STARTING_CAPITAL_USD} />
-              </div>
-              <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/60">
-                <p className="mb-1 text-[11px] text-slate-500 dark:text-slate-400">DCA mensuel · {result.dca.purchases} achats</p>
-                <StrategyValue value={result.dca.finalUsd} startingCapital={STARTING_CAPITAL_USD} />
-              </div>
-              <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/60">
-                <p className="mb-1 text-[11px] text-slate-500 dark:text-slate-400">Prises de profit · {result.sales} ventes</p>
-                <StrategyValue value={result.profitTakingUsd} startingCapital={STARTING_CAPITAL_USD} />
-              </div>
+              {[...result.outcomes].sort((a, b) => b.finalUsd - a.finalUsd).map((outcome) => {
+                const isBest = outcome.id === best?.id;
+                const barWidth = bestValue > 0 ? Math.max(2, outcome.finalUsd / bestValue * 100) : 0;
+                return <div key={outcome.id} className={`min-w-0 rounded-lg border p-3 ${isBest ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-slate-200/70 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/60'}`}>
+                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white">{outcome.label}</p>
+                    <OutcomeValue value={outcome.finalUsd} />
+                  </div>
+                  <p className="mt-1 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">{outcome.description}</p>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800" aria-label={`Résultat relatif : ${Math.round(barWidth)} % du meilleur`}>
+                    <div className={`h-full rounded-full ${isBest ? 'bg-emerald-500' : 'bg-blue-500'}`} style={{ width: `${barWidth}%` }} />
+                  </div>
+                  <p className="mt-1.5 text-[10px] text-slate-500">{outcome.buys} achat{outcome.buys > 1 ? 's' : ''} · {outcome.sells} vente{outcome.sells > 1 ? 's' : ''} · {formatUsd(outcome.cashUsd)} en espèces à la fin · baisse max {Math.round(outcome.maxDrawdownPct)} %</p>
+                </div>;
+              })}
             </div>
-            <p className="text-[11px] text-slate-600 dark:text-slate-300">Sur cette période, le montant final le plus élevé était <strong>{best?.name}</strong> ({formatUsd(best?.value)}).</p>
-            <p className="text-[10px] text-slate-500">Pire baisse : {Math.round(result.holdDrawdownPct)} % en conservation; {Math.round(result.profitTakingDrawdownPct)} % avec prises de profit.</p>
+            <p className="text-[11px] text-slate-600 dark:text-slate-300">Montant final le plus élevé : <strong>{best?.label}</strong> ({formatUsd(best?.finalUsd)}).</p>
           </>}
         </article>;
       })}
     </section>}
 
-    <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Simulation historique CoinStats, périodes propres à chaque actif. Les stratégies sont rejouées sur les mêmes dates pour chaque token. Frais, impôts et slippage exclus; les résultats passés ne garantissent pas ceux à venir. Ce comparatif ne passe aucun ordre.</p>
+    <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">Les règles sont rejouées sur les clôtures hebdomadaires et sur la même période pour les six variantes d’un actif. Aucune règle ne peut savoir à l’avance où sera le vrai sommet. Frais, impôts, spreads et slippage exclus; les résultats passés ne garantissent pas ceux à venir. Simulation uniquement, aucun ordre n’est passé.</p>
   </div>;
 }

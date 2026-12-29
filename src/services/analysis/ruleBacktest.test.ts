@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backtestMonthlyDca, backtestSellRule, START_USD } from './ruleBacktest';
+import { backtestMonthlyDca, backtestSellRule, compareCycleStrategies, START_USD } from './ruleBacktest';
 import type { ChartPoint } from './cycleLevels';
 
 const WEEK = 7 * 86_400;
@@ -49,4 +49,21 @@ test('monthly DCA preserves 100 dollars when the market price stays flat', () =>
   const result = backtestMonthlyDca(points, 100, points[0][0], points.at(-1)![0])!;
   assert.ok(result.purchases > 1);
   assert.ok(Math.abs(result.finalUsd - 100) < 1e-8);
+});
+
+test('compares six 1,000 dollar strategies on a flat market without inventing returns', () => {
+  const comparison = compareCycleStrategies(series(() => 50, 180), 1_000)!;
+  assert.equal(comparison.outcomes.length, 6);
+  for (const outcome of comparison.outcomes) {
+    assert.ok(Math.abs(outcome.finalUsd - 1_000) < 1e-8);
+    assert.ok(Math.abs(outcome.returnPct) < 1e-8);
+  }
+  assert.ok(comparison.outcomes.find((outcome) => outcome.id === 'support-hold')!.buys > 1);
+  assert.ok(comparison.outcomes.find((outcome) => outcome.id === 'dca-hold')!.buys > 1);
+});
+
+test('the comparison rejects invalid capital or sale percentages', () => {
+  const points = series(() => 50, 180);
+  assert.equal(compareCycleStrategies(points, 0), null);
+  assert.equal(compareCycleStrategies(points, 1_000, [50, 50, 50]), null);
 });
