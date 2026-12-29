@@ -5,7 +5,7 @@ type ApiRequest = IncomingMessage & { body?: { password?: unknown }; method?: st
 type ApiResponse = ServerResponse;
 
 const COOKIE = 'meridian_access';
-const SESSION_SECONDS = 60 * 60 * 8;
+const SESSION_SECONDS = 60 * 60 * 24 * 30;
 
 function json(res: ApiResponse, status: number, body: unknown) {
   res.statusCode = status;

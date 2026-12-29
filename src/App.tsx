@@ -4,6 +4,7 @@ import { AlertsPage } from './app/AlertsPage';
 import { ChainsPage } from './app/ChainsPage';
 import { DashboardPage } from './app/DashboardPage';
 import { SettingsPage } from './app/SettingsPage';
+import { SessionExpiredBanner } from './components/SessionExpiredBanner';
 import { LegalPage } from './app/LegalPage';
 import { WalletsPage } from './app/WalletsPage';
 
@@ -419,6 +420,7 @@ export default function App() {
         />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto space-y-5">
+          <SessionExpiredBanner section={activeSection} onSignIn={() => { setSelectedTokenId(null); setActiveSection('config'); }} />
           <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <p className="text-xs leading-relaxed text-amber-900 dark:text-amber-200">
               <strong>Meridian est un outil informatif, pas un conseiller financier.</strong> Ses scores, analyses et propositions d’achat ou de vente sont indicatifs, expérimentaux et peuvent être erronés. Ils ne constituent pas des conseils en investissement ni des instructions. Tu prends tes décisions sous ta seule responsabilité.

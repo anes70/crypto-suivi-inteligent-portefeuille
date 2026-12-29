@@ -271,7 +271,7 @@ export function CoinStatsChatKeyPrompt({ onAuthChange }: { onAuthChange?: (authe
           </button>
         </form>
         {error && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
-        <p className="text-[10px] text-slate-500">Session valable 8 heures. Le mot de passe doit comporter au moins 16 caractères et être défini dans les variables d’environnement Preview de Vercel.</p>
+        <p className="text-[10px] text-slate-500">Tu restes connecté 30 jours sur cet appareil. Déconnecte-toi si tu le prêtes.</p>
       </section>
     );
   }
