@@ -110,22 +110,31 @@ export function StrategiesPage() {
                     <p className="text-xs font-semibold text-slate-900 dark:text-white">{outcome.label}</p>
                     <OutcomeValue value={outcome.finalUsd} />
                   </div>
-                  <p className="mt-1 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">{outcome.description}</p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{outcome.description}</p>
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800" aria-label={`Résultat relatif : ${Math.round(barWidth)} % du meilleur`}>
                     <div className={`h-full rounded-full ${isBest ? 'bg-emerald-500' : 'bg-blue-500'}`} style={{ width: `${barWidth}%` }} />
                   </div>
-                  <p className="mt-1.5 text-[10px] text-slate-500">{outcome.buys} achat{outcome.buys > 1 ? 's' : ''} · {outcome.sells} vente{outcome.sells > 1 ? 's' : ''} · {formatUsd(outcome.cashUsd)} en espèces à la fin · baisse max {Math.round(outcome.maxDrawdownPct)} %</p>
-                  <details className="mt-2 border-t border-slate-200/70 pt-2 text-[10px] dark:border-slate-800">
-                    <summary className="cursor-pointer font-medium text-blue-600 dark:text-blue-400">Voir les opérations ({outcome.trades.length})</summary>
-                    {outcome.trades.length === 0 ? <p className="mt-2 text-slate-500">Aucune opération déclenchée sur cette période.</p> : <ol className="mt-2 max-h-64 space-y-2 overflow-y-auto">
-                      {outcome.trades.map((trade, index) => <li key={`${trade.time}-${trade.action}-${index}`} className="rounded-md bg-slate-100 p-2 dark:bg-slate-950/70">
-                        <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5">
-                          <strong className={trade.action === 'achat' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>{trade.action === 'achat' ? 'Achat' : 'Vente'} · {new Date(trade.time * 1000).toLocaleDateString('fr-FR')}</strong>
-                          <span className="font-mono text-slate-700 dark:text-slate-200">{formatTokenPrice(trade.priceUsd)} / unité</span>
+                  <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{outcome.buys} achat{outcome.buys > 1 ? 's' : ''} · {outcome.sells} vente{outcome.sells > 1 ? 's' : ''} · {formatUsd(outcome.cashUsd)} en espèces · baisse max {Math.round(outcome.maxDrawdownPct)} %</p>
+                  <details className="mt-3 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
+                    <summary className="cursor-pointer list-none text-xs font-semibold text-blue-600 marker:hidden dark:text-blue-400">Détail des opérations <span className="ml-1 font-normal text-slate-500">({outcome.trades.length})</span></summary>
+                    {outcome.trades.length === 0 ? <p className="mt-3 rounded-lg bg-slate-100 p-3 text-xs text-slate-500 dark:bg-slate-950/70">Aucune opération déclenchée sur cette période.</p> : <ol className="mt-3 max-h-80 space-y-2 overflow-y-auto pr-1">
+                      {outcome.trades.map((trade, index) => <li key={`${trade.time}-${trade.action}-${index}`} className="rounded-lg border border-slate-200 bg-white/70 p-3 dark:border-slate-800 dark:bg-slate-950/70">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <time className="text-xs font-medium text-slate-700 dark:text-slate-200">{new Date(trade.time * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}</time>
+                          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${trade.action === 'achat' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'}`}>{trade.action === 'achat' ? 'ACHAT' : 'VENTE'}</span>
                         </div>
-                        <p className="mt-1 text-slate-600 dark:text-slate-300">{formatTokenAmount(trade.units)} unités · {trade.action === 'achat' ? 'investis' : 'encaissés'} : {formatUsd(trade.amountUsd)}</p>
-                        {trade.triggerPriceUsd !== null && <p className="mt-0.5 text-slate-500">Seuil de déclenchement : {formatTokenPrice(trade.triggerPriceUsd)}</p>}
-                        <p className="mt-0.5 text-slate-500">{trade.reason}</p>
+                        <div className="mt-2 grid grid-cols-2 gap-2">
+                          <div className="min-w-0 rounded-md bg-slate-100/80 px-2.5 py-2 dark:bg-slate-900">
+                            <span className="block text-[10px] text-slate-500">Prix simulé</span>
+                            <span className="mt-0.5 block truncate font-mono text-xs font-semibold text-slate-800 dark:text-slate-100">{formatTokenPrice(trade.priceUsd)}</span>
+                          </div>
+                          <div className="min-w-0 rounded-md bg-slate-100/80 px-2.5 py-2 dark:bg-slate-900">
+                            <span className="block text-[10px] text-slate-500">{trade.action === 'achat' ? 'Investi' : 'Encaissé'}</span>
+                            <span className="mt-0.5 block truncate font-mono text-xs font-semibold text-slate-800 dark:text-slate-100">{formatUsd(trade.amountUsd)}</span>
+                          </div>
+                        </div>
+                        <p className="mt-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">Quantité : <span className="font-mono font-medium">{formatTokenAmount(trade.units)}</span> unités{trade.triggerPriceUsd !== null && <> · Seuil : <span className="font-mono font-medium">{formatTokenPrice(trade.triggerPriceUsd)}</span></>}</p>
+                        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{trade.reason}</p>
                       </li>)}
                     </ol>}
                   </details>
