@@ -3,6 +3,9 @@ import { getAssetFamily, type AssetFamily } from './assetFamily';
 import type { TokenHolding } from '../../types/portfolio';
 
 const MAX_RANK = 100;
+const MIN_LIQUIDITY_SCORE = 30;
+const MAX_RISK_SCORE = 70;
+const MAX_NEGATIVE_TREND = -15;
 const STABLECOIN_SYMBOLS = new Set([
   'USDT', 'USDC', 'USDS', 'DAI', 'USDE', 'FDUSD', 'TUSD', 'PYUSD', 'USDP', 'USDD', 'GUSD', 'EURC', 'USD0',
 ]);
@@ -10,7 +13,9 @@ const FAMILY_SYMBOLS: Record<AssetFamily, string> = { BTC: 'BTC', ETH: 'ETH', SO
 
 export interface UnheldTokenCandidate extends CoinStatsDiscoveryCoin {
   key: string;
+  researchScore: number;
   reasons: string[];
+  cautions: string[];
 }
 
 export interface UnheldTokenDiscoveryResult {
@@ -34,7 +39,22 @@ function isAlreadyHeld(coin: CoinStatsDiscoveryCoin, holdings: TokenHolding[]): 
   });
 }
 
-/** Picks explainable, unheld discovery candidates from CoinStats market data. It never signals a buy. */
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function scoreResearch(coin: CoinStatsDiscoveryCoin): number {
+  const marketQuality = (coin.liquidityScore! * 0.4) + (coin.marketCapScore! * 0.3) + ((100 - coin.riskScore!) * 0.3);
+  // Returns are clipped so a short pump cannot dominate liquidity and risk factors.
+  const trend = clamp(50 + ((coin.percentChange7d! * 0.35) + (coin.percentChange1m! * 0.65)) / 2, 0, 100);
+  return Math.round((marketQuality * 0.7) + (trend * 0.3));
+}
+
+function formatScore(value: number): string {
+  return `${Math.round(value)} / 100`;
+}
+
+/** Screens unheld assets with multi-period market, liquidity, valuation and risk data. */
 export function rankUnheldTokenCandidates(
   input: {
     holdings: TokenHolding[];
@@ -65,21 +85,38 @@ export function rankUnheldTokenCandidates(
     if (coin.priceUsd === null || !Number.isFinite(coin.priceUsd) || coin.priceUsd <= 0) return [];
     if (coin.marketCapUsd === null || !Number.isFinite(coin.marketCapUsd) || coin.marketCapUsd <= 0) return [];
     if (coin.volume24hUsd === null || !Number.isFinite(coin.volume24hUsd) || coin.volume24hUsd <= 0) return [];
-    if (coin.percentChange7d === null || !Number.isFinite(coin.percentChange7d) || coin.percentChange7d <= 0) return [];
+    if (coin.percentChange7d === null || !Number.isFinite(coin.percentChange7d)) return [];
+    if (coin.percentChange1m === null || !Number.isFinite(coin.percentChange1m)) return [];
+    if (coin.liquidityScore === null || !Number.isFinite(coin.liquidityScore) || coin.liquidityScore < MIN_LIQUIDITY_SCORE) return [];
+    if (coin.marketCapScore === null || !Number.isFinite(coin.marketCapScore)) return [];
+    if (coin.riskScore === null || !Number.isFinite(coin.riskScore) || coin.riskScore > MAX_RISK_SCORE) return [];
+    if (coin.volatilityScore === null || !Number.isFinite(coin.volatilityScore)) return [];
+    if (coin.percentChange7d <= MAX_NEGATIVE_TREND && coin.percentChange1m <= MAX_NEGATIVE_TREND) return [];
 
+    const fdvRatio = coin.fullyDilutedValuationUsd !== null && coin.marketCapUsd > 0
+      ? coin.fullyDilutedValuationUsd / coin.marketCapUsd
+      : null;
     const reasons = [
-      `Rang CoinStats #${coin.rank}, parmi les 100 premières capitalisations de sa liste.`,
-      `Variation sur 7 jours : +${coin.percentChange7d.toFixed(2)} %; momentum récent à examiner, sans garantie de suite.`,
-      `Capitalisation : ${coin.marketCapUsd.toLocaleString('fr-FR', { maximumFractionDigits: 0 })} $ · volume 24 h déclaré : ${coin.volume24hUsd.toLocaleString('fr-FR', { maximumFractionDigits: 0 })} $.`,
+      `Score de présélection Meridian : ${formatScore(scoreResearch(coin))} (qualité de marché 70 % : liquidité 40 %, capitalisation 30 %, risque inversé 30 %; tendance 30 % : 7 jours 35 %, 1 mois 65 %).`,
+      `Données CoinStats : liquidité ${formatScore(coin.liquidityScore)}, score capitalisation ${formatScore(coin.marketCapScore)}, score de risque ${formatScore(coin.riskScore)} (plus haut = risque plus élevé).`,
+      `Rendement observé : ${coin.percentChange7d.toFixed(2)} % sur 7 jours et ${coin.percentChange1m.toFixed(2)} % sur 1 mois; le mouvement court terme compte moins que les critères de marché et de risque.`,
     ];
-    return [{ ...coin, symbol, key: coin.id, reasons }];
+    const cautions = [
+      `Volatilité CoinStats : ${formatScore(coin.volatilityScore)}; ce score est un indicateur de volatilité, pas une prévision.`,
+      fdvRatio !== null && fdvRatio > 1.5
+        ? `FDV / capitalisation : ${fdvRatio.toFixed(2)}×; l’écart signale une valorisation diluée nettement supérieure, sans indiquer à lui seul le calendrier de déblocage.`
+        : fdvRatio !== null
+          ? `FDV / capitalisation : ${fdvRatio.toFixed(2)}×; ce ratio ne renseigne pas à lui seul sur le calendrier des tokens bloqués.`
+          : 'Données FDV ou capitalisation manquantes : la dilution future ne peut pas être évaluée ici.',
+    ];
+    return [{ ...coin, symbol, key: coin.id, researchScore: scoreResearch(coin), reasons, cautions }];
   });
 
-  const candidates = eligible.sort((a, b) => (b.percentChange7d ?? 0) - (a.percentChange7d ?? 0) || (a.rank ?? Infinity) - (b.rank ?? Infinity)).slice(0, limit);
+  const candidates = eligible.sort((a, b) => b.researchScore - a.researchScore || (a.rank ?? Infinity) - (b.rank ?? Infinity)).slice(0, limit);
   return {
     candidates,
     message: candidates.length === 0
-      ? 'Aucun token hors portefeuille ne correspond aux critères visibles : rang CoinStats dans les 100 premiers, cours/capitalisation/volume disponibles et variation 7 jours positive. La liste reste vide.'
+      ? 'Aucun token hors portefeuille ne passe cette présélection. Il faut un rang ≤ 100, des données de marché et de tendance complètes, un score de liquidité ≥ 30, un score de risque ≤ 70 et ne pas baisser de plus de 15 % à la fois sur 7 jours et 1 mois. Aucun critère ne sera inventé si CoinStats ne fournit pas les mesures.'
       : null,
   };
 }

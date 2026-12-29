@@ -2399,7 +2399,7 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
       return;
     }
     try {
-      const response = await fetch('https://api.coinstats.app/v1/coins?limit=100&sortBy=marketCap&sortDir=desc&currency=USD', {
+      const response = await fetch('https://api.coinstats.app/v1/coins?limit=100&sortBy=marketCap&sortDir=desc&currency=USD&includeRiskScore=true', {
         headers: { Accept: 'application/json', 'X-API-KEY': apiKey },
         signal: AbortSignal.timeout(10_000),
       });
@@ -2429,6 +2429,18 @@ app.post('/api/chains/coinstats/defi', async (req, res) => {
           volume24hUsd: numberOrNull(coin.volume),
           percentChange24h: numberOrNull(coin.priceChange1d),
           percentChange7d: numberOrNull(coin.priceChange1w),
+          percentChange1m: numberOrNull(coin.priceChange1m),
+          availableSupply: numberOrNull(coin.availableSupply),
+          totalSupply: numberOrNull(coin.totalSupply),
+          fullyDilutedValuationUsd: numberOrNull(coin.fullyDilutedValuation),
+          liquidityScore: numberOrNull(coin.liquidityScore),
+          volatilityScore: numberOrNull(coin.volatilityScore),
+          marketCapScore: numberOrNull(coin.marketCapScore),
+          riskScore: numberOrNull(coin.riskScore),
+          websiteUrl: typeof coin.websiteUrl === 'string' ? coin.websiteUrl : null,
+          redditUrl: typeof coin.redditUrl === 'string' ? coin.redditUrl : null,
+          twitterUrl: typeof coin.twitterUrl === 'string' ? coin.twitterUrl : null,
+          explorers: Array.isArray(coin.explorers) ? coin.explorers.filter((value: unknown): value is string => typeof value === 'string') : [],
           icon: typeof coin.icon === 'string' ? coin.icon : null,
           contractAddresses,
         }];

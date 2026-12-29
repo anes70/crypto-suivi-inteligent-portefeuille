@@ -133,7 +133,7 @@ test('Vercel API adapter forwards API requests to Express and resolves saved cha
         if (requestUrl.includes('limit=100')) coinStatsDiscoveryRequestUrl = requestUrl;
         coinStatsApiKey = new Headers(init?.headers).get('X-API-KEY') || '';
         return new Response(JSON.stringify({ result: [
-          { id: 'bitcoin', name: 'Bitcoin', symbol: 'BTC', contractAddresses: ['0x0000000000000000000000000000000000000001'], price: 98700, marketCap: 1900000000000, volume: 24000000000, priceChange1h: 0.1, priceChange1d: -1.2, priceChange1w: 2.8, rank: 1 },
+          { id: 'bitcoin', name: 'Bitcoin', symbol: 'BTC', contractAddresses: ['0x0000000000000000000000000000000000000001'], price: 98700, marketCap: 1900000000000, volume: 24000000000, availableSupply: 19000000, totalSupply: 21000000, fullyDilutedValuation: 2072700000000, priceChange1h: 0.1, priceChange1d: -1.2, priceChange1w: 2.8, priceChange1m: 5.4, liquidityScore: 90, volatilityScore: 20, marketCapScore: 98, riskScore: 8, websiteUrl: 'https://bitcoin.org', redditUrl: 'https://reddit.com/r/bitcoin', twitterUrl: 'https://x.com/bitcoin', explorers: ['https://mempool.space'], rank: 1 },
           { id: 'wrapped-bitcoin', name: 'Wrapped Bitcoin', symbol: 'BTC', contractAddresses: ['0x0000000000000000000000000000000000000002'], price: 98650, marketCap: 500000000, volume: 1000000, priceChange1h: 0, priceChange1d: -1.1, priceChange1w: 2.5, rank: 18 },
         ] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
@@ -296,7 +296,7 @@ test('Vercel API adapter forwards API requests to Express and resolves saved cha
       assert.equal(discoveryResponse.status, 200);
       const discoveryPayload = await discoveryResponse.json() as {
         source: string;
-        coins: Array<{ id: string; rank: number; priceUsd: number; marketCapUsd: number; volume24hUsd: number; percentChange7d: number }>;
+        coins: Array<{ id: string; rank: number; priceUsd: number; marketCapUsd: number; volume24hUsd: number; percentChange7d: number; percentChange1m: number; liquidityScore: number; volatilityScore: number; marketCapScore: number; riskScore: number; fullyDilutedValuationUsd: number; websiteUrl: string; explorers: string[] }>;
       };
       assert.equal(discoveryPayload.source, 'coinstats');
       assert.equal(discoveryPayload.coins.length, 2);
@@ -305,7 +305,14 @@ test('Vercel API adapter forwards API requests to Express and resolves saved cha
       assert.equal(discoveryPayload.coins[0].marketCapUsd, 1_900_000_000_000);
       assert.equal(discoveryPayload.coins[0].volume24hUsd, 24_000_000_000);
       assert.equal(discoveryPayload.coins[0].percentChange7d, 2.8);
+      assert.equal(discoveryPayload.coins[0].percentChange1m, 5.4);
+      assert.equal(discoveryPayload.coins[0].liquidityScore, 90);
+      assert.equal(discoveryPayload.coins[0].riskScore, 8);
+      assert.equal(discoveryPayload.coins[0].fullyDilutedValuationUsd, 2_072_700_000_000);
+      assert.equal(discoveryPayload.coins[0].websiteUrl, 'https://bitcoin.org');
+      assert.deepEqual(discoveryPayload.coins[0].explorers, ['https://mempool.space']);
       assert.ok(coinStatsDiscoveryRequestUrl.includes('limit=100'));
+      assert.ok(coinStatsDiscoveryRequestUrl.includes('includeRiskScore=true'));
       assert.equal(coinStatsApiKey, 'test-secret-coinstats-key-123456');
       assert.equal(JSON.stringify(discoveryPayload).includes('test-secret-'), false, 'CoinStats API key must never be returned by discovery');
 

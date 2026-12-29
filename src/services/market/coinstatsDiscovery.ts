@@ -8,6 +8,18 @@ export interface CoinStatsDiscoveryCoin {
   volume24hUsd: number | null;
   percentChange24h: number | null;
   percentChange7d: number | null;
+  percentChange1m: number | null;
+  availableSupply: number | null;
+  totalSupply: number | null;
+  fullyDilutedValuationUsd: number | null;
+  liquidityScore: number | null;
+  volatilityScore: number | null;
+  marketCapScore: number | null;
+  riskScore: number | null;
+  websiteUrl: string | null;
+  redditUrl: string | null;
+  twitterUrl: string | null;
+  explorers: string[];
   icon: string | null;
   contractAddresses: string[];
 }

@@ -43,6 +43,16 @@ function NetworkStatus({ apiConfig, onGoToConfig }: Pick<ChainsPageProps, 'apiCo
   </section>;
 }
 
+function safeExternalUrl(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function ChainsPage({ apiConfig, portfolio, onGoToConfig }: ChainsPageProps) {
   const [discoveryData, setDiscoveryData] = useState<CoinStatsDiscoveryResponse | null>(null);
   const [discoveryError, setDiscoveryError] = useState<string | null>(null);
@@ -80,7 +90,7 @@ export function ChainsPage({ apiConfig, portfolio, onGoToConfig }: ChainsPagePro
   return <div className="mx-auto w-full max-w-5xl space-y-5">
     <header>
       <h1 className="text-xl font-semibold text-slate-900 dark:text-white">Découvrir des tokens absents du portefeuille</h1>
-      <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">La recherche part du marché CoinStats puis retire les actifs que tu détiens déjà. Elle affiche jusqu’à cinq pistes à étudier, ou zéro si les critères ne sont pas réunis.</p>
+      <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">Une présélection chiffrée des actifs absents de ton portefeuille : qualité du marché, risque, liquidité, valorisation et tendance sur plusieurs périodes. Jusqu’à cinq résultats, ou aucun si les données ne justifient pas de piste.</p>
     </header>
 
     <section className="glass-panel rounded-xl p-4 sm:p-5">
@@ -88,8 +98,8 @@ export function ChainsPage({ apiConfig, portfolio, onGoToConfig }: ChainsPagePro
         <div className="flex items-start gap-3">
           <div className="rounded-lg bg-blue-500/10 p-2.5 text-blue-600 dark:text-blue-400"><Search className="h-4 w-4" /></div>
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Recherche parmi les 100 premières capitalisations CoinStats</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">Pour être affiché, un token doit être absent des positions connues, avoir un rang ≤ 100, un cours, une capitalisation et un volume 24 h disponibles, et une variation 7 jours positive. Le classement favorise le momentum 7 jours. Ce filtre sert à trouver des actifs à examiner; il ne prédit pas leur performance.</p>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Présélection marché et risque · CoinStats</h2>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">La méthode exige des données complètes, un rang ≤ 100, une liquidité ≥ 30/100 et un risque ≤ 70/100. Elle écarte aussi les tokens en baisse de plus de 15 % sur 7 jours et 1 mois. Le score classe les survivants : qualité du marché 70 % (liquidité, capitalisation, risque) et tendance 30 % (7 jours et 1 mois, plafonnée). Une forte hausse récente ne peut donc pas gagner à elle seule. Ce sont des métriques de marché CoinStats, pas une analyse indépendante de l’équipe, du produit ou des revenus du projet.</p>
           </div>
         </div>
         <button type="button" onClick={() => void findCandidates()} disabled={loading || !canSearch} className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50">
@@ -100,7 +110,7 @@ export function ChainsPage({ apiConfig, portfolio, onGoToConfig }: ChainsPagePro
 
       {!canSearch && <div className="mt-4 flex gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-800 dark:text-amber-200"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" /><p>{!portfolio.walletDataComplete ? 'Une lecture de portefeuille est incomplète. Actualise les portefeuilles avant de chercher des actifs que tu ne détiens pas.' : 'Un ou plusieurs actifs sont sans prix. Actualise le portefeuille avant de chercher, pour éviter de présenter un actif déjà détenu comme nouveau.'}</p></div>}
       {discoveryError && <p role="alert" className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm leading-relaxed text-amber-800 dark:text-amber-200">Recherche indisponible : {discoveryError}</p>}
-      {!discoveryData && !discoveryError && canSearch && <p className="mt-4 rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-600 dark:bg-slate-900/70 dark:text-slate-300">Aucun candidat n’a encore été chargé. Lance la recherche pour obtenir des données CoinStats. Une requête peut consommer des crédits CoinStats.</p>}
+      {!discoveryData && !discoveryError && canSearch && <p className="mt-4 rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-600 dark:bg-slate-900/70 dark:text-slate-300">Aucun candidat n’a encore été chargé. Lance une recherche. Les données proviennent du marché CoinStats et peuvent utiliser des crédits de ton offre.</p>}
 
       {research && <div className="mt-4 border-t border-slate-200 pt-4 dark:border-slate-800">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -110,6 +120,13 @@ export function ChainsPage({ apiConfig, portfolio, onGoToConfig }: ChainsPagePro
         {research.message ? <div className="mt-3 flex gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-300"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" /><p>{research.message}</p></div> : <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
           {research.candidates.map((candidate, index) => {
             const isSelected = selectedValidKeys.includes(candidate.key);
+            const websiteUrl = safeExternalUrl(candidate.websiteUrl);
+            const twitterUrl = safeExternalUrl(candidate.twitterUrl);
+            const redditUrl = safeExternalUrl(candidate.redditUrl);
+            const explorerUrls = candidate.explorers.map(safeExternalUrl).filter((url): url is string => url !== null).slice(0, 3);
+            const supplyPct = candidate.availableSupply !== null && candidate.totalSupply !== null && candidate.totalSupply > 0
+              ? (candidate.availableSupply / candidate.totalSupply) * 100
+              : null;
             return <article key={candidate.key} className={`min-w-0 rounded-xl border p-4 ${isSelected ? 'border-blue-500/50 bg-blue-500/5' : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/70'}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Piste {index + 1} · rang #{candidate.rank}</p><h4 className="mt-0.5 break-words text-base font-semibold text-slate-900 dark:text-white">{candidate.symbol} <span className="text-xs font-normal text-slate-500">{candidate.name}</span></h4></div>
@@ -117,19 +134,37 @@ export function ChainsPage({ apiConfig, portfolio, onGoToConfig }: ChainsPagePro
                   {isSelected ? 'À étudier' : 'Ajouter à l’étude'}
                 </button>
               </div>
+              <p className="mt-3 rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-xs text-slate-700 dark:text-slate-200"><strong>Score de présélection : {candidate.researchScore}/100.</strong> Ce score sert uniquement à ordonner les actifs qui passent les critères.</p>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <div className="rounded-lg bg-white/80 px-3 py-2 dark:bg-slate-950/70"><span className="block text-[11px] text-slate-500">Cours CoinStats</span><span className="mt-0.5 block truncate font-mono text-sm font-semibold text-slate-900 dark:text-white">{formatTokenPrice(candidate.priceUsd)}</span></div>
-                <div className="rounded-lg bg-white/80 px-3 py-2 dark:bg-slate-950/70"><span className="block text-[11px] text-slate-500">Variation 7 jours</span><span className="mt-0.5 block truncate font-mono text-sm font-semibold text-emerald-600 dark:text-emerald-400">{formatPercent(candidate.percentChange7d)}</span></div>
+                <div className="rounded-lg bg-white/80 px-3 py-2 dark:bg-slate-950/70"><span className="block text-[11px] text-slate-500">Variation 7 jours</span><span className={`mt-0.5 block truncate font-mono text-sm font-semibold ${candidate.percentChange7d! >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>{formatPercent(candidate.percentChange7d)}</span></div>
+                <div className="rounded-lg bg-white/80 px-3 py-2 dark:bg-slate-950/70"><span className="block text-[11px] text-slate-500">Variation 1 mois</span><span className={`mt-0.5 block truncate font-mono text-sm font-semibold ${candidate.percentChange1m! >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>{formatPercent(candidate.percentChange1m)}</span></div>
                 <div className="rounded-lg bg-white/80 px-3 py-2 dark:bg-slate-950/70"><span className="block text-[11px] text-slate-500">Capitalisation</span><span className="mt-0.5 block truncate font-mono text-sm font-semibold text-slate-900 dark:text-white">{formatUsd(candidate.marketCapUsd, true)}</span></div>
                 <div className="rounded-lg bg-white/80 px-3 py-2 dark:bg-slate-950/70"><span className="block text-[11px] text-slate-500">Volume 24 h</span><span className="mt-0.5 block truncate font-mono text-sm font-semibold text-slate-900 dark:text-white">{formatUsd(candidate.volume24hUsd, true)}</span></div>
               </div>
-              <p className="mt-3 text-xs font-semibold text-slate-700 dark:text-slate-200">Pourquoi cette piste ?</p>
+              <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-slate-200 pt-3 text-xs dark:border-slate-800">
+                <div className="flex justify-between gap-2"><dt className="text-slate-500">Liquidité (score)</dt><dd className="font-mono text-slate-800 dark:text-slate-200">{candidate.liquidityScore}/100</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-slate-500">Risque (score)</dt><dd className="font-mono text-slate-800 dark:text-slate-200">{candidate.riskScore}/100</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-slate-500">Capitalisation (score)</dt><dd className="font-mono text-slate-800 dark:text-slate-200">{candidate.marketCapScore}/100</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-slate-500">Volatilité (score)</dt><dd className="font-mono text-slate-800 dark:text-slate-200">{candidate.volatilityScore}/100</dd></div>
+                {candidate.fullyDilutedValuationUsd !== null && <div className="col-span-2 flex justify-between gap-2"><dt className="text-slate-500">Valorisation diluée (FDV)</dt><dd className="text-right font-mono text-slate-800 dark:text-slate-200">{formatUsd(candidate.fullyDilutedValuationUsd, true)}</dd></div>}
+                {supplyPct !== null && <div className="col-span-2 flex justify-between gap-2"><dt className="text-slate-500">Offre disponible / offre totale</dt><dd className="text-right font-mono text-slate-800 dark:text-slate-200">{supplyPct.toFixed(1)} %</dd></div>}
+              </dl>
+              <p className="mt-3 text-xs font-semibold text-slate-700 dark:text-slate-200">Pourquoi elle ressort dans la présélection</p>
               <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-600 dark:text-slate-300">{candidate.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
-              {candidate.percentChange24h !== null && <p className="mt-2 text-xs text-slate-500">Variation 24 h : <span className={candidate.percentChange24h >= 0 ? 'font-mono text-emerald-600 dark:text-emerald-400' : 'font-mono text-rose-600 dark:text-rose-400'}>{formatPercent(candidate.percentChange24h)}</span></p>}
+              <p className="mt-3 text-xs font-semibold text-slate-700 dark:text-slate-200">Points à vérifier</p>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-600 dark:text-slate-300">{candidate.cautions.map((caution) => <li key={caution}>{caution}</li>)}</ul>
+              <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-200 pt-2.5 text-xs dark:border-slate-800">
+                {websiteUrl && <a className="font-medium text-blue-600 hover:underline dark:text-blue-400" href={websiteUrl} target="_blank" rel="noreferrer">Site du projet ↗</a>}
+                {explorerUrls.map((url) => <a key={url} className="font-medium text-blue-600 hover:underline dark:text-blue-400" href={url} target="_blank" rel="noreferrer">Explorateur ↗</a>)}
+                {twitterUrl && <a className="font-medium text-blue-600 hover:underline dark:text-blue-400" href={twitterUrl} target="_blank" rel="noreferrer">X ↗</a>}
+                {redditUrl && <a className="font-medium text-blue-600 hover:underline dark:text-blue-400" href={redditUrl} target="_blank" rel="noreferrer">Reddit ↗</a>}
+                {!websiteUrl && explorerUrls.length === 0 && <span className="text-slate-500">Aucun lien projet fourni par CoinStats.</span>}
+              </div>
             </article>;
           })}
         </div>}
-        <p className="mt-3 text-xs leading-relaxed text-slate-500">La liste exclut les symboles et noms déjà détenus, les stablecoins courants et les expositions BTC/ETH/SOL déjà présentes sous forme reconnue. Le volume 24 h est un repère d’activité, pas une mesure de liquidité. Une piste n’est pas un conseil ni un signal d’achat; aucun ordre n’est passé.</p>
+        <p className="mt-3 text-xs leading-relaxed text-slate-500">La liste exclut les symboles et noms déjà détenus, les stablecoins courants et les expositions BTC/ETH/SOL déjà présentes sous forme reconnue. Les scores et cours sont ceux de CoinStats; Meridian ne les audite pas. Cette présélection ne vérifie pas l’activité réelle du protocole, les investisseurs, les déblocages datés ni les audits du contrat. Ouvre les sources du projet et vérifie ces points avant toute décision. Aucun ordre n’est passé.</p>
       </div>}
     </section>
 
