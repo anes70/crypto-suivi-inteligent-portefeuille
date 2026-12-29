@@ -137,7 +137,7 @@ export function AddWalletModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-4 overflow-y-auto">
       <div
         className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs"
         onClick={onClose}
