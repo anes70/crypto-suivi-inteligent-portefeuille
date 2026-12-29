@@ -117,13 +117,17 @@ export interface StrategyComparison {
 }
 
 const STRATEGIES = [
-  { id: 'buy-hold', label: 'Achat unique · conserver', description: 'Les 1 000 $ sont investis au départ puis conservés.', mode: 'once', takeProfits: false },
-  { id: 'dca-hold', label: 'DCA mensuel · conserver', description: '1 000 $ répartis en parts égales, un achat au début de chaque mois.', mode: 'monthly', takeProfits: false },
-  { id: 'support-hold', label: 'Achats par paliers bas · conserver', description: '20 % investis au départ, puis 40 % sur chacun des deux replis statistiques.', mode: 'support', takeProfits: false },
-  { id: 'buy-sell', label: 'Achat unique · prises de profit', description: 'Achat complet au départ; ventes partielles aux extensions historiques.', mode: 'once', takeProfits: true },
-  { id: 'dca-sell', label: 'DCA mensuel · prises de profit', description: 'Achats mensuels, puis ventes partielles aux extensions historiques.', mode: 'monthly', takeProfits: true },
-  { id: 'support-sell', label: 'Achats par paliers · prises de profit', description: 'Achats aux replis statistiques et ventes partielles aux extensions historiques.', mode: 'support', takeProfits: true },
+  { id: 'buy-hold', label: 'Achat unique · conserver', description: (capital: number) => `${capitalLabel(capital)} investis au départ puis conservés.`, mode: 'once', takeProfits: false },
+  { id: 'dca-hold', label: 'DCA mensuel · conserver', description: (capital: number) => `${capitalLabel(capital)} répartis en parts égales, un achat au début de chaque mois.`, mode: 'monthly', takeProfits: false },
+  { id: 'support-hold', label: 'Achats par paliers bas · conserver', description: () => '20 % investis au départ, puis 40 % sur chacun des deux replis statistiques.', mode: 'support', takeProfits: false },
+  { id: 'buy-sell', label: 'Achat unique · prises de profit', description: () => 'Achat complet au départ; ventes partielles aux extensions historiques.', mode: 'once', takeProfits: true },
+  { id: 'dca-sell', label: 'DCA mensuel · prises de profit', description: () => 'Achats mensuels, puis ventes partielles aux extensions historiques.', mode: 'monthly', takeProfits: true },
+  { id: 'support-sell', label: 'Achats par paliers · prises de profit', description: () => 'Achats aux replis statistiques et ventes partielles aux extensions historiques.', mode: 'support', takeProfits: true },
 ] as const;
+
+function capitalLabel(amount: number): string {
+  return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(amount)} $`;
+}
 
 /** Compares six point-in-time rules over one shared weekly window without using future candles. */
 export function compareCycleStrategies(
@@ -225,7 +229,7 @@ export function compareCycleStrategies(
     return {
       id: strategy.id,
       label: strategy.label,
-      description: strategy.description,
+      description: strategy.description(startingCapitalUsd),
       finalUsd,
       returnPct: (finalUsd / startingCapitalUsd - 1) * 100,
       buys,

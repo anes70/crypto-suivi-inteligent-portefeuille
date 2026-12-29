@@ -77,6 +77,13 @@ test('records dated sales with their sampled price, proceeds, quantity, and trig
   assert.ok(sale.reason.includes('Extension historique'));
 });
 
+test('descriptions use the capital actually selected for the simulation', () => {
+  const comparison = compareCycleStrategies(series(() => 50, 180), 100)!;
+  assert.ok(comparison.outcomes.find((outcome) => outcome.id === 'buy-hold')!.description.includes('100 $'));
+  assert.ok(comparison.outcomes.find((outcome) => outcome.id === 'dca-hold')!.description.includes('100 $'));
+  assert.ok(comparison.outcomes.every((outcome) => !outcome.description.includes('1 000 $')));
+});
+
 test('the comparison rejects invalid capital or sale percentages', () => {
   const points = series(() => 50, 180);
   assert.equal(compareCycleStrategies(points, 0), null);

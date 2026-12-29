@@ -496,24 +496,28 @@ export function TokenTable({
                     {isGrouped && groupExpanded && (
                       <tr key={`group-positions-${crossChainGroup?.key}`} className="bg-blue-50/30 dark:bg-blue-950/10">
                         <td colSpan={7} className="px-3 py-3 sm:px-5">
-                          {/* Reste visible sur téléphone même si le tableau défile. */}
-                          <div className="sticky left-3 flex w-[calc(100vw-5rem)] max-w-full min-w-0 flex-col gap-2">
-                            {groupedHoldings.map((holding) => (
-                              <button
-                                key={`open-position-${holding.id}`}
-                                type="button"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  onSelectToken(holding);
-                                }}
-                                className="flex min-h-[48px] w-full min-w-0 flex-col items-start gap-1 rounded-lg border border-blue-500/30 bg-white px-3 py-3 text-left text-xs font-semibold text-blue-700 shadow-sm hover:bg-blue-50 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-blue-950/40"
-                              >
-                                <span className="whitespace-normal">
-                                  {holding.symbol} sur {getChainLabel(holding.chain)} · {formatUsd(holding.valueUsd)}
-                                </span>
-                                <span className="shrink-0 whitespace-nowrap">Voir la fiche →</span>
-                              </button>
-                            ))}
+                          {/* Un seul panneau pour le total multi-réseaux; chaque lien garde sa fiche par chaîne. */}
+                          <div className="sticky left-3 w-[calc(100vw-5rem)] max-w-full min-w-0 rounded-xl border border-blue-500/30 bg-white p-3 shadow-sm dark:bg-slate-900">
+                            <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-2 dark:border-slate-800">
+                              <div className="min-w-0"><p className="text-xs font-medium text-slate-500">{groupedName} · total tous réseaux</p><p className="mt-0.5 font-mono text-base font-semibold text-slate-900 dark:text-white">{formatUsd(groupedTotalUsd)}</p></div>
+                              <span className="shrink-0 text-[11px] text-slate-500">{groupedHoldings.length} positions</span>
+                            </div>
+                            <div className="mt-1 divide-y divide-slate-100 dark:divide-slate-800">
+                              {groupedHoldings.map((holding) => (
+                                <button
+                                  key={`open-position-${holding.id}`}
+                                  type="button"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    onSelectToken(holding);
+                                  }}
+                                  className="flex min-h-11 w-full min-w-0 items-center justify-between gap-3 py-2 text-left text-xs hover:text-blue-600 dark:hover:text-blue-300"
+                                >
+                                  <span className="min-w-0 truncate text-slate-600 dark:text-slate-300">{getChainLabel(holding.chain)}</span>
+                                  <span className="shrink-0 font-mono font-semibold text-slate-800 dark:text-slate-100">{formatUsd(holding.valueUsd)} <span className="font-sans font-medium text-blue-600 dark:text-blue-400">· Fiche →</span></span>
+                                </button>
+                              ))}
+                            </div>
                           </div>
                         </td>
                       </tr>

@@ -1,8 +1,8 @@
 import {
-  Layers,
   LayoutDashboard,
   FileText,
   Moon,
+  Search,
   Settings,
   ShieldCheck,
   Sun,
@@ -33,7 +33,7 @@ const NAV_ITEMS: Array<{
   { id: 'dashboard', label: 'Vue globale', icon: LayoutDashboard },
   { id: 'wallets', label: 'Portefeuilles', icon: Wallet },
   { id: 'strategies', label: 'Stratégies', icon: TrendingUp },
-  { id: 'chains', label: 'Blockchains', icon: Layers },
+  { id: 'chains', label: 'À approfondir', icon: Search },
   { id: 'config', label: 'Configuration', icon: Settings },
   { id: 'legal', label: 'Mentions légales', icon: FileText },
 ];
