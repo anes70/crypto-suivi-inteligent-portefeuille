@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { BellRing, Menu, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { Menu, Plus, RefreshCw, Search, X } from 'lucide-react';
 import { formatRelativeTime } from '../utils/format';
 import type { NavSection } from './Sidebar';
 
@@ -10,8 +10,6 @@ interface TopBarProps {
   onRefresh: () => void;
   isRefreshing: boolean;
   lastUpdatedAt: number | null;
-  unreadAlertCount: number;
-  onOpenAlerts: () => void;
   onOpenAddWallet: () => void;
   onOpenMobileMenu: () => void;
 }
@@ -19,7 +17,7 @@ interface TopBarProps {
 const SECTION_LABELS: Record<NavSection, string> = {
   dashboard: 'Vue globale',
   wallets: 'Portefeuilles suivis',
-  alerts: 'Alertes & Exports',
+  strategies: 'Stratégies',
   chains: 'Architecture Blockchains',
   config: 'Configuration & Clés API',
   legal: 'Mentions légales',
@@ -32,8 +30,6 @@ export function TopBar({
   onRefresh,
   isRefreshing,
   lastUpdatedAt,
-  unreadAlertCount,
-  onOpenAlerts,
   onOpenAddWallet,
   onOpenMobileMenu,
 }: TopBarProps) {
@@ -106,18 +102,6 @@ export function TopBar({
 
       {/* Right: Primary Actions */}
       <div className="flex items-center gap-2.5 shrink-0">
-        {unreadAlertCount > 0 && (
-          <button
-            type="button"
-            onClick={onOpenAlerts}
-            title="Alertes déclenchées"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-mono font-semibold border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer"
-          >
-            <BellRing className="w-3.5 h-3.5" />
-            <span>{unreadAlertCount}</span>
-          </button>
-        )}
-
         <button
           type="button"
           onClick={onOpenAddWallet}

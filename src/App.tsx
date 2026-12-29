@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, X } from 'lucide-react';
-import { AlertsPage } from './app/AlertsPage';
+import { StrategiesPage } from './app/StrategiesPage';
 import { ChainsPage } from './app/ChainsPage';
 import { DashboardPage } from './app/DashboardPage';
 import { SettingsPage } from './app/SettingsPage';
@@ -292,11 +292,6 @@ export default function App() {
     return (apiConfig.alchemyConfigured ? 0 : 1) + (apiConfig.heliusConfigured ? 0 : 1);
   }, [apiConfig]);
 
-  const unreadAlertCount = useMemo(
-    () => alerts.filter((a) => a.triggered && !a.acknowledged).length,
-    [alerts]
-  );
-
   const selectedHolding = useMemo(
     () => portfolio.holdings.find((h) => h.id === selectedTokenId) || null,
     [portfolio.holdings, selectedTokenId]
@@ -396,7 +391,6 @@ export default function App() {
         theme={preferences.theme}
         onToggleTheme={handleToggleTheme}
         walletCount={wallets.length}
-        unreadAlertCount={unreadAlertCount}
         missingKeyCount={missingKeyCount}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
@@ -410,11 +404,6 @@ export default function App() {
           onRefresh={() => refreshPortfolio(true)}
           isRefreshing={isRefreshing}
           lastUpdatedAt={portfolio.lastUpdatedAt}
-          unreadAlertCount={unreadAlertCount}
-          onOpenAlerts={() => {
-            setSelectedTokenId(null);
-            setActiveSection('alerts');
-          }}
           onOpenAddWallet={() => setIsAddWalletOpen(true)}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
@@ -448,7 +437,7 @@ export default function App() {
                       type="button"
                       onClick={() => {
                         setSelectedTokenId(null);
-                        setActiveSection('alerts');
+                        setActiveSection('strategies');
                       }}
                       className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
                     >
@@ -540,24 +529,7 @@ export default function App() {
             />
           )}
 
-          {activeSection === 'alerts' && (
-            <AlertsPage
-              holdings={portfolio.holdings}
-              alerts={alerts}
-              metadataMap={metadataMap}
-              costBasisMap={costBasisMap}
-              onCreateAlert={handleCreateAlert}
-              onToggleAlert={handleToggleAlert}
-              onRearmAlert={handleRearmAlert}
-              onDeleteAlert={handleDeleteAlert}
-              onAcknowledgeAlert={handleAcknowledgeAlert}
-              onAcknowledgeAll={handleAcknowledgeAllAlerts}
-              onSelectToken={(token: TokenHolding) => {
-                setActiveSection('dashboard');
-                setSelectedTokenId(token.id);
-              }}
-            />
-          )}
+          {activeSection === 'strategies' && <StrategiesPage />}
 
           {activeSection === 'chains' && (
             <ChainsPage

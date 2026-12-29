@@ -1,5 +1,4 @@
 import {
-  Bell,
   Layers,
   LayoutDashboard,
   FileText,
@@ -8,11 +7,12 @@ import {
   ShieldCheck,
   Sun,
   Wallet,
+  TrendingUp,
   X,
 } from 'lucide-react';
 import type { ThemeMode } from '../types/config';
 
-export type NavSection = 'dashboard' | 'wallets' | 'alerts' | 'chains' | 'config' | 'legal';
+export type NavSection = 'dashboard' | 'wallets' | 'strategies' | 'chains' | 'config' | 'legal';
 
 interface SidebarProps {
   activeSection: NavSection;
@@ -20,7 +20,6 @@ interface SidebarProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   walletCount: number;
-  unreadAlertCount: number;
   missingKeyCount: number;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -33,7 +32,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'dashboard', label: 'Vue globale', icon: LayoutDashboard },
   { id: 'wallets', label: 'Portefeuilles', icon: Wallet },
-  { id: 'alerts', label: 'Alertes & Exports', icon: Bell },
+  { id: 'strategies', label: 'Stratégies', icon: TrendingUp },
   { id: 'chains', label: 'Blockchains', icon: Layers },
   { id: 'config', label: 'Configuration', icon: Settings },
   { id: 'legal', label: 'Mentions légales', icon: FileText },
@@ -45,7 +44,6 @@ export function Sidebar({
   theme,
   onToggleTheme,
   walletCount,
-  unreadAlertCount,
   missingKeyCount,
   mobileOpen,
   onCloseMobile,
@@ -106,11 +104,6 @@ export function Sidebar({
                 {item.id === 'wallets' && walletCount > 0 && (
                   <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
                     {walletCount}
-                  </span>
-                )}
-                {item.id === 'alerts' && unreadAlertCount > 0 && (
-                  <span className="text-xs font-mono font-semibold text-amber-600 dark:text-amber-400">
-                    {unreadAlertCount}
                   </span>
                 )}
                 {item.id === 'config' && missingKeyCount > 0 && (

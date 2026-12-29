@@ -21,7 +21,8 @@ export interface BacktestResult {
   ruleWorstDropPct: number;
 }
 
-export function backtestSellRule(points: ChartPoint[], sellPcts: number[]): BacktestResult | null {
+export function backtestSellRule(points: ChartPoint[], sellPcts: number[], startingCapitalUsd = START_USD): BacktestResult | null {
+  if (!Number.isFinite(startingCapitalUsd) || startingCapitalUsd <= 0) return null;
   const weekly = new Map<number, ChartPoint>();
   for (const point of [...points].sort((a, b) => a[0] - b[0])) {
     if (point[0] > 0 && point[1] > 0) weekly.set(Math.floor(point[0] / WEEK), point);
@@ -33,7 +34,7 @@ export function backtestSellRule(points: ChartPoint[], sellPcts: number[]): Back
   while (start < closes.length && !computeCycleLevels(closes.slice(0, start))) start += 1;
   if (closes.length - start < 26) return null;
 
-  let coins = START_USD / closes[start][1];
+  let coins = startingCapitalUsd / closes[start][1];
   const holdCoins = coins;
   let cash = 0;
   let sales = 0;
@@ -75,5 +76,48 @@ export function backtestSellRule(points: ChartPoint[], sellPcts: number[]): Back
     cashUsd: cash,
     holdWorstDropPct: drop.hold,
     ruleWorstDropPct: drop.rule,
+  };
+}
+
+export interface DcaBacktestResult {
+  from: number;
+  to: number;
+  purchases: number;
+  finalUsd: number;
+  returnPct: number;
+}
+
+/** Invests the same starting capital once per available calendar month in the selected window. */
+export function backtestMonthlyDca(
+  points: ChartPoint[],
+  startingCapitalUsd: number,
+  from: number,
+  to: number,
+): DcaBacktestResult | null {
+  if (!Number.isFinite(startingCapitalUsd) || startingCapitalUsd <= 0 || !(to >= from)) return null;
+  const weekly = new Map<number, ChartPoint>();
+  for (const point of [...points].sort((a, b) => a[0] - b[0])) {
+    if (point[0] > 0 && point[1] > 0 && point[0] >= from && point[0] <= to) {
+      weekly.set(Math.floor(point[0] / WEEK), point);
+    }
+  }
+  const closes = [...weekly.values()];
+  if (!closes.length) return null;
+  const monthly = new Map<number, ChartPoint>();
+  for (const point of closes) {
+    const date = new Date(point[0] * 1000);
+    const monthKey = date.getUTCFullYear() * 12 + date.getUTCMonth();
+    if (!monthly.has(monthKey)) monthly.set(monthKey, point);
+  }
+  const contributions = [...monthly.values()];
+  const installment = startingCapitalUsd / contributions.length;
+  const units = contributions.reduce((sum, point) => sum + installment / point[1], 0);
+  const finalUsd = units * closes[closes.length - 1][1];
+  return {
+    from: closes[0][0],
+    to: closes[closes.length - 1][0],
+    purchases: contributions.length,
+    finalUsd,
+    returnPct: (finalUsd / startingCapitalUsd - 1) * 100,
   };
 }
