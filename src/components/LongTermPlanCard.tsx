@@ -250,7 +250,7 @@ export function LongTermPlanCard({ state, priceUsd, walletDataComplete, unpriced
               {steps.map((step) => (
                 <div key={step.months} className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
                   {(() => {
-                    const id = makePlanStepId({ tokenKey: progressKey, action: plan.action, bucket: plan.bucket, targetPct: plan.targetPct, trancheUsd: plan.trancheUsd, gapUsd: plan.gapUsd, step: step.months });
+                    const id = makePlanStepId({ tokenKey: progressKey, action: plan.action, bucket: plan.bucket, targetPct: plan.targetPct, step: step.months });
                     const done = progress[id];
                     return <>
                   <span className={done ? 'font-mono line-through opacity-60' : 'font-mono font-semibold'}>{formatUsd(step.amountUsd)}{' '}

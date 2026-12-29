@@ -116,7 +116,7 @@ function TodayPlanRow({ candidate, totalUsd, walletDataComplete, progress, onTog
   }
   const step = state.steps[0];
   if (!step || step.months !== 0 || step.priceUsd !== null) return <p className="text-xs text-slate-600 dark:text-slate-300">{label} : aucun palier prévu maintenant.</p>;
-  const id = makePlanStepId({ tokenKey: progressKey, action: plan.action, bucket: plan.bucket, targetPct: plan.targetPct, trancheUsd: plan.trancheUsd, gapUsd: plan.gapUsd, step: step.months });
+  const id = makePlanStepId({ tokenKey: progressKey, action: plan.action, bucket: plan.bucket, targetPct: plan.targetPct, step: step.months });
   const done = progress[id];
   const action = plan.action === 'RENFORCER' ? 'Acheter' : 'Vendre';
   return <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">

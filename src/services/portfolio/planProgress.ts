@@ -57,14 +57,12 @@ export function makePlanStepId(input: {
   action: string;
   bucket: string;
   targetPct: number;
-  trancheUsd: number;
-  gapUsd: number;
   step: number;
   now?: Date;
 }): string {
   const now = input.now ?? new Date();
   const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  return `${input.tokenKey}:${input.action}:${month}:${input.bucket}:${input.targetPct}:${input.trancheUsd.toFixed(2)}:${input.gapUsd.toFixed(2)}:${input.step}`;
+  return `${input.tokenKey}:${input.action}:${month}:${input.bucket}:${input.targetPct}:${input.step}`;
 }
 
 export function makeCycleSellStepId(tokenKey: string, computedAt: number, higherPct: number): string {

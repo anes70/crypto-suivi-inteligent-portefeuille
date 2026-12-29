@@ -14,11 +14,12 @@ test('les dates mal formées sont rejetées', () => {
   assert.equal(isValidPlanProgress({ x: { completedAt: 'demain' } }), false);
 });
 
-test('un achat est reproposé au mois suivant ou si les montants du plan changent', () => {
-  const plan = { tokenKey: 'solana:mint', action: 'RENFORCER', bucket: 'BTC', targetPct: 40, trancheUsd: 50, gapUsd: 150, step: 0 };
+test('une coche tient quand les prix bougent, mais pas au mois suivant ni si la répartition visée change', () => {
+  const plan = { tokenKey: 'solana:mint', action: 'RENFORCER', bucket: 'BTC', targetPct: 40, step: 0 };
   const first = makePlanStepId({ ...plan, now: new Date('2026-12-29T12:00:00Z') });
   assert.notEqual(first, makePlanStepId({ ...plan, now: new Date('2027-01-01T12:00:00Z') }));
-  assert.notEqual(first, makePlanStepId({ ...plan, trancheUsd: 60, now: new Date('2026-12-29T12:00:00Z') }));
+  assert.equal(first, makePlanStepId({ ...plan, now: new Date('2026-12-30T12:00:00Z') }));
+  assert.notEqual(first, makePlanStepId({ ...plan, targetPct: 50, now: new Date('2026-12-29T12:00:00Z') }));
 });
 
 test('un cycle de vente neuf a de nouvelles coches et le retour sous moyenne efface les anciennes ventes', () => {
