@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { TokenHolding } from '../../types/portfolio';
 import { classifyTokenMetrics } from '../onchain/marketMetrics';
-import { getAssetFamily, getCrossChainCbBtcHoldings, sumFamilyValueUsd } from './assetFamily';
+import { getAssetFamily, getCrossChainCbBtcHoldings, getCrossChainTokenGroups, sumFamilyValueUsd } from './assetFamily';
 
 const h = (chain: TokenHolding['chain'], address: string, valueUsd: number, isNative = false) =>
   ({ chain, address, valueUsd, isNative, symbol: 'X', liquidityUsd: null, fdv: null }) as TokenHolding;
@@ -32,4 +32,15 @@ test('cbBTC positions remain accessible on one or both supported chains', () => 
   assert.deepEqual(getCrossChainCbBtcHoldings([base]), [base]);
   assert.deepEqual(getCrossChainCbBtcHoldings([solana]), [solana]);
   assert.equal(getCrossChainCbBtcHoldings([base, solana]).reduce((sum, item) => sum + item.valueUsd, 0), 20);
+});
+
+test('groups matching token metadata across chains, but not symbol collisions or ambiguous same-chain contracts', () => {
+  const baseToken = { ...h('base', '0xbase-usdc', 10), symbol: 'USDC', name: 'USD Coin', decimals: 6, id: 'base-usdc' };
+  const solanaToken = { ...h('solana', 'sol-usdc', 12), symbol: 'USDC', name: 'USD Coin', decimals: 6, id: 'sol-usdc' };
+  const spoof = { ...h('solana', 'sol-fake', 99), symbol: 'USDC', name: 'Fake USD', decimals: 6, id: 'sol-fake' };
+  const ambiguous = { ...baseToken, address: '0xother-usdc', id: 'base-other-usdc' };
+  const groups = getCrossChainTokenGroups([baseToken, solanaToken, spoof]);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].holdings, [baseToken, solanaToken]);
+  assert.equal(getCrossChainTokenGroups([baseToken, solanaToken, ambiguous]).length, 0);
 });

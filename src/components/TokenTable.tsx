@@ -14,7 +14,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { makeTokenMetadataKey } from '../services/notes/tokenMetadataStorage';
-import { getCrossChainCbBtcHoldings } from '../services/portfolio/assetFamily';
+import { getCrossChainTokenGroups } from '../services/portfolio/assetFamily';
 import { computeTokenPnl } from '../services/pnl/pnlEngine';
 import type { TokenAlert } from '../types/alerts';
 import type { ActiveChainId } from '../types/chain';
@@ -73,7 +73,7 @@ export function TokenTable({
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string>('all');
   const [minimumValueUsd, setMinimumValueUsd] = useState<'0.01' | '0.10' | '1.00'>('0.01');
-  const [cbBtcExpanded, setCbBtcExpanded] = useState(false);
+  const [expandedGroupKey, setExpandedGroupKey] = useState<string | null>(null);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -142,51 +142,22 @@ export function TokenTable({
     metadataMap,
   ]);
 
-  const crossChainCbBtc = useMemo(() => getCrossChainCbBtcHoldings(filteredHoldings), [filteredHoldings]);
-  const cbBtcIds = useMemo(() => new Set(crossChainCbBtc.map((holding) => holding.id)), [crossChainCbBtc]);
-  const cbBtcTotalUsd = crossChainCbBtc.reduce((total, holding) => total + holding.valueUsd, 0);
+  const crossChainGroups = useMemo(() => getCrossChainTokenGroups(filteredHoldings), [filteredHoldings]);
+  const groupByHoldingId = useMemo(() => new Map(crossChainGroups.flatMap((group) => group.holdings.map((holding) => [holding.id, group] as const))), [crossChainGroups]);
+  const groupTotals = useMemo(() => new Map(crossChainGroups.map((group) => [group.key, group.holdings.reduce((total, holding) => total + holding.valueUsd, 0)])), [crossChainGroups]);
   // The grouped cbBTC row occupies the position of the combined balance when
   // sorting by portfolio value, rather than inheriting the first wallet's value.
   const displayHoldings = useMemo(() => {
     if (sortField !== 'valueUsd') return filteredHoldings;
     return [...filteredHoldings].sort((a, b) => {
-      const aValue = cbBtcIds.has(a.id) ? cbBtcTotalUsd : a.valueUsd;
-      const bValue = cbBtcIds.has(b.id) ? cbBtcTotalUsd : b.valueUsd;
+      const aGroup = groupByHoldingId.get(a.id);
+      const bGroup = groupByHoldingId.get(b.id);
+      const aValue = aGroup ? groupTotals.get(aGroup.key) ?? a.valueUsd : a.valueUsd;
+      const bValue = bGroup ? groupTotals.get(bGroup.key) ?? b.valueUsd : b.valueUsd;
       const comparison = aValue - bValue;
       return sortDir === 'desc' ? -comparison : comparison;
     });
-  }, [filteredHoldings, sortField, sortDir, cbBtcIds, cbBtcTotalUsd]);
-  const cbBtcPnls = crossChainCbBtc.map((holding) => computeTokenPnl(holding, costBasisMap));
-  // Keep the cross-chain PMA visible when only some cbBTC positions have
-  // a saved cost basis. The summary remains explicitly marked as partial.
-  const cbBtcTrackedPnls = cbBtcPnls.filter(
-    (pnl) => pnl.costBasisUsd !== null && pnl.unrealizedPnlUsd !== null
-  );
-  const cbBtcCostBasisUsd = cbBtcTrackedPnls.length > 0
-    ? cbBtcTrackedPnls.reduce((total, pnl) => total + (pnl.costBasisUsd ?? 0), 0)
-    : null;
-  const cbBtcTrackedValueUsd = cbBtcTrackedPnls.reduce(
-    (total, pnl) => total + (pnl.currentValueUsd ?? 0),
-    0
-  );
-  const cbBtcTrackedBalance = crossChainCbBtc.reduce((total, holding, index) =>
-    cbBtcPnls[index].costBasisUsd !== null && cbBtcPnls[index].unrealizedPnlUsd !== null
-      ? total + holding.balance
-      : total, 0
-  );
-  const cbBtcAvgBuyPriceUsd = cbBtcTrackedBalance > 0 && cbBtcCostBasisUsd !== null
-    ? cbBtcCostBasisUsd / cbBtcTrackedBalance
-    : null;
-  const cbBtcUnrealizedPnlUsd = cbBtcTrackedPnls.length > 0 && cbBtcCostBasisUsd !== null
-    ? cbBtcTrackedValueUsd - cbBtcCostBasisUsd
-    : null;
-  const cbBtcRoi = cbBtcCostBasisUsd !== null && cbBtcCostBasisUsd > 0 && cbBtcUnrealizedPnlUsd !== null
-    ? (cbBtcUnrealizedPnlUsd / cbBtcCostBasisUsd) * 100
-    : null;
-  const cbBtcPmaComplete = cbBtcTrackedPnls.length === crossChainCbBtc.length && crossChainCbBtc.length > 0;
-  const cbBtcFavorite = crossChainCbBtc.length > 0 && crossChainCbBtc.every((holding) =>
-    metadataMap[makeTokenMetadataKey(holding.chain, holding.address)]?.isFavorite
-  );
+  }, [filteredHoldings, sortField, sortDir, groupByHoldingId, groupTotals]);
 
   const renderSortIcon = (field: SortField) => {
     if (sortField !== field) {
@@ -397,8 +368,23 @@ export function TokenTable({
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70 text-sm">
               {displayHoldings.map((token) => {
-                const isCrossChainCbBtc = cbBtcIds.has(token.id);
-                if (isCrossChainCbBtc && token.id !== crossChainCbBtc[0]?.id) return null;
+                const crossChainGroup = groupByHoldingId.get(token.id);
+                const groupedHoldings = crossChainGroup?.holdings ?? [];
+                const groupedTotalUsd = crossChainGroup ? groupTotals.get(crossChainGroup.key) ?? token.valueUsd : token.valueUsd;
+                const isGrouped = Boolean(crossChainGroup);
+                const groupExpanded = crossChainGroup?.key === expandedGroupKey;
+                if (isGrouped && token.id !== groupedHoldings[0]?.id) return null;
+                const groupedPnls = groupedHoldings.map((holding) => computeTokenPnl(holding, costBasisMap));
+                const trackedPnls = groupedPnls.filter((item) => item.costBasisUsd !== null && item.unrealizedPnlUsd !== null);
+                const groupedCostBasisUsd = trackedPnls.length ? trackedPnls.reduce((sum, item) => sum + (item.costBasisUsd ?? 0), 0) : null;
+                const groupedCurrentUsd = trackedPnls.reduce((sum, item) => sum + (item.currentValueUsd ?? 0), 0);
+                const groupedPnlUsd = groupedCostBasisUsd === null ? null : groupedCurrentUsd - groupedCostBasisUsd;
+                const groupedRoi = groupedCostBasisUsd && groupedPnlUsd !== null ? groupedPnlUsd / groupedCostBasisUsd * 100 : null;
+                const groupedBalance = groupedHoldings.reduce((sum, holding, index) => sum + (groupedPnls[index]?.costBasisUsd !== null && groupedPnls[index]?.costBasisUsd !== undefined ? holding.balance : 0), 0);
+                const groupedAvgBuyPrice = groupedBalance > 0 && groupedCostBasisUsd !== null ? groupedCostBasisUsd / groupedBalance : null;
+                const groupedFavorite = groupedHoldings.length > 0 && groupedHoldings.every((holding) => metadataMap[makeTokenMetadataKey(holding.chain, holding.address)]?.isFavorite);
+                const groupedName = token.symbol;
+                const chainNames = Array.from(new Set(groupedHoldings.map((holding) => getChainLabel(holding.chain))));
                 const hasPrice =
                   token.priceUsd !== null &&
                   Number.isFinite(token.priceUsd) &&
@@ -425,10 +411,10 @@ export function TokenTable({
 
                 return (
                   <Fragment key={token.id}>
-                    {isCrossChainCbBtc && (
+                    {isGrouped && (
                       <tr
-                        key="cbbtc-cross-chain-summary"
-                        onClick={() => setCbBtcExpanded((expanded) => !expanded)}
+                        key={`group-${crossChainGroup?.key}`}
+                        onClick={() => setExpandedGroupKey((key) => key === crossChainGroup?.key ? null : crossChainGroup?.key ?? null)}
                         className="bg-blue-50/50 dark:bg-blue-950/15 hover:bg-blue-50 dark:hover:bg-blue-950/25 transition-colors cursor-pointer"
                       >
                         <td className="py-3 pl-5 pr-3">
@@ -437,82 +423,82 @@ export function TokenTable({
                               type="button"
                               onClick={(event) => {
                                 event.stopPropagation();
-                                for (const holding of crossChainCbBtc) {
+                                for (const holding of groupedHoldings) {
                                   const isFavorite = metadataMap[makeTokenMetadataKey(holding.chain, holding.address)]?.isFavorite ?? false;
-                                  if (cbBtcFavorite || !isFavorite) onToggleFavorite(holding.chain, holding.address);
+                                  if (groupedFavorite || !isFavorite) onToggleFavorite(holding.chain, holding.address);
                                 }
                               }}
-                              aria-label={cbBtcFavorite ? 'Retirer cbBTC des favoris sur les deux réseaux' : 'Ajouter cbBTC aux favoris sur les deux réseaux'}
-                              className={`p-1 rounded-md transition-colors cursor-pointer shrink-0 ${cbBtcFavorite ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400 dark:text-slate-600 dark:hover:text-amber-400'}`}
+                              aria-label={groupedFavorite ? `Retirer ${groupedName} des favoris` : `Ajouter ${groupedName} aux favoris`}
+                              className={`p-1 rounded-md transition-colors cursor-pointer shrink-0 ${groupedFavorite ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400 dark:text-slate-600 dark:hover:text-amber-400'}`}
                             >
-                              <Star className={`w-3.5 h-3.5 ${cbBtcFavorite ? 'fill-current' : ''}`} />
+                              <Star className={`w-3.5 h-3.5 ${groupedFavorite ? 'fill-current' : ''}`} />
                             </button>
-                            <TokenIcon logoUrl={token.logoUrl} symbol="cbBTC" chain={token.chain} />
+                            <TokenIcon logoUrl={token.logoUrl} symbol={groupedName} chain={token.chain} />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <span className="font-semibold text-slate-900 dark:text-slate-100">cbBTC</span>
-                                <span className="text-xs text-slate-500 dark:text-slate-400">{Array.from(new Set(crossChainCbBtc.map((holding) => holding.chain))).map((chain) => chain === 'base' ? 'Base' : 'Solana').join(' + ')}</span>
+                                <span className="font-semibold text-slate-900 dark:text-slate-100">{groupedName}</span>
+                                <span className="text-xs text-slate-500 dark:text-slate-400">{chainNames.join(' + ')}</span>
                               </div>
                               <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                                <span>{crossChainCbBtc.length} position(s)</span>
+                                <span>{groupedHoldings.length} position(s)</span>
                                 <span aria-hidden="true">·</span>
-                                <span>{cbBtcExpanded ? 'Masquer le détail' : 'Afficher le détail'}</span>
+                                <span>{groupExpanded ? 'Masquer le détail' : 'Afficher le détail'}</span>
                               </div>
                             </div>
                             <button
                               type="button"
                               onClick={(event) => {
                                 event.stopPropagation();
-                                setCbBtcExpanded((expanded) => !expanded);
+                                setExpandedGroupKey((key) => key === crossChainGroup?.key ? null : crossChainGroup?.key ?? null);
                               }}
-                              aria-label={cbBtcExpanded ? 'Masquer les positions cbBTC' : 'Afficher les positions cbBTC'}
-                              aria-expanded={cbBtcExpanded}
+                              aria-label={groupExpanded ? `Masquer les positions ${groupedName}` : `Afficher les positions ${groupedName}`}
+                              aria-expanded={groupExpanded}
                               className="p-1 rounded hover:bg-blue-100 dark:hover:bg-blue-900/40"
                             >
-                              {cbBtcExpanded ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
+                              {groupExpanded ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
                             </button>
                           </div>
                         </td>
                         <td className="py-3 px-3 text-right font-mono text-xs sm:text-sm text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
-                          {crossChainCbBtc.every((holding) => holding.priceUsd !== null && holding.priceUsd > 0) ? formatTokenPrice(crossChainCbBtc[0].priceUsd) : '—'}
+                          {groupedHoldings.every((holding) => holding.priceUsd !== null && holding.priceUsd > 0) ? formatTokenPrice(token.priceUsd) : '—'}
                         </td>
                         <td className="py-3 px-3 text-right hidden sm:table-cell whitespace-nowrap font-mono text-xs text-slate-500">
-                          {crossChainCbBtc.every((holding) => holding.priceChange24h !== null) ? formatPercent(crossChainCbBtc[0].priceChange24h) : '—'}
+                          {groupedHoldings.every((holding) => holding.priceChange24h !== null) ? formatPercent(token.priceChange24h) : '—'}
                         </td>
                         <td className="py-3 px-3 text-right text-xs text-slate-500">Multi-réseaux</td>
                         <td className="py-3 px-3 text-right whitespace-nowrap">
-                          <div className="font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">{formatUsd(cbBtcTotalUsd)}</div>
-                          {totalPortfolioUsd > 0 && <div className="mt-0.5 font-mono text-[10px] text-slate-500">{((cbBtcTotalUsd / totalPortfolioUsd) * 100).toFixed(1)}% du portefeuille</div>}
+                          <div className="font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">{formatUsd(groupedTotalUsd)}</div>
+                          {totalPortfolioUsd > 0 && <div className="mt-0.5 font-mono text-[10px] text-slate-500">{((groupedTotalUsd / totalPortfolioUsd) * 100).toFixed(1)}% du portefeuille</div>}
                         </td>
                         <td className="py-3 px-3 text-right hidden lg:table-cell whitespace-nowrap">
-                          {cbBtcUnrealizedPnlUsd !== null ? (
+                          {groupedPnlUsd !== null ? (
                             <div>
-                              <div className={`font-mono text-xs font-semibold tabular-nums ${cbBtcUnrealizedPnlUsd >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                                {cbBtcUnrealizedPnlUsd >= 0 ? '+' : ''}{formatUsd(cbBtcUnrealizedPnlUsd)}
+                              <div className={`font-mono text-xs font-semibold tabular-nums ${groupedPnlUsd >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                                {groupedPnlUsd >= 0 ? '+' : ''}{formatUsd(groupedPnlUsd)}
                               </div>
                               <div className="font-mono text-[10px] text-slate-500">
-                                {cbBtcRoi !== null ? formatPercent(cbBtcRoi) : '—'}
-                                {!cbBtcPmaComplete && ` · PMA partiel ${cbBtcTrackedPnls.length}/${crossChainCbBtc.length}`}
+                                {groupedRoi !== null ? formatPercent(groupedRoi) : '—'}
+                                {trackedPnls.length !== groupedHoldings.length && ` · PMA partiel ${trackedPnls.length}/${groupedHoldings.length}`}
                               </div>
-                              {cbBtcAvgBuyPriceUsd !== null && (
+                              {groupedAvgBuyPrice !== null && (
                                 <div className="font-mono text-[10px] text-slate-500">
-                                  PMA {formatTokenPrice(cbBtcAvgBuyPriceUsd)}
+                                  PMA {formatTokenPrice(groupedAvgBuyPrice)}
                                 </div>
                               )}
                             </div>
                           ) : <span className="text-[11px] text-slate-400 dark:text-slate-500">PMA à compléter</span>}
                         </td>
                         <td className="py-3 pl-3 pr-5 text-right whitespace-nowrap text-[11px] text-blue-600 dark:text-blue-400">
-                          {cbBtcExpanded ? 'Positions ci-dessous' : 'Toucher pour ouvrir'}
+                          {groupExpanded ? 'Positions ci-dessous' : 'Toucher pour ouvrir'}
                         </td>
                       </tr>
                     )}
-                    {isCrossChainCbBtc && cbBtcExpanded && (
-                      <tr key="cbbtc-position-actions" className="bg-blue-50/30 dark:bg-blue-950/10">
+                    {isGrouped && groupExpanded && (
+                      <tr key={`group-positions-${crossChainGroup?.key}`} className="bg-blue-50/30 dark:bg-blue-950/10">
                         <td colSpan={7} className="px-3 py-3 sm:px-5">
                           {/* Reste visible sur téléphone même si le tableau défile. */}
                           <div className="sticky left-3 flex w-[calc(100vw-5rem)] max-w-full min-w-0 flex-col gap-2">
-                            {crossChainCbBtc.map((holding) => (
+                            {groupedHoldings.map((holding) => (
                               <button
                                 key={`open-position-${holding.id}`}
                                 type="button"
@@ -523,7 +509,7 @@ export function TokenTable({
                                 className="flex min-h-[48px] w-full min-w-0 flex-col items-start gap-1 rounded-lg border border-blue-500/30 bg-white px-3 py-3 text-left text-xs font-semibold text-blue-700 shadow-sm hover:bg-blue-50 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-blue-950/40"
                               >
                                 <span className="whitespace-normal">
-                                  cbBTC sur {holding.chain === 'base' ? 'Base' : 'Solana'} · {formatUsd(holding.valueUsd)}
+                                  {holding.symbol} sur {getChainLabel(holding.chain)} · {formatUsd(holding.valueUsd)}
                                 </span>
                                 <span className="shrink-0 whitespace-nowrap">Voir la fiche →</span>
                               </button>
@@ -532,7 +518,7 @@ export function TokenTable({
                         </td>
                       </tr>
                     )}
-                    {!isCrossChainCbBtc && <tr
+                    {!isGrouped && <tr
                     key={token.id}
                     onClick={() => onSelectToken(token)}
                     className="hover:bg-slate-50/80 dark:hover:bg-slate-800/35 transition-colors cursor-pointer"

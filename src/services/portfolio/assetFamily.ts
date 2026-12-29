@@ -36,6 +36,41 @@ export function getCrossChainCbBtcHoldings(holdings: TokenHolding[]): TokenHoldi
   return holdings.filter(isCbBtcHolding);
 }
 
+export interface CrossChainTokenGroup {
+  key: string;
+  symbol: string;
+  holdings: TokenHolding[];
+}
+
+/** Groups well-matched token identities held on multiple chains. Ambiguous symbols alone never merge. */
+export function getCrossChainTokenGroups(holdings: TokenHolding[]): CrossChainTokenGroup[] {
+  const candidates = new Map<string, TokenHolding[]>();
+  for (const holding of holdings) {
+    if (isCbBtcHolding(holding)) {
+      const group = candidates.get('canonical:cbbtc') ?? [];
+      group.push(holding);
+      candidates.set('canonical:cbbtc', group);
+      continue;
+    }
+    if (holding.isNative || !holding.symbol.trim() || !holding.name.trim() || !Number.isFinite(holding.decimals)) continue;
+    const identity = `${holding.symbol.trim().toLowerCase()}|${holding.name.trim().toLowerCase()}|${holding.decimals}`;
+    const group = candidates.get(`metadata:${identity}`) ?? [];
+    group.push(holding);
+    candidates.set(`metadata:${identity}`, group);
+  }
+
+  return [...candidates.entries()].flatMap(([key, group]) => {
+    const chains = new Set(group.map((holding) => holding.chain));
+    if (key === 'canonical:cbbtc') return [{ key, symbol: group[0].symbol, holdings: group }];
+    // Multiple wallets can hold one contract; distinct matching contracts on one chain are ambiguous.
+    const hasAmbiguousChain = [...chains].some((chain) => new Set(
+      group.filter((holding) => holding.chain === chain).map((holding) => holding.address.toLowerCase())
+    ).size > 1);
+    if (chains.size < 2 || hasAmbiguousChain) return [];
+    return [{ key, symbol: group[0].symbol, holdings: group }];
+  });
+}
+
 type FamilyHolding = Pick<TokenHolding, 'chain' | 'address' | 'isNative'>;
 
 export function getAssetFamily(holding: Partial<FamilyHolding>): AssetFamily | null {
