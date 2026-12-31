@@ -42,3 +42,10 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Téléphone : les très petits textes deviennent lisibles. */
+@media (max-width: 639px) {
+  .text-\[9px\] { font-size: 11px; }
+  .text-\[10px\] { font-size: 11.5px; }
+  .text-\[11px\] { font-size: 12px; }
+}

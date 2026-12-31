@@ -3,6 +3,7 @@ import { TrendingDown, TrendingUp } from 'lucide-react';
 import { AssetAllocationCard } from '../components/AssetAllocationCard';
 import { ApiKeyRequiredCard } from '../components/ApiKeyRequiredCard';
 import { ChainAllocationCard } from '../components/ChainAllocationCard';
+import { PhoneFold } from '../components/PhoneFold';
 import { CoinStatsMarketPanel } from '../components/CoinStatsMarketPanel';
 import { CoinStatsDeFiPanel } from '../components/CoinStatsDeFiPanel';
 import { CoinStatsHistoryPanel } from '../components/CoinStatsHistoryPanel';
@@ -109,11 +110,14 @@ export function DashboardPage({
   const significantCount = portfolio.holdings.filter((h) => h.valueUsd >= 1).length;
 
   return (
-    <div className="space-y-6">
-      <TodayPlanCard holdings={portfolio.holdings} totalUsd={portfolio.totalValueUsd} walletDataComplete={portfolio.walletDataComplete} unpricedTokenCount={portfolio.unpricedTokenCount} />
+    <div className="flex flex-col gap-4 sm:gap-6">
+      {/* Sur téléphone : valeur, actions du jour, puis actifs. L'ordre ordinateur est inchangé. */}
+      <div className="max-sm:order-2">
+        <TodayPlanCard holdings={portfolio.holdings} totalUsd={portfolio.totalValueUsd} walletDataComplete={portfolio.walletDataComplete} unpricedTokenCount={portfolio.unpricedTokenCount} />
+      </div>
       {(!portfolio.walletDataComplete || !portfolio.portfolioDataComplete || (portfolio.change24hCoveragePercent > 0 && portfolio.change24hCoveragePercent < 99.9) ||
         (pnlSummary.trackedTokenCount > 0 && pnlSummary.trackedTokenCount < significantCount)) && (
-        <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 space-y-1">
+        <div role="status" className="max-sm:order-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 space-y-1">
           {!portfolio.walletDataComplete && (
             <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
               Total portefeuille partiel : {portfolio.availableWalletCount ?? '—'}/{portfolio.activeWalletCount ?? activeWalletCount} wallets ont fourni une lecture exploitable.
@@ -138,7 +142,7 @@ export function DashboardPage({
       )}
       {/* Clean API Key Required State when .env keys are missing */}
       {missingEnvKeys.length > 0 && (
-        <ApiKeyRequiredCard
+        <div className="max-sm:order-3"><ApiKeyRequiredCard
           title="Clé API requise"
           description={
             !apiConfig?.alchemyConfigured && !apiConfig?.heliusConfigured
@@ -149,24 +153,30 @@ export function DashboardPage({
           }
           envKeyNames={missingEnvKeys}
           onGoToConfig={onGoToConfig}
-        />
+        /></div>
       )}
 
       {/* Optional Robinhood fallback; no alert because CoinStats remains primary. */}
       {apiConfig && !apiConfig.coinstatsConfigured && !apiConfig.robinhoodAlchemyConfigured && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="max-sm:order-8 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
           <span>Secours Alchemy Robinhood Chain facultatif.</span>
           <button type="button" onClick={onGoToConfig} className="underline underline-offset-2 cursor-pointer">Configurer</button>
         </div>
       )}
 
-      {apiConfig?.coinstatsConfigured && <CoinStatsMarketPanel />}
-      {apiConfig?.coinstatsConfigured && <CoinStatsDeFiPanel wallets={wallets} />}
-      {apiConfig?.coinstatsConfigured && <CoinStatsHistoryPanel wallets={wallets} />}
+      {apiConfig?.coinstatsConfigured && (
+        <div className="max-sm:order-9"><PhoneFold title="Marché"><CoinStatsMarketPanel /></PhoneFold></div>
+      )}
+      {apiConfig?.coinstatsConfigured && (
+        <div className="max-sm:order-9"><PhoneFold title="DeFi"><CoinStatsDeFiPanel wallets={wallets} /></PhoneFold></div>
+      )}
+      {apiConfig?.coinstatsConfigured && (
+        <div className="max-sm:order-9"><PhoneFold title="Historique des transactions"><CoinStatsHistoryPanel wallets={wallets} /></PhoneFold></div>
+      )}
 
       {/* Top Row: Portfolio Value + History Chart (7 cols) & Chain Allocation (5 cols) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-        <section className="xl:col-span-7 glass-panel rounded-xl p-5 sm:p-6 flex flex-col justify-between">
+      <div className="max-sm:contents grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+        <section className="max-sm:order-1 xl:col-span-7 glass-panel rounded-xl p-5 sm:p-6 flex flex-col justify-between">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -198,10 +208,10 @@ export function DashboardPage({
               )}
 
               {portfolio.unpricedTokenCount > 0 && (
-                <div className="mt-2 w-full text-xs leading-relaxed text-amber-600 dark:text-amber-400">
-                  <p>
+                <details className="mt-2 w-full text-xs leading-relaxed text-amber-600 dark:text-amber-400">
+                  <summary className="cursor-pointer">
                     {portfolio.unpricedTokenCount} actif(s) sans prix : non comptés, et le PnL sur la période est suspendu. Si c’est une arnaque ou un airdrop inconnu, masque-le.
-                  </p>
+                  </summary>
                   <ul className="mt-1 space-y-1">
                     {portfolio.holdings.filter((h) => h.priceUsd === null && !h.isNative).map((h) => (
                       <li key={h.id} className="flex items-center justify-between gap-3">
@@ -222,7 +232,7 @@ export function DashboardPage({
                       </li>
                     ))}
                   </ul>
-                </div>
+                </details>
               )}
 
               {(portfolio.ignoredTokenCount ?? 0) > 0 && (
@@ -307,7 +317,7 @@ export function DashboardPage({
           </div>
         </section>
 
-        <div className="xl:col-span-5">
+        <div className="max-sm:order-7 xl:col-span-5">
           <ChainAllocationCard
             allocations={portfolio.allocations}
             selectedChain={selectedChain}
@@ -318,10 +328,10 @@ export function DashboardPage({
         </div>
       </div>
 
-      <AssetAllocationCard holdings={portfolio.holdings} />
+      <div className="max-sm:order-5"><AssetAllocationCard holdings={portfolio.holdings} /></div>
 
       {/* Portfolio PnL & Risk Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="max-sm:order-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="glass-panel rounded-xl p-4">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>PnL Latent (PMA)</span>
@@ -447,6 +457,7 @@ export function DashboardPage({
       </div>
 
       {/* Dynamic Holdings Grid */}
+      <div className="max-sm:order-4">
       <TokenTable
         holdings={portfolio.holdings}
         totalPortfolioUsd={portfolio.totalValueUsd}
@@ -464,6 +475,7 @@ export function DashboardPage({
         onSelectToken={onSelectToken}
         onToggleFavorite={onToggleFavorite}
       />
+      </div>
     </div>
   );
 }
